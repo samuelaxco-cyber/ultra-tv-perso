@@ -192,13 +192,18 @@ fun SportScreen(
         // Feuille de match (plein écran) : OK sur un match du direct ou de « À venir ».
         sheet?.let { s ->
             val live = lg.matches.firstOrNull { it.id == s.match.id } ?: lg.liveAll.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.id == s.match.id } } ?: s.match
+            val confirmed = remember(live, st.entries, s.channels) {
+                com.ultratv.tv.nativeapp.data.sport.SportMatching.orderChannels(
+                    (s.channels + LeagueChannels.channelsFor(live, st.entries)).distinctBy { it.channel.id },
+                )
+            }
+            val isNhl = s.programme == null && (s.league.equals("nhl", true) || live.id.startsWith("es-nhl-") || (!all && lg.selected == "nhl") || lg.liveAll["nhl"].orEmpty().any { it.id == live.id })
+            val suggestions = remember(live, st.entries, st.allSportChannels, confirmed, isNhl) {
+                if (isNhl) com.ultratv.tv.nativeapp.data.sport.HockeySuggestions.channels(live, st.entries, st.allSportChannels, confirmed.map { it.channel.id }.toSet()) else emptyList()
+            }
             MatchSheetScreen(
                 D, live, s.sheet, s.loading, lg.noSpoiler, s.match.id in lg.revealed,
-                channels = remember(live, st.entries, s.channels) {
-                    com.ultratv.tv.nativeapp.data.sport.SportMatching.orderChannels(
-                        (s.channels + LeagueChannels.channelsFor(live, st.entries)).distinctBy { it.channel.id },
-                    )
-                },
+                channels = confirmed, suggestions = suggestions,
                 league = s.league, programme = s.programme,
                 onReveal = { lvm.reveal(s.match.id) }, onPlay = { c -> lvm.closeMatch(); play(c) }, onClose = lvm::closeMatch,
             )

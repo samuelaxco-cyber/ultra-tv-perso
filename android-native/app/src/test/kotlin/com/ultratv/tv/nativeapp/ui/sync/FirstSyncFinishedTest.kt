@@ -1,12 +1,20 @@
 package com.ultratv.tv.nativeapp.ui.sync
 
 import com.ultratv.tv.nativeapp.data.db.SyncPart
+import com.ultratv.tv.nativeapp.data.db.ProviderEntity
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FirstSyncFinishedTest {
     private val xtream = requiredParts("XTREAM")
+
+    @Test fun retourAvecDirectDejaImporte_neBloquePasPourLesFilms() {
+        val p = ProviderEntity(id = 1, name = "Source", kind = "XTREAM", baseUrl = "", username = "", password = "", lastLiveSyncAt = 1)
+        assertFalse(showFirstSyncScreen(p, syncRunning = true, dismissed = false, liveReadyAtStartup = true))
+        assertTrue(showFirstSyncScreen(p.copy(lastLiveSyncAt = 0), syncRunning = true, dismissed = false, liveReadyAtStartup = false))
+        assertTrue(showFirstSyncScreen(p, syncRunning = true, dismissed = false, liveReadyAtStartup = false))
+    }
 
     @Test fun firstSyncFinished_guideEnEchecApresSynchro_neRetientPasLEcran() {
         val done = setOf(SyncPart.LIVE, SyncPart.VOD, SyncPart.SERIES)

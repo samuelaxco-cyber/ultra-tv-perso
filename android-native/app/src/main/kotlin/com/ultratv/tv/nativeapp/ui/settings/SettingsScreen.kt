@@ -1114,8 +1114,6 @@ private fun AboutPane(vm: SettingsViewModel, panes: SettingsPanesViewModel, app:
     var channelOpen by remember { mutableStateOf(false) }
     PaneTitle(D.rubAbout, D.setDescAbout)
     SettingsCard {
-        // Dons (PayPal) : en tête de la rubrique, discret (une ligne comme les autres).
-        SupportRow(D)
         PrefRow(D.version, com.ultratv.tv.nativeapp.BuildConfig.VERSION_NAME) { }
         PrefRow(D.checkUpdates, msg.orEmpty()) {
             scope.launch {

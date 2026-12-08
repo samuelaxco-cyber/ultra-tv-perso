@@ -179,7 +179,7 @@ data class UserPrefs(
     /** Chaînes de l'écran d'accueil Android TV (voir TvChannelsChoice) ; null = choix par défaut (les 3 historiques). */
     val tvHomeChannels: String? = null,
     /** Mode simple : grandes tuiles à la place de l'accueil (surchargé PAR PROFIL, voir ProfilePrefs.simpleMode). */
-    val simpleMode: Boolean = false,
+    val simpleMode: Boolean = true,
     // ── Écrans Films / Séries ──
     /** Source des catégories : "genres" (genres automatiques) | "provider" (catégories du fournisseur). */
     // Films et Séries s'ouvrent sur les catégories du fournisseur ; les genres automatiques restent au choix.

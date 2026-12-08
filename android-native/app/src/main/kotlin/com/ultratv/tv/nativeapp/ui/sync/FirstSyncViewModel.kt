@@ -67,6 +67,13 @@ fun isDone(p: ProviderEntity, part: SyncPart): Boolean = when (part) {
 fun firstSyncFinished(parts: List<SyncPart>, done: (SyncPart) -> Boolean, syncRunning: Boolean): Boolean =
     parts.all(done) || (!syncRunning && parts.filter { it != SyncPart.EPG }.all(done))
 
+/** Au redémarrage, un direct déjà importé reste accessible même si la VOD ou le guide n'ont pas fini. */
+fun showFirstSyncScreen(p: ProviderEntity, syncRunning: Boolean, dismissed: Boolean, liveReadyAtStartup: Boolean): Boolean {
+    if (dismissed || p.kind == "M3U_LOCAL") return false
+    if (p.kind in setOf("XTREAM", "STALKER", "M3U") && liveReadyAtStartup) return false
+    return !firstSyncFinished(requiredParts(p.kind), { isDone(p, it) }, syncRunning)
+}
+
 /**
  * Écran de première synchronisation : visible tant que la source active n'a pas fini sa PREMIÈRE
  * synchro (toutes parties) et que l'utilisateur ne l'a pas quitté via « Regarder le direct ».
@@ -85,6 +92,7 @@ class FirstSyncViewModel @Inject constructor(
 
     private val dismissed = MutableStateFlow(false)
     private val eta = EtaEstimator()
+    private val liveReadyOnFirstObservation = mutableMapOf<Long, Boolean>()
 
     /**
      * Progression lissée à 4 images par seconde au plus : pas de recomposition continue sur box d'entrée de gamme.
@@ -115,10 +123,8 @@ class FirstSyncViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private fun needsScreen(p: ProviderEntity, st: SyncStatusBus.Status?, gone: Boolean): Boolean {
-        val allDone = firstSyncFinished(requiredParts(p.kind), { isDone(p, it) }, syncRunning = st != null)
-        // Première synchro déjà faite : un échec de rafraîchissement n'est qu'une bannière fine (données locales intactes).
-        // M3U local : tout est importé d'un coup, jamais d'écran de chargement.
-        return !gone && !allDone && p.kind != "M3U_LOCAL"
+        val readyAtStart = liveReadyOnFirstObservation.getOrPut(p.id) { isDone(p, SyncPart.LIVE) }
+        return showFirstSyncScreen(p, syncRunning = st != null, dismissed = gone, liveReadyAtStartup = readyAtStart)
     }
 
     private fun build(p: ProviderEntity, st: SyncStatusBus.Status?, fail: SyncStatusBus.Failure?, cnt: Triple<Int, Int, Int>): Resolved {

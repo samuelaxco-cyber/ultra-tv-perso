@@ -718,8 +718,6 @@ private fun UltraTvAppRoot(sidebarPosition: SidebarPosition, simpleHome: Boolean
         com.ultratv.tv.nativeapp.ui.common.ReminderBannerHost()
         // Demande « Reprendre sur cet appareil ? » venue d'un autre appareil du compte (jamais de lecture sans réponse).
         com.ultratv.tv.nativeapp.ui.common.HandoffHost()
-        // Alertes de l’administrateur (tableau de bord) : pendant la lecture plein écran, seules les urgentes (en bandeau).
-        com.ultratv.tv.nativeapp.ui.common.AnnouncementHost(suppressed = onPlayer)
         // Posé en DERNIER : les gestionnaires de Retour les plus récents passent d'abord (fenêtres, alertes, écrans), puis celui-ci,
         // puis le retour arrière du graphe, puis la règle de sortie de l'activité.
         if (layout == com.ultratv.tv.nativeapp.ui.mobile.NavLayout.TV_RAIL) {

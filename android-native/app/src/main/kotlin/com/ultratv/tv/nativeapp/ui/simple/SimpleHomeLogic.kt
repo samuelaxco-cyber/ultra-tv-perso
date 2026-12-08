@@ -29,7 +29,7 @@ fun homeKindFor(prefs: UserPrefs, touch: Boolean = false): HomeKind = if (simple
 
 /** Les grandes tuiles de l'écran simple, dans l'ordre de lecture (gauche → droite, haut → bas). */
 enum class SimpleTile(val route: String?) {
-    LIVE(Routes.SIMPLE_CHANNELS), RESUME(null), MOVIES(Routes.MOVIES), SERIES(Routes.SERIES), FAVORITES(Routes.FAVORITES), SEARCH(Routes.SEARCH),
+    RESUME(null), SERIES(Routes.SERIES), MOVIES(Routes.MOVIES), LIVE(Routes.LIVE), FAVORITES(Routes.FAVORITES), SEARCH(Routes.SEARCH),
 }
 
 object SimpleHome {
@@ -92,18 +92,18 @@ object SimpleHome {
     /**
      * Écran d'ouverture : Réglages › Ouvrir sur est respecté en mode simple aussi (« Dernière chaîne », « Dernier écran »
      * compris). Seule adaptation : une rubrique sans équivalent simple (guide, sport, enregistrements…) retombe sur l'écran
-     * des tuiles, et « Direct » ouvre la liste de chaînes à gros caractères. L'accueil simple reste sous la rubrique
+     * des tuiles, et « Direct » ouvre la liste complète des chaînes. L'accueil simple reste sous la rubrique
      * ouverte (Retour y ramène).
      */
     fun startupTarget(simple: Boolean, screen: StartScreen, lastScreen: String? = null): StartupTarget {
         val t = startupTarget(screen, lastScreen)
         if (!simple || t !is StartupTarget.Route) return t
-        val route = if (t.route == Routes.LIVE) Routes.SIMPLE_CHANNELS else t.route
+        val route = if (t.route == Routes.SIMPLE_CHANNELS) Routes.LIVE else t.route
         return if (route in SIMPLE_START_ROUTES) StartupTarget.Route(route) else StartupTarget.Stay
     }
 
     /** Rubriques que le mode simple sait ouvrir au lancement (leur écran simple existe, sans fiche ni réglages). */
-    private val SIMPLE_START_ROUTES = setOf(Routes.SIMPLE_CHANNELS, Routes.MOVIES, Routes.SERIES, Routes.FAVORITES)
+    private val SIMPLE_START_ROUTES = setOf(Routes.LIVE, Routes.MOVIES, Routes.SERIES, Routes.FAVORITES)
 
     /** Le rail de navigation est masqué sur l'écran des tuiles (les tuiles remplacent le menu) ; ailleurs il reste. */
     fun railHidden(simple: Boolean, route: String?): Boolean = simple && route in SIMPLE_ROUTES

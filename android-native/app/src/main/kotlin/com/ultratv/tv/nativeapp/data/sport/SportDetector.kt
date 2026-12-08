@@ -119,7 +119,7 @@ object SportDetector {
     /** Chaîne dont le NOM ou la catégorie annonce du sport (en plus des mots génériques). */
     private val CHANNEL = Words(
         words = listOf(
-            "dazn", "tsn", "ssc", "foot", "nba", "nfl", "nhl", "mlb", "ufc", "wwe", "golf", "tennis", "f1", "gol", "mutv", "arryadia", "alkass",
+            "dazn", "tsn", "rds", "ssc", "foot", "nba", "nfl", "nhl", "mlb", "ufc", "wwe", "golf", "tennis", "f1", "gol", "mutv", "arryadia", "alkass",
             "botola", "laliga", "bundesliga", "سبورت", "سبورتس", "الرياضية", "الرياضة",
         ),
         prefixes = listOf("beinsport", "espn", "eurosport", "supersport", "dsport", "motorsport", "racing", "fight"),
@@ -128,6 +128,14 @@ object SportDetector {
 
     /** « beIN » seul est du sport, sauf ses chaînes de cinéma, séries, enfants et cuisine. */
     private val BEIN_NOT_SPORT = Words(listOf("movies", "drama", "series", "serie", "junior", "gourmet", "cinema", "box", "premium"))
+    private val CANADIAN_SPORTS_CHANNEL = Regex("^(?:rds|tsn)[0-9]+(?:hd|fhd|uhd)?$")
+
+    /** Diffuseurs de hockey nord-américains ; sert aussi à conserver leurs guides dans les gros catalogues. */
+    fun isHockeyNetwork(name: String): Boolean {
+        val toks = tokens(fold(name))
+        return toks.any { it == "rds" || it == "tsn" || it == "nhl" || it.startsWith("sportsnet") || CANADIAN_SPORTS_CHANNEL.matches(it) } ||
+            ("tva" in toks && toks.any { it.startsWith("sport") })
+    }
 
     private val VERSUS = Regex("^(.{2,60}?)\\s+(?:vs\\.?|versus|v/s)\\s+(.{2,60})$", RegexOption.IGNORE_CASE)
     private val DASH = Regex("^(.{2,40}?)\\s+[-–—]\\s+(.{2,40}?)\\s*(?:\\(.*\\)|\\[.*\\])?\\s*$")
@@ -177,7 +185,7 @@ object SportDetector {
         if (f.isEmpty()) return false
         val toks = tokens(f)
         if (NEGATIVE.matches(f, toks)) return false
-        if (GENERIC.matches(f, toks) || CHANNEL.matches(f, toks)) return true
+        if (GENERIC.matches(f, toks) || CHANNEL.matches(f, toks) || toks.any(CANADIAN_SPORTS_CHANNEL::matches)) return true
         return "bein" in toks && !BEIN_NOT_SPORT.matches(f, toks)
     }
 
@@ -191,7 +199,7 @@ object SportDetector {
 
     /** Motifs LIKE sur le nom d'une chaîne (pré-filtre ; le filtre exact reste [isSportChannel]). */
     val CHANNEL_LIKE: List<String> = listOf(
-        "%sport%", "%bein%", "%dazn%", "%espn%", "%ssc%", "%tsn%", "%foot%", "%nba%", "%nfl%", "%ufc%", "%golf%", "%tennis%", "%racing%",
+        "%sport%", "%bein%", "%dazn%", "%espn%", "%ssc%", "%tsn%", "%rds%", "%foot%", "%nba%", "%nfl%", "%nhl%", "%mlb%", "%ufc%", "%golf%", "%tennis%", "%racing%",
         "%motor%", "%deport%", "%arryadia%", "%alkass%", "%رياض%", "%سبورت%",
     )
 }

@@ -48,6 +48,7 @@ val DesignStrings.sportMatchKeyMoments get() = tx(R.string.sport_match_key_momen
 val DesignStrings.sportMatchStats get() = tx(R.string.sport_match_stats)
 val DesignStrings.sportMatchWatch get() = tx(R.string.sport_match_watch)
 val DesignStrings.sportMatchNoChannel get() = tx(R.string.sport_match_no_channel)
+val DesignStrings.sportPossibleChannels get() = tx(R.string.sport_possible_channels)
 fun DesignStrings.sportMatchRound(n: Int) = tx(R.string.sport_match_round, n)
 val DesignStrings.sportTblPlayed get() = tx(R.string.sport_tbl_played)
 val DesignStrings.sportTblGd get() = tx(R.string.sport_tbl_gd)

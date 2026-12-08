@@ -64,6 +64,7 @@ import com.ultratv.tv.nativeapp.i18n.sportMatchNoChannel
 import com.ultratv.tv.nativeapp.i18n.sportMatchRound
 import com.ultratv.tv.nativeapp.i18n.sportMatchStats
 import com.ultratv.tv.nativeapp.i18n.sportMatchWatch
+import com.ultratv.tv.nativeapp.i18n.sportPossibleChannels
 import com.ultratv.tv.nativeapp.i18n.sportMyLeagues
 import com.ultratv.tv.nativeapp.i18n.sportMyLeaguesHint
 import com.ultratv.tv.nativeapp.i18n.sportNoEvents
@@ -124,7 +125,7 @@ private fun Panel(title: String, modifier: Modifier, content: @Composable Column
 @Composable
 internal fun MatchSheetScreen(
     D: DesignStrings, m: LeagueMatch, sheet: MatchSheet?, loading: Boolean, noSpoiler: Boolean, revealed: Boolean,
-    channels: List<SportEntry>, onReveal: () -> Unit, onPlay: (ChannelEntity) -> Unit, onClose: () -> Unit,
+    channels: List<SportEntry>, suggestions: List<ChannelEntity> = emptyList(), onReveal: () -> Unit, onPlay: (ChannelEntity) -> Unit, onClose: () -> Unit,
     league: String? = null, programme: SportEntry? = null,
 ) {
     val touch = LocalTouch.current
@@ -152,20 +153,20 @@ internal fun MatchSheetScreen(
             if (programme != null) {
                 // Aucun score relié (compétition non couverte) : le programme du guide et le choix de la chaîne.
                 if (touch) {
-                    WatchPanel(D, m, channels, onPlay, Modifier.fillMaxWidth())
+                    WatchPanel(D, m, channels, suggestions, onPlay, Modifier.fillMaxWidth())
                     ProgrammePanel(D, programme, Modifier.fillMaxWidth())
                 } else Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.design)) {
                     ProgrammePanel(D, programme, Modifier.weight(1f).fillMaxHeight())
-                    WatchPanel(D, m, channels, onPlay, Modifier.weight(1f).fillMaxHeight())
+                    WatchPanel(D, m, channels, suggestions, onPlay, Modifier.weight(1f).fillMaxHeight())
                 }
             } else if (touch) {
                 Moments(D, m, sheet, loading, show, Modifier.fillMaxWidth())
                 StatsPanel(D, sheet, loading, show, Modifier.fillMaxWidth())
-                WatchPanel(D, m, channels, onPlay, Modifier.fillMaxWidth())
+                WatchPanel(D, m, channels, suggestions, onPlay, Modifier.fillMaxWidth())
             } else Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.design)) {
                 Moments(D, m, sheet, loading, show, Modifier.weight(1f).fillMaxHeight())
                 StatsPanel(D, sheet, loading, show, Modifier.weight(1f).fillMaxHeight())
-                WatchPanel(D, m, channels, onPlay, Modifier.width(560.design).fillMaxHeight())
+                WatchPanel(D, m, channels, suggestions, onPlay, Modifier.width(560.design).fillMaxHeight())
             }
         }
         if (touch) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad), verticalArrangement = Arrangement.spacedBy(16.design)) { body() }
@@ -265,11 +266,16 @@ private fun StatsPanel(D: DesignStrings, sheet: MatchSheet?, loading: Boolean, s
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun WatchPanel(D: DesignStrings, m: LeagueMatch, channels: List<SportEntry>, onPlay: (ChannelEntity) -> Unit, modifier: Modifier) {
+private fun WatchPanel(D: DesignStrings, m: LeagueMatch, channels: List<SportEntry>, suggestions: List<ChannelEntity>, onPlay: (ChannelEntity) -> Unit, modifier: Modifier) {
     Panel(D.sportMatchWatch, modifier) {
-        if (m.state == MatchState.POST || channels.isEmpty()) Text(D.sportMatchNoChannel, color = Ux.Text2, fontFamily = Manrope, fontSize = 20.spx, lineHeight = 30.spx)
-        else Column(Modifier.focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(16.design)) {
+        if (m.state == MatchState.POST || (channels.isEmpty() && suggestions.isEmpty())) Text(D.sportMatchNoChannel, color = Ux.Text2, fontFamily = Manrope, fontSize = 20.spx, lineHeight = 30.spx)
+        else Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(16.design)) {
+            if (channels.isEmpty()) Text(D.sportMatchNoChannel, color = Ux.Text2, fontFamily = Manrope, fontSize = 20.spx, lineHeight = 30.spx)
             for (e in channels) ChannelButton(e.channel, onClick = { onPlay(e.channel) })
+            if (suggestions.isNotEmpty()) {
+                Text(D.sportPossibleChannels, color = Ux.Text2, fontFamily = Manrope, fontSize = 20.spx, lineHeight = 28.spx)
+                for (c in suggestions) ChannelButton(c, onClick = { onPlay(c) })
+            }
         }
         Spacer(Modifier.weight(1f, fill = false))
         Text(D.sportWatchHint, color = Ux.Text2, fontFamily = Manrope, fontSize = 18.spx, lineHeight = 27.spx)

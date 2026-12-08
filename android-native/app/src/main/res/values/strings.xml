@@ -1891,7 +1891,8 @@
     <string name="sport_match_key_moments">Key moments</string>
     <string name="sport_match_stats">Statistics</string>
     <string name="sport_match_watch">Watch on your channels</string>
-    <string name="sport_match_no_channel">None of your channels shows this match.</string>
+    <string name="sport_match_no_channel">No channel confirmed for this match.</string>
+    <string name="sport_possible_channels">Possible channels — check the broadcast</string>
     <string name="sport_match_round">Round %1$d</string>
     <string name="sport_tbl_played">P</string>
     <string name="sport_tbl_gd">GD</string>

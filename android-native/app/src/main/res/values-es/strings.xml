@@ -1869,7 +1869,8 @@
     <string name="sport_match_key_moments">Momentos clave</string>
     <string name="sport_match_stats">Estadísticas</string>
     <string name="sport_match_watch">Ver en tus canales</string>
-    <string name="sport_match_no_channel">Ninguno de tus canales emite este partido.</string>
+    <string name="sport_match_no_channel">Ningún canal confirmado para este partido.</string>
+    <string name="sport_possible_channels">Canales posibles — emisión por verificar</string>
     <string name="sport_match_round">Jornada %1$d</string>
     <string name="sport_tbl_played">PJ</string>
     <string name="sport_tbl_gd">DG</string>

@@ -24,6 +24,20 @@ class SportRepositoryTest {
     private fun ch(remote: String, name: String, cat: String? = null, pid: Long = 1) =
         ChannelEntity(providerId = pid, remoteId = remote, name = name, logo = null, categoryId = cat, streamUrl = "u$remote")
 
+    @Test fun chainesNhlHorsCategorieSport_trouveesAvecLeurGuide() = runBlocking {
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), UltraDb::class.java).allowMainThreadQueries().build()
+        try {
+            db.channelDao().upsertAll(listOf(ch("r", "CA: RDS2"), ch("t", "TSN1"), ch("n", "NHL Network"), ch("x", "Regards TV")))
+            for (id in listOf("r", "t", "n")) {
+                val c = db.channelDao().byRemoteId(1, id)!!
+                db.epgDao().upsertAll(listOf(EpgEntity(channelId = c.id, title = "Rangers - Canadiens", description = null, startMs = now - H, endMs = now + H)))
+            }
+            val data = SportRepository(db.channelDao(), db.epgDao(), db.categoryDao()).load(1, now)
+            assertEquals(setOf("CA: RDS2", "TSN1", "NHL Network"), data.channels.map { it.name }.toSet())
+            assertEquals(3, data.entries.size)
+        } finally { db.close() }
+    }
+
     @Test fun chainesDeSport_parCategorieEtParNom_programmesDeLaFenetreSeulement() = runBlocking {
         val db = androidx.room.Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), UltraDb::class.java).allowMainThreadQueries().build()
         db.categoryDao().upsertAll(listOf(

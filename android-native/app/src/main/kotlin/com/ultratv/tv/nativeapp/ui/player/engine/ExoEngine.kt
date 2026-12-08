@@ -58,9 +58,9 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
 
     private val player: ExoPlayer
     // TextureView : le type de surface d'une PlayerView ne se règle qu'à l'inflation (attribut app:surface_type).
-    private val playerView: PlayerView = (
-        if (config.textureView) android.view.LayoutInflater.from(ctx).inflate(com.ultratv.tv.nativeapp.R.layout.exo_texture_player_view, null) as PlayerView
-        else PlayerView(ctx)
+    private val playerView: AspectPlayerView = (
+        if (config.textureView) android.view.LayoutInflater.from(ctx).inflate(com.ultratv.tv.nativeapp.R.layout.exo_texture_player_view, null) as AspectPlayerView
+        else AspectPlayerView(ctx)
     ).apply { useController = false; setKeepContentOnPlayerReset(false) }
     override val view: View get() = playerView
 
@@ -440,13 +440,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     }
 
     override fun setAspect(mode: AspectMode) {
-        playerView.resizeMode = when (mode) {
-            AspectMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-            AspectMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-            AspectMode.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            AspectMode.R16_9 -> AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
-            AspectMode.R4_3 -> AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
-        }
+        playerView.applyAspect(mode)
     }
     override fun setSpeed(speed: Float) { player.playbackParameters = PlaybackParameters(speed) }
     // PlayerView suit seule la destruction / recréation de sa surface au changement de parent : rien d'autre à faire.

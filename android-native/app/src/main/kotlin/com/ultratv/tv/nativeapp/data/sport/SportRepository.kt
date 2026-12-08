@@ -51,7 +51,8 @@ class SportRepository @Inject constructor(
             val hasGuide = (epgDao.lastEndForProvider(pid) ?: 0L) > nowMs
             val byId = sport.associateBy { it.id }
             // Chaînes de sport : tout leur guide de la fenêtre (bornées à MAX_PROG_CHANNELS pour la mémoire).
-            val progIds = sport.take(MAX_PROG_CHANNELS).map { it.id }
+            val progIds = (sport.take(MAX_PROG_CHANNELS) + sport.filter { SportDetector.isHockeyNetwork(it.name) }.take(MAX_HOCKEY_CHANNELS))
+                .distinctBy { it.id }.map { it.id }
             val onSport = progIds.chunked(CHUNK).flatMap { epgDao.sportRange(it, nowMs, to) }
                 .mapNotNull { p -> byId[p.channelId]?.let { c -> SportEntry(c, p, true, SportDetector.isSportProgramme(p.title)) } }
             // Autres chaînes : pré-filtre LIKE sur le titre, puis filtre exact.
@@ -84,7 +85,11 @@ class SportRepository @Inject constructor(
         val sql = "SELECT * FROM channel WHERE providerId = ? AND junk = 0 AND isSeparator = 0 AND ${com.ultratv.tv.nativeapp.data.db.Hid.T} AND (" + like.joinToString(" OR ") { "name LIKE ?" } + ")"
         val byName = channelDao.channelsRaw(SimpleSQLiteQuery(sql, (listOf<Any?>(pid) + like).toTypedArray()))
             .filter { SportDetector.isSportChannel(it.name, null) }
-        val all = SportLogic.sportChannels(byCat + byName, MAX_CHANNELS)
+        val candidates = byCat + byName
+        val all = SportLogic.sportChannels(
+            SportLogic.sportChannels(candidates, MAX_CHANNELS) + candidates.filter { SportDetector.isHockeyNetwork(it.name) }.take(MAX_HOCKEY_CHANNELS),
+            MAX_CHANNELS + MAX_HOCKEY_CHANNELS,
+        )
         channelsCache = ChannelsCache(pid, ep, all)
         return all
     }
@@ -93,6 +98,7 @@ class SportRepository @Inject constructor(
         const val CACHE_MS = 5 * 60_000L
         const val CHUNK = 400
         const val MAX_PROG_CHANNELS = 400
+        const val MAX_HOCKEY_CHANNELS = 100
         const val MAX_CHANNELS = 800
         const val MAX_OTHER_ROWS = 800
     }

@@ -58,6 +58,7 @@ data class SportState(
     val live: List<SportEntry> = emptyList(),
     val upcoming: List<SportDay> = emptyList(),
     val channels: List<ChannelEntity> = emptyList(),
+    val allSportChannels: List<ChannelEntity> = emptyList(),
     /** « Aussi sur » : pour chaque programme (chaîne, début) dont l'événement passe ailleurs, les autres chaînes. */
     val alsoOn: Map<Pair<Long, Long>, List<SportEntry>> = emptyMap(),
     /** Programmes candidats (48 h) : l'espace Compétitions y cherche les chaînes qui diffusent un match. */
@@ -103,6 +104,7 @@ class SportViewModel @Inject constructor(
                             live = SportLogic.liveNow(d.entries, now),
                             upcoming = SportLogic.upcoming(d.entries, now),
                             channels = d.channels.take(MAX_CHANNELS_SHOWN),
+                            allSportChannels = d.channels,
                             alsoOn = com.ultratv.tv.nativeapp.data.sport.SportMatching.alsoOnMap(d.entries),
                             entries = d.entries,
                         )

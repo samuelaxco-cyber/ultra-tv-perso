@@ -1878,7 +1878,8 @@
     <string name="sport_match_key_moments">Temps forts</string>
     <string name="sport_match_stats">Statistiques</string>
     <string name="sport_match_watch">Regarder sur vos chaînes</string>
-    <string name="sport_match_no_channel">Aucune de vos chaînes ne diffuse ce match.</string>
+    <string name="sport_match_no_channel">Aucune chaîne confirmée pour ce match.</string>
+    <string name="sport_possible_channels">Chaînes possibles — diffusion à vérifier</string>
     <string name="sport_match_round">Journée %1$d</string>
     <string name="sport_tbl_played">J</string>
     <string name="sport_tbl_gd">Diff</string>

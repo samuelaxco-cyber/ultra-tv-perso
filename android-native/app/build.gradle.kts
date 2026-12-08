@@ -142,6 +142,8 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             isMinifyEnabled = false
+            // Version personnelle destinée au Fire TV Stick 4K sous Fire OS 6 (32 bits).
+            ndk { abiFilters += "armeabi-v7a" }
             if (sharedKeystore != null) signingConfig = signingConfigs.getByName("shared")
         }
         release {

@@ -1930,7 +1930,8 @@
     <string name="sport_match_key_moments">أبرز اللحظات</string>
     <string name="sport_match_stats">إحصائيات</string>
     <string name="sport_match_watch">شاهد على قنواتك</string>
-    <string name="sport_match_no_channel">لا توجد قناة لديك تعرض هذه المباراة.</string>
+    <string name="sport_match_no_channel">لا توجد قناة مؤكدة لهذه المباراة.</string>
+    <string name="sport_possible_channels">قنوات محتملة — يجب التحقق من البث</string>
     <string name="sport_match_round">الجولة %1$d</string>
     <string name="sport_tbl_played">لعب</string>
     <string name="sport_tbl_gd">فارق</string>

@@ -97,6 +97,13 @@ class SportDetectorTest {
         assertTrue(SportDetector.isSportChannel("Chaine X", "PL | Sportowe") )
     }
 
+    @Test fun chainesSportQuebecEtAmeriqueDuNord() {
+        for (n in listOf("CA: RDS HD", "RDS2", "RDS1HD", "TSN1", "TSN5 FHD", "NHL Network", "Sportsnet One")) {
+            assertTrue(n, SportDetector.isSportChannel(n, null))
+        }
+        assertFalse(SportDetector.isSportChannel("Regards sur la cuisine", null))
+    }
+
     @Test fun chaine_fausseAlerte() {
         assertFalse(SportDetector.isSportChannel("Transport TV", null))
         assertFalse(SportDetector.isSportChannel("beIN Movies 1", "Cinéma"))

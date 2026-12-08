@@ -26,8 +26,8 @@ class SimpleHomeLogicTest {
 
     // ── Choix de l'écran d'accueil selon le mode / le profil ──
 
-    @Test fun accueil_parDefaut_standard() {
-        assertEquals(HomeKind.STANDARD, homeKindFor(UserPrefs()))
+    @Test fun accueil_parDefaut_simple() {
+        assertEquals(HomeKind.SIMPLE, homeKindFor(UserPrefs()))
     }
 
     @Test fun accueil_profilEnModeSimple_tuiles() {
@@ -46,7 +46,7 @@ class SimpleHomeLogicTest {
     }
 
     @Test fun accueil_deuxProfils_chacunSonMode() {
-        val base = UserPrefs()
+        val base = UserPrefs(simpleMode = false)
         val grandMere = ProfilePrefs.fromMap(mapOf(ProfilePrefs.SIMPLE_MODE to "true"))
         val papa = ProfilePrefs.fromMap(emptyMap())
         assertEquals(HomeKind.SIMPLE, homeKindFor(grandMere.applyTo(base)))
@@ -62,13 +62,13 @@ class SimpleHomeLogicTest {
 
     @Test fun tuiles_sixToujoursDansLOrdre() {
         assertEquals(
-            listOf(SimpleTile.LIVE, SimpleTile.RESUME, SimpleTile.MOVIES, SimpleTile.SERIES, SimpleTile.FAVORITES, SimpleTile.SEARCH),
+            listOf(SimpleTile.RESUME, SimpleTile.SERIES, SimpleTile.MOVIES, SimpleTile.LIVE, SimpleTile.FAVORITES, SimpleTile.SEARCH),
             SimpleHome.tiles(),
         )
     }
 
     @Test fun tuiles_destinations() {
-        assertEquals(Routes.SIMPLE_CHANNELS, SimpleTile.LIVE.route)
+        assertEquals(Routes.LIVE, SimpleTile.LIVE.route)
         assertNull(SimpleTile.RESUME.route)
         assertEquals(Routes.MOVIES, SimpleTile.MOVIES.route)
         assertEquals(Routes.SERIES, SimpleTile.SERIES.route)
@@ -80,7 +80,7 @@ class SimpleHomeLogicTest {
         val rows = SimpleHome.rows(SimpleHome.tiles(), 3)
         assertEquals(2, rows.size)
         assertEquals(listOf(3, 3), rows.map { it.size })
-        assertEquals(SimpleTile.LIVE, rows[0][0])
+        assertEquals(SimpleTile.RESUME, rows[0][0])
     }
 
     @Test fun grille_deuxColonnes_troisLignes() {
@@ -126,7 +126,7 @@ class SimpleHomeLogicTest {
 
     @Test fun direct_tuileTele_ouvreToujoursLaListeDesChaines() {
         // Plus de lecture directe de la dernière chaîne : la tuile mène à la liste (favoris d'abord).
-        assertEquals(Routes.SIMPLE_CHANNELS, SimpleTile.LIVE.route)
+        assertEquals(Routes.LIVE, SimpleTile.LIVE.route)
     }
 
     // ── Liste de chaînes : favoris d'abord ──
@@ -159,7 +159,7 @@ class SimpleHomeLogicTest {
         assertEquals(StartupTarget.Route(Routes.MOVIES), SimpleHome.startupTarget(true, StartScreen.MOVIES))
         assertEquals(StartupTarget.Route(Routes.SERIES), SimpleHome.startupTarget(true, StartScreen.SERIES))
         // Direct : la liste de chaînes simple.
-        assertEquals(StartupTarget.Route(Routes.SIMPLE_CHANNELS), SimpleHome.startupTarget(true, StartScreen.LIVE))
+        assertEquals(StartupTarget.Route(Routes.LIVE), SimpleHome.startupTarget(true, StartScreen.LIVE))
         assertEquals(StartupTarget.Stay, SimpleHome.startupTarget(true, StartScreen.HOME))
     }
 
@@ -171,7 +171,7 @@ class SimpleHomeLogicTest {
 
     @Test fun ouverture_modeSimple_dernierEcran() {
         assertEquals(StartupTarget.Route(Routes.FAVORITES), SimpleHome.startupTarget(true, StartScreen.LAST_SCREEN, Routes.FAVORITES))
-        assertEquals(StartupTarget.Route(Routes.SIMPLE_CHANNELS), SimpleHome.startupTarget(true, StartScreen.LAST_SCREEN, Routes.SIMPLE_CHANNELS))
+        assertEquals(StartupTarget.Route(Routes.LIVE), SimpleHome.startupTarget(true, StartScreen.LAST_SCREEN, Routes.SIMPLE_CHANNELS))
         assertEquals(StartupTarget.Stay, SimpleHome.startupTarget(true, StartScreen.LAST_SCREEN, null))
         // Mode simple quitté depuis : la liste de chaînes simple devient le Direct habituel.
         assertEquals(StartupTarget.Route(Routes.LIVE), SimpleHome.startupTarget(false, StartScreen.LAST_SCREEN, Routes.SIMPLE_CHANNELS))
@@ -224,7 +224,7 @@ class SimpleHomeLogicTest {
     }
 
     @Test fun nouvelAccueil_cinqTuilesSansReprise() {
-        assertEquals(listOf(SimpleTile.LIVE, SimpleTile.MOVIES, SimpleTile.SERIES, SimpleTile.FAVORITES, SimpleTile.SEARCH), SimpleHome.mainTiles())
+        assertEquals(listOf(SimpleTile.SERIES, SimpleTile.MOVIES, SimpleTile.LIVE, SimpleTile.FAVORITES, SimpleTile.SEARCH), SimpleHome.mainTiles())
         assertEquals(5, SimpleHome.mainColumnsFor(touch = false, widthDp = 960f))
         assertEquals(2, SimpleHome.mainColumnsFor(touch = true, widthDp = 400f))
         assertEquals(3, SimpleHome.mainColumnsFor(touch = true, widthDp = 800f))
