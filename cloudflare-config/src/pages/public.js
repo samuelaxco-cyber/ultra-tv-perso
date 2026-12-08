@@ -184,7 +184,7 @@ ${opt("/download/android-universal", t.uTitle, "≈ 58 MB", t.uDesc)}
 </div>
 <div class="note">${ico("info")}<span>${e(t.note)}</span></div>
 </div>
-<p class="alt"><a href="https://github.com/vantaflow/ultra-tv/releases/latest">${e(t.ghLink)}</a></p>`
+<p class="alt"><a href="https://github.com/samuelaxco-cyber/ultra-tv-perso/releases/latest">${e(t.ghLink)}</a></p>`
   });
   res.headers.append("vary", "Cookie, Accept-Language");
   return res;

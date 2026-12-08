@@ -73,11 +73,11 @@ describe("xtreamAccount", () => {
 });
 
 describe("tableau de bord : soutien", () => {
-  it("encart Soutenir : lien vers /donate (PayPal), plus de Ko-fi ni Liberapay, aucun script tiers", async () => {
+  it("version perso : aucun encart de dons, plus de Ko-fi ni Liberapay, aucun script tiers", async () => {
     const { newAccount, call } = await import("./helpers.js");
     const a = await newAccount();
     const html = await (await call("/", { cookie: a.cookie, ip: a.ip })).text();
-    expect(html).toContain('href="/donate"');
+    expect(html).not.toContain('href="/donate"');
     expect(html).not.toContain("ko-fi.com");
     expect(html).not.toContain("liberapay.com");
     expect(html).not.toContain("paypal.com/sdk");

@@ -9,7 +9,7 @@ import { FAVICON, LOGO, ico, jsonForScript } from "./components.js";
 import { PWA_HEAD, PWA_REGISTER } from "../pwa.js";
 import { SITE_DICT, SITE_DIR, langLinks, LANG_COOKIE_JS } from "../i18n/site.js";
 
-export const REPO_URL = "https://github.com/vantaflow/ultra-tv";
+export const REPO_URL = "https://github.com/samuelaxco-cyber/ultra-tv-perso";
 export const PRIVACY_URL = `${REPO_URL}#confidentialit%C3%A9`;
 
 // Thème choisi (Automatique / Clair / Sombre), gardé dans le navigateur ; appliqué AVANT le premier rendu (pas de flash).

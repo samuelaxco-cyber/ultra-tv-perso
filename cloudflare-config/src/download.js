@@ -3,7 +3,8 @@
 // pas « Latest » et leurs fichiers portent le numéro de version ; on lit la dernière release bureau via l'API GitHub
 // (100 dernières releases, cache 1 h : les releases Android et les pré-versions sont nombreuses) et on redirige vers le fichier de la plateforme.
 
-export const REPO = "vantaflow/ultra-tv";
+// Version perso : les téléchargements viennent du dépôt de l'utilisateur (jamais du dépôt d'origine).
+export const REPO = "samuelaxco-cyber/ultra-tv-perso";
 const RELEASES = `https://github.com/${REPO}/releases`;
 const LATEST = `${RELEASES}/latest/download`;
 // /download/android = APK arm64-v8a (≈ 36 Mo, la plupart des box et téléphones récents) ; le universel (≈ 58 Mo) en dernier recours.

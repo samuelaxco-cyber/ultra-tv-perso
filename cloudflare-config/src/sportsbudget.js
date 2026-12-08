@@ -11,7 +11,7 @@
 export const MAX_SUBREQUESTS = 50;
 // Les Workers n'envoient AUCUN User-Agent par défaut (seulement `Cf-Worker`) : certains amonts derrière Cloudflare
 // (TheSportsDB, Jolpica) refusent ou limitent plus sévèrement ces requêtes. Identification explicite de l'application.
-export const UPSTREAM_UA = "Mozilla/5.0 (compatible; UltraTV-Worker/1.0; +https://ultratv.dpdns.org)";
+export const UPSTREAM_UA = "Mozilla/5.0 (compatible; UltraTV-Worker/1.0)";
 const STATE_KEY = "sportsdata/budget-state";
 const MIN = 60000;
 const DAY = 86400000;
