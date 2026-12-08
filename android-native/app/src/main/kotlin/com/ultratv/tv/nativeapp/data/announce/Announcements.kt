@@ -98,6 +98,8 @@ class AnnouncementRepository @Inject constructor(
      * échec : [FetchOutcome.Offline] sans réseau sur l'appareil, sinon [FetchOutcome.Unreachable].
      */
     suspend fun fetchOutcome(audience: String): FetchOutcome = withContext(Dispatchers.IO) {
+        // Version perso : les annonces viennent du Worker d'origine, jamais interrogé.
+        if (!BuildConfig.ORIGINAL_WORKER_ENABLED) return@withContext FetchOutcome.Unreachable
         val p = prefs.flow.first()
         val base = WorkerUrl.normalize(WorkerUrl.resolve(p.workerBaseUrl), BuildConfig.DEBUG) ?: return@withContext FetchOutcome.Unreachable
         try {

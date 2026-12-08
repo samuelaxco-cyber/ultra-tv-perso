@@ -189,7 +189,7 @@
         <provider
             android:name="com.ultratv.tv.nativeapp.data.kairo.KairoNowProvider"
             android:authorities="${applicationId}.kairo"
-            android:exported="true" />
+            android:exported="false" />
 
         <receiver
             android:name="com.ultratv.tv.nativeapp.data.tv.TvInitializeReceiver"

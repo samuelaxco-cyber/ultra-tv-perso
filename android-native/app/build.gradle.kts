@@ -96,6 +96,9 @@ android {
         // sous-titres, synchro) ne soient jamais envoyées ailleurs. Vide = pas de télémétrie. Fournie par ULTRA_TELEMETRY_URL
         // dans local.properties (non versionné), jamais dans le code.
         buildConfigField("String", "TELEMETRY_URL", "\"${resolveBuildConfigValue("ULTRA_TELEMETRY_URL", "")}\"")
+        // false dans cette version perso : aucune requête vers les serveurs du développeur d'origine (tv.weedy.dpdns.org,
+        // ultratv-config.khalilbenaz.workers.dev, utv-backup.vercel.app), ni ping, ni annonces, ni repli. Voir OriginalServices.
+        buildConfigField("boolean", "ORIGINAL_WORKER_ENABLED", "false")
         // Adresse de repli (ancienne, workers.dev) : utilisée automatiquement si le domaine principal est injoignable.
         buildConfigField("String", "WORKER_FALLBACK_URL", "\"https://ultratv-config.khalilbenaz.workers.dev\"")
         // Édition déclarée au tableau de bord du compte (en-tête X-Ultra-Edition) ; « pro » dans la variante revendeur.

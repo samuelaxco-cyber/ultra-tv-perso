@@ -76,6 +76,7 @@ class AnonPingReporter @Inject constructor(
     private val installId: InstallIdStore,
 ) {
     suspend fun reportIfDue(nowMs: Long = System.currentTimeMillis()) {
+        if (!BuildConfig.ORIGINAL_WORKER_ENABLED) return // version perso : pas de ping vers le Worker d'origine
         if (!com.ultratv.tv.nativeapp.TelemetrySwitch.sendingAllowed) return // tests : rien ne part
         val p = prefs.flow.first()
         if (!p.telemetryEnabled || tokens.isPaired) return

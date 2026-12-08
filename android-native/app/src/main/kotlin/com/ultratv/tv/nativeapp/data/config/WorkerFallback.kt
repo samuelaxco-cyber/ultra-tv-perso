@@ -1,9 +1,20 @@
 package com.ultratv.tv.nativeapp.data.config
 
+import com.ultratv.tv.nativeapp.BuildConfig
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
+
+/**
+ * Serveurs du développeur d'origine. Dans cette version perso ([BuildConfig.ORIGINAL_WORKER_ENABLED] = false), aucune
+ * requête ne part vers eux : l'intercepteur ci-dessous refuse l'appel avant toute connexion, quel que soit l'appelant.
+ */
+object OriginalServices {
+    val HOSTS: Set<String> = setOf(WorkerFallbackLogic.PRIMARY_HOST, WorkerFallbackLogic.LEGACY_HOST, BackupFailover.HOST)
+
+    fun blocked(host: String): Boolean = !BuildConfig.ORIGINAL_WORKER_ENABLED && host.lowercase() in HOSTS
+}
 
 /**
  * Repli automatique entre les deux adresses du Worker (domaine personnalisé / workers.dev), certains réseaux
@@ -54,6 +65,7 @@ object WorkerFallbackLogic {
 class WorkerFallbackInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val req = chain.request()
+        if (OriginalServices.blocked(req.url.host)) throw IOException("serveur d'origine désactivé dans cette version perso")
         if (WorkerFallbackLogic.alternate(req.url.host) == null) return chain.proceed(req)
         // Lectures de la liste blanche : secours Vercel en dernier recours. Écritures et autres routes : jamais.
         if (!BackupFailover.eligible(req.method, req.url.encodedPath)) return viaHosts(chain, req)
