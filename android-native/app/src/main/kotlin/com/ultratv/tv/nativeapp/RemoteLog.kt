@@ -36,8 +36,13 @@ object RemoteLog {
     /** URL choisie par l'utilisateur dans les Réglages ; vide = valeur du build. */
     @Volatile var workerUrlOverride: String = ""
 
-    private fun workerBase(): String? =
-        if (!TelemetrySwitch.sendingAllowed) null else WorkerUrl.normalize(WorkerUrl.resolve(workerUrlOverride), allowCleartext = BuildConfig.DEBUG)?.takeUnless { blockedUnderTest(it) }
+    /** Adresse de la télémétrie : celle choisie dans les Réglages si elle existe, sinon celle du build (TELEMETRY_URL). */
+    private fun workerBase(): String? {
+        if (!TelemetrySwitch.sendingAllowed) return null
+        val raw = workerUrlOverride.ifBlank { BuildConfig.TELEMETRY_URL }.trim()
+        if (raw.isEmpty()) return null
+        return WorkerUrl.normalize(raw, allowCleartext = BuildConfig.DEBUG)?.takeUnless { blockedUnderTest(it) }
+    }
 
     /**
      * Tests unitaires (Robolectric) : rien ne part vers un vrai serveur. Depuis l'envoi sans compte, chaque passage de la

@@ -34,7 +34,8 @@ import java.util.concurrent.TimeUnit
 object UpdateChecker {
 
     private const val TAG = "update"
-    private const val REPO = "vantaflow/ultra-tv"
+    // Dépôt personnel : les mises à jour viennent des publications de ce dépôt, jamais du dépôt d'origine.
+    private const val REPO = "samuelaxco-cyber/ultra-tv-perso"
     private const val APK_NAME = "UltraTV-debug.apk"
 
     data class UpdateInfo(

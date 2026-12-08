@@ -38,7 +38,7 @@ class AdvancedSettingsTest {
 
     @Test fun `valeur differente du defaut - toujours visible en Simple, les autres restent masques`() {
         val p = UserPrefs(
-            settingsLevel = simple, playerEngine = "vlc", tunneledPlayback = true, autoFrameRate = false,
+            settingsLevel = simple, playerEngine = "vlc", tunneledPlayback = true, autoFrameRate = true,
             syncVod = false, timeZone = "GMT", includeUnknownLang = false, workerBaseUrl = "https://mon-worker.example",
             extraEpg = "https://guide.example/epg.xml", localLogosFolderUri = "content://logos",
         )

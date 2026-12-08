@@ -92,6 +92,10 @@ android {
 
         // URL par défaut du Worker — voir resolveBuildConfigValue() ci-dessus.
         buildConfigField("String", "WORKER_URL", "\"$ultraWorkerUrl\"")
+        // Adresse de la télémétrie (journaux de diagnostic) : séparée du Worker, pour que les autres fonctions (Trakt, TMDB,
+        // sous-titres, synchro) ne soient jamais envoyées ailleurs. Vide = pas de télémétrie. Fournie par ULTRA_TELEMETRY_URL
+        // dans local.properties (non versionné), jamais dans le code.
+        buildConfigField("String", "TELEMETRY_URL", "\"${resolveBuildConfigValue("ULTRA_TELEMETRY_URL", "")}\"")
         // Adresse de repli (ancienne, workers.dev) : utilisée automatiquement si le domaine principal est injoignable.
         buildConfigField("String", "WORKER_FALLBACK_URL", "\"https://ultratv-config.khalilbenaz.workers.dev\"")
         // Édition déclarée au tableau de bord du compte (en-tête X-Ultra-Edition) ; « pro » dans la variante revendeur.

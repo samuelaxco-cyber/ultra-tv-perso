@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 
 /**
  * « Télémétrie et rapports de plantage » remise dans les Réglages : le choix de l'utilisateur est de nouveau respecté
- * (pendant la grosse mise à jour, il était ignoré et la télémétrie toujours active). Valeur par défaut inchangée : active.
+ * (pendant la grosse mise à jour, il était ignoré et la télémétrie toujours active). Valeur par défaut : active (version perso).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])

@@ -105,7 +105,8 @@ data class UserPrefs(
     val bufferSeconds: Int = 30,
     /** Auto-switch the TV's refresh rate to match the stream's frame rate
      *  (24/25/29.97/30/50/59.94/60). Avoids judder on motion. */
-    val autoFrameRate: Boolean = true,
+    // Désactivé par défaut : chaque bascule de fréquence coupe l'image 1 à 3 s (Fire OS 6).
+    val autoFrameRate: Boolean = false,
     /** Qualité vidéo : "auto" (adaptative, plafonnée selon l'appareil et le réseau) ou "max" (piste la plus haute forcée, sans plafond). */
     val videoQuality: String = "auto",
     /** Plafond de résolution : "auto" (selon l'écran, le décodeur et le réseau) ou une hauteur fixe ("2160", "1080", "720", "480"). */
@@ -328,10 +329,10 @@ class UserPreferencesStore @Inject constructor(
             extraEpg = p[Keys.extraEpg] ?: com.ultratv.tv.nativeapp.data.xmltv.ExtraEpg.DEFAULT,
             extraEpgChosen = p[Keys.extraEpg] != null,
             configPassword = p[Keys.configPassword] ?: "",
-            telemetryEnabled = p[Keys.telemetry] ?: true,   // active par défaut ; le choix de l'utilisateur est respecté
+            telemetryEnabled = p[Keys.telemetry] ?: true,  // active par défaut dans cette version perso : elle envoie au récepteur de TELEMETRY_URL
             syncDisplayPrefs = p[Keys.syncDisplayPrefs] ?: true,
             bufferSeconds = p[Keys.bufferSec] ?: 30,
-            autoFrameRate = p[Keys.autoFrameRate] ?: true,
+            autoFrameRate = p[Keys.autoFrameRate] ?: false,
             videoQuality = p[Keys.videoQuality] ?: "auto",
             maxHeight = p[Keys.maxHeight] ?: "auto",
             tunneledPlayback = p[Keys.tunneledPlayback] ?: false,
