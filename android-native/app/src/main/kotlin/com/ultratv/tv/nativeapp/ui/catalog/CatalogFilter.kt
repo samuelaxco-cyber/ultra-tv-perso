@@ -6,7 +6,7 @@ package com.ultratv.tv.nativeapp.ui.catalog
  */
 data class CatalogFilter(val sort: Sort = Sort.PROVIDER, val minRating: Int = 0, val period: Period = Period.ALL) {
     /** [TITLE] : ordre alphabétique sans article initial (« The Office » à O), clé [com.ultratv.tv.nativeapp.data.db.titleSortKeyOf]. */
-    enum class Sort(val code: Int) { PROVIDER(0), RECENT(1), RATING(2), TITLE(3) }
+    enum class Sort(val code: Int) { PROVIDER(0), RECENT(1), RATING(2), TITLE(3), YEAR(4) }
 
     /** Décennies proposées ; [from] / [to] inclusifs, 0 = borne ouverte. */
     enum class Period(val from: Int, val to: Int) { ALL(0, 0), Y2020S(2020, 0), Y2010S(2010, 2019), Y2000S(2000, 2009), Y1990S(1990, 1999), OLDER(0, 1989) }

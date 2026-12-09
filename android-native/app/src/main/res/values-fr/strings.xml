@@ -73,6 +73,7 @@
     <string name="ds_person_loading">Recherche des titres dans votre playlist…</string>
     <string name="ds_person_empty">Aucun titre avec cette personne dans votre playlist</string>
     <string name="ds_catalog_sort_name_provider">Ordre du fournisseur</string>
+    <string name="ds_catalog_sort_name_year">Année de sortie</string>
     <string name="ds_catalog_sort_name_recent">Ajouts récents</string>
     <string name="ds_catalog_sort_name_rating">Mieux notés</string>
     <string name="ds_period_name_all">Toutes années</string>

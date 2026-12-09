@@ -133,6 +133,18 @@ class VersionGroupFiltersDaoTest {
         assertEquals(1, series.observeDistinctCount(1).first())
     }
 
+    @Test fun triAnnee_filmsEtSeries_toutesCategoriesEtGenre() = runBlocking {
+        movies.upsertAll(listOf(mv(11, "Ancien", "c", "fr", year = 1999), mv(12, "Recent", "c", "fr", year = 2023), mv(13, "Inconnu", "c", "fr", year = null)))
+        series.upsertAll(listOf(sr(21, "Ancienne", "c", "fr").copy(year = 2001), sr(22, "Recente", "c", "fr").copy(year = 2024), sr(23, "Inconnue", "c", "fr").copy(year = null)))
+        db.genreDao().insertAll(listOf(TitleGenreEntity(1, "MOVIE", "r11", "ACTION"), TitleGenreEntity(1, "MOVIE", "r12", "ACTION"), TitleGenreEntity(1, "SERIES", "s21", "ACTION"), TitleGenreEntity(1, "SERIES", "s22", "ACTION")))
+        assertEquals(listOf(12L, 11L, 13L), ids(drain(movies.pagedFilteredByYear(1, 0, listOf(""), 0, 0, 0), 50)))
+        assertEquals(listOf(12L, 11L, 13L), ids(drain(movies.pagedFilteredInCategory(1, "c", 0, listOf(""), 4, 0, 0, 0), 50)))
+        assertEquals(listOf(12L, 11L), ids(drain(movies.pagedGenreByYear(1, "ACTION", 0, listOf(""), 0, 0, 0), 50)))
+        assertEquals(listOf(22L, 21L, 23L), drain(series.pagedFilteredByYear(1, 0, listOf(""), 0, 0, 0), 50).map { it.id })
+        assertEquals(listOf(22L, 21L, 23L), drain(series.pagedFilteredInCategory(1, "c", 0, listOf(""), 4, 0, 0, 0), 50).map { it.id })
+        assertEquals(listOf(22L, 21L), drain(series.pagedGenreByYear(1, "ACTION", 0, listOf(""), 0, 0, 0), 50).map { it.id })
+    }
+
     private fun repAll(): List<Long> = db.openHelper.writableDatabase.query("SELECT id FROM movie WHERE repAll = 1 ORDER BY id").use { c -> generateSequence { if (c.moveToNext()) c.getLong(0) else null }.toList() }
 
     @Test fun recalculParTranches_memeResultatQueEnUnCoup() = runBlocking {

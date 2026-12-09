@@ -77,6 +77,7 @@
     <string name="ds_person_loading">Looking for titles in your playlist…</string>
     <string name="ds_person_empty">No title with this person in your playlist</string>
     <string name="ds_catalog_sort_name_provider">Provider order</string>
+    <string name="ds_catalog_sort_name_year">Release year</string>
     <string name="ds_catalog_sort_name_recent">Recently added</string>
     <string name="ds_catalog_sort_name_rating">Top rated</string>
     <string name="ds_period_name_all">All years</string>

@@ -317,12 +317,14 @@ class CatalogGridViewModel @Inject constructor(
                     CatalogFilter.Sort.RATING -> movieDao.pagedGenreByRating(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     CatalogFilter.Sort.TITLE -> movieDao.pagedGenreByTitle(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     CatalogFilter.Sort.RECENT -> movieDao.pagedGenreByRecent(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    CatalogFilter.Sort.YEAR -> movieDao.pagedGenreByYear(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     CatalogFilter.Sort.PROVIDER -> movieDao.pagedGenreByProvider(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                 }
                 else if (f.narrows) when {
                     cat != null -> movieDao.pagedFilteredInCategory(p, cat, lv.useLang, lv.langs, f.sortCode, f.minRating, f.yearFrom, f.yearTo)
                     f.sort == CatalogFilter.Sort.RATING -> movieDao.pagedFilteredByRating(p, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     f.sort == CatalogFilter.Sort.RECENT -> movieDao.pagedFilteredByRecent(p, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    f.sort == CatalogFilter.Sort.YEAR -> movieDao.pagedFilteredByYear(p, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     f.sort == CatalogFilter.Sort.TITLE -> movieDao.pagedFilteredByTitle(p, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     else -> movieDao.pagedFilteredByProvider(p, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                 }
@@ -333,12 +335,14 @@ class CatalogGridViewModel @Inject constructor(
                     CatalogFilter.Sort.RATING -> seriesDao.pagedGenreByRating(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     CatalogFilter.Sort.TITLE -> seriesDao.pagedGenreByTitle(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     CatalogFilter.Sort.RECENT -> seriesDao.pagedGenreByRecent(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    CatalogFilter.Sort.YEAR -> seriesDao.pagedGenreByYear(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     CatalogFilter.Sort.PROVIDER -> seriesDao.pagedGenreByProvider(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                 }
                 else if (f.narrows) when {
                     cat != null -> seriesDao.pagedFilteredInCategory(p, cat, lv.useLang, lv.langs, f.sortCode, f.minRating, f.yearFrom, f.yearTo)
                     f.sort == CatalogFilter.Sort.RATING -> seriesDao.pagedFilteredByRating(p, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     f.sort == CatalogFilter.Sort.RECENT -> seriesDao.pagedFilteredByRecent(p, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    f.sort == CatalogFilter.Sort.YEAR -> seriesDao.pagedFilteredByYear(p, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     f.sort == CatalogFilter.Sort.TITLE -> seriesDao.pagedFilteredByTitle(p, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     else -> seriesDao.pagedFilteredByProvider(p, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                 }

@@ -110,6 +110,7 @@ class DesignStrings(val lang: AppLang) {
         com.ultratv.tv.nativeapp.ui.catalog.CatalogFilter.Sort.RECENT -> tx(R.string.ds_catalog_sort_name_recent)
         com.ultratv.tv.nativeapp.ui.catalog.CatalogFilter.Sort.RATING -> tx(R.string.ds_catalog_sort_name_rating)
         com.ultratv.tv.nativeapp.ui.catalog.CatalogFilter.Sort.TITLE -> tx(R.string.ds_catalog_sort_name_title)
+        com.ultratv.tv.nativeapp.ui.catalog.CatalogFilter.Sort.YEAR -> tx(R.string.ds_catalog_sort_name_year)
     }
     fun periodName(o: com.ultratv.tv.nativeapp.ui.catalog.CatalogFilter.Period) = when (o) {
         com.ultratv.tv.nativeapp.ui.catalog.CatalogFilter.Period.ALL -> tx(R.string.ds_period_name_all)

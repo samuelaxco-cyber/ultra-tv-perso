@@ -53,6 +53,7 @@ import com.ultratv.tv.nativeapp.data.db.EpisodeEntity
 import com.ultratv.tv.nativeapp.i18n.LocalDs
 import com.ultratv.tv.nativeapp.i18n.LocalStrings
 import com.ultratv.tv.nativeapp.i18n.SimpleStrings
+import com.ultratv.tv.nativeapp.i18n.trailerLabel
 import com.ultratv.tv.nativeapp.ui.catalog.CatalogFilter
 import com.ultratv.tv.nativeapp.ui.catalog.CatalogGridViewModel
 import com.ultratv.tv.nativeapp.ui.catalog.CatalogKind
@@ -128,7 +129,7 @@ internal fun SimplePill(label: String, selected: Boolean, onClick: () -> Unit) {
 // ── Films / Séries ─────────────────────────────────────────────────────────────────────────────────
 
 /** Onglets du catalogue simple : tri seulement (ni catégories, ni filtres). */
-enum class SimpleCatalogTab(val sort: CatalogFilter.Sort) { NEW(CatalogFilter.Sort.RECENT), TOP(CatalogFilter.Sort.RATING), AZ(CatalogFilter.Sort.TITLE) }
+enum class SimpleCatalogTab(val sort: CatalogFilter.Sort) { NEW(CatalogFilter.Sort.RECENT), YEAR(CatalogFilter.Sort.YEAR), TOP(CatalogFilter.Sort.RATING), AZ(CatalogFilter.Sort.TITLE) }
 
 @Composable
 fun SimpleCatalogScreen(kind: CatalogKind, onOpen: (Long) -> Unit, onBack: () -> Unit) {
@@ -149,7 +150,7 @@ fun SimpleCatalogScreen(kind: CatalogKind, onOpen: (Long) -> Unit, onBack: () ->
         hints = listOf("OK" to S.keyOpen, "↩" to S.keyBack),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.design)) {
-            SimpleCatalogTab.entries.forEach { t -> SimplePill(when (t) { SimpleCatalogTab.NEW -> S.tabNew; SimpleCatalogTab.TOP -> S.tabTop; SimpleCatalogTab.AZ -> S.tabAz }, tab == t) { tab = t } }
+            SimpleCatalogTab.entries.forEach { t -> SimplePill(when (t) { SimpleCatalogTab.NEW -> S.tabNew; SimpleCatalogTab.YEAR -> D.catalogSortName(t.sort); SimpleCatalogTab.TOP -> S.tabTop; SimpleCatalogTab.AZ -> S.tabAz }, tab == t) { tab = t } }
         }
         val first = remember { FocusRequester() }
         var hasFocus by remember { mutableStateOf(false) }
@@ -189,11 +190,14 @@ fun SimpleMovieDetailScreen(movieId: Long, onPlay: (url: String, title: String) 
     val resume by vm.resumeMs.collectAsState()
     val info by vm.info.collectAsState()
     val movie = m
+    val trailerKey = info?.trailer?.let(com.ultratv.tv.nativeapp.data.tmdb.TmdbTrailer::keyOf)
+    var trailerOpen by remember(movieId) { mutableStateOf(false) }
     val touch = LocalTouch.current
     val loadState by vm.load.collectAsState()
     val lock by vm.lock.collectAsState()
     // Chargement / introuvable / erreur / verrou parental : jamais d'affiche, de synopsis ni de lecture d'un titre protégé.
     com.ultratv.tv.nativeapp.ui.detail.DetailGuard(loadState, movie != null, lock, movie?.title.orEmpty(), onRetry = vm::retry, onUnlocked = vm::unlock, onBack = onBack) {
+    Box {
     Row(
         Modifier.fillMaxSize().background(Ux.Bg).then(if (touch) Modifier.padding(16.design) else Modifier.padding(start = 96.design, end = 96.design, top = 64.design, bottom = 44.design)),
         horizontalArrangement = Arrangement.spacedBy(72.design),
@@ -216,11 +220,14 @@ fun SimpleMovieDetailScreen(movieId: Long, onPlay: (url: String, title: String) 
             RequestInitialFocus(first, hasFocus = { hasFocus })
             Row(Modifier.padding(top = 12.design).onFocusChanged { hasFocus = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(28.design), verticalAlignment = Alignment.CenterVertically) {
                 SimpleButton(if (resume > 0) S.tileResume else S.keyWatch, Icons.Play, primary = true, onClick = { vm.play(movie, onPlay) }, modifier = Modifier.focusRequester(first), iconFill = true)
+                if (trailerKey != null) SimpleButton(LocalDs.current.trailerLabel, Icons.Play, primary = false, onClick = { trailerOpen = true })
                 com.ultratv.tv.nativeapp.ui.detail.FavoriteIconButton("MOVIE", movie.remoteId, sizePx = 104)
             }
             Spacer(Modifier.weight(1f))
             if (!touch) Row(horizontalArrangement = Arrangement.spacedBy(40.design)) { KeyHintBig("OK", S.keyWatch); KeyHintBig("↩", S.keyBack) }
         }
+    }
+    if (trailerOpen && trailerKey != null && movie != null) com.ultratv.tv.nativeapp.ui.trailer.TrailerPlayer(trailerKey, movie.title, onClose = { trailerOpen = false })
     }
     }
 }
@@ -236,11 +243,15 @@ fun SimpleSeriesDetailScreen(seriesId: Long, onPlayEpisode: (url: String, title:
     val eps by vm.episodes.collectAsState()
     val watched by vm.watched.collectAsState()
     val traktSeen by vm.traktWatchedEpisodes.collectAsState()
+    val trailerUrl by vm.trailer.collectAsState()
+    val trailerKey = trailerUrl?.let(com.ultratv.tv.nativeapp.data.tmdb.TmdbTrailer::keyOf)
+    var trailerOpen by remember(seriesId) { mutableStateOf(false) }
     val series = s
     val loadState by vm.load.collectAsState()
     val lock by vm.lock.collectAsState()
     // Chargement / introuvable / erreur / verrou parental : jamais d'épisodes ni de lecture d'un titre protégé.
     com.ultratv.tv.nativeapp.ui.detail.DetailGuard(loadState, series != null, lock, series?.title.orEmpty(), onRetry = vm::retry, onUnlocked = vm::unlock, onBack = onBack) {
+    Box {
     SimpleFrame(title = series?.title ?: S.loading, onBack = onBack, hints = listOf("OK" to S.keyWatch, "↩" to S.keyBack)) {
         if (series == null) return@SimpleFrame
         val progress = remember(watched) { watched.associateBy { it.remoteId } }
@@ -254,6 +265,7 @@ fun SimpleSeriesDetailScreen(seriesId: Long, onPlayEpisode: (url: String, title:
         var hasFocus by remember { mutableStateOf(false) }
         RequestInitialFocus(first, hasFocus = { hasFocus }, key = target?.id)
         Column(Modifier.weight(1f).onFocusChanged { hasFocus = it.hasFocus }.focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(24.design)) {
+            if (trailerKey != null) SimpleButton(LocalDs.current.trailerLabel, Icons.Play, primary = false, onClick = { trailerOpen = true })
             // Épisode à reprendre / suivant : la grande action de l'écran.
             if (target != null) FocusSurface(onClick = { play(target) }, shape = RoundedCornerShape(36.design), bg = Ux.Surface2, ringWidth = 10.design, focusedScale = 1.01f,
                 modifier = Modifier.fillMaxWidth().height(190.designT).focusRequester(first)) { f ->
@@ -285,6 +297,8 @@ fun SimpleSeriesDetailScreen(seriesId: Long, onPlayEpisode: (url: String, title:
                 }
             }
         }
+    }
+    if (trailerOpen && trailerKey != null && series != null) com.ultratv.tv.nativeapp.ui.trailer.TrailerPlayer(trailerKey, series.title, onClose = { trailerOpen = false })
     }
     }
 }
