@@ -160,6 +160,10 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             }
         val renderers = AudioOnlyFfmpegRenderersFactory(ctx).apply {
             setEnableDecoderFallback(true)
+            // Fire Stick (Android 9) : le décodeur matériel figeait le direct (images en réserve, aucune perdue, plus rien en
+            // sortie) alors que le logiciel lisait. Media3 n'active la file asynchrone de MediaCodec d'office qu'à partir
+            // d'Android 12 ; essai de la file asynchrone sur les appareils Amazon (journal du gel pour juger).
+            if (TrackPolicy.asyncCodecQueueing(android.os.Build.MANUFACTURER, android.os.Build.VERSION.SDK_INT, config.decoder)) forceEnableMediaCodecAsynchronousQueueing()
             when (config.decoder) {
                 // « Matériel » ne concerne que la VIDÉO : l'audio garde FFmpeg (AC-3, E-AC-3, MP2…), comme en logiciel. Avec FFmpeg
                 // coupé, l'audio partait au décodeur du système ; sur certains boîtiers (Google TV Streamer) il bloquait l'horloge :

@@ -40,6 +40,10 @@ object TrackPolicy {
     fun tunnelingEffective(pref: Boolean, textureView: Boolean, decoder: DecoderMode): Boolean =
         pref && !textureView && decoder != DecoderMode.SOFTWARE
 
+    /** File asynchrone de MediaCodec forcée : appareils Amazon (Fire TV) avant Android 12, hors décodage logiciel. */
+    fun asyncCodecQueueing(manufacturer: String?, sdk: Int, decoder: DecoderMode): Boolean =
+        manufacturer.equals("Amazon", ignoreCase = true) && sdk in 23..30 && decoder != DecoderMode.SOFTWARE
+
     /** Durée de tampon minimale (ms) avant de monter d'une variante : 4 s au lieu de 10 s par défaut. */
     const val MIN_INCREASE_BUFFER_MS = 4_000
 

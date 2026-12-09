@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.2] — 2026-12-09 (Android)
+
+### Ajouté
+- Appli figée (télécommande sans effet) : l'endroit du blocage est envoyé au serveur après 5 s, puis 20 s.
+
+### Modifié
+- Fire TV (avant Android 12) : file asynchrone du décodeur matériel, essai contre le gel du direct en matériel.
+
 ## [1.5.1] — 2026-12-09 (Android)
 
 ### Corrigé

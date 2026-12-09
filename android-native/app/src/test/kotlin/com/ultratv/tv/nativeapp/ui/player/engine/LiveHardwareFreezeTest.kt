@@ -42,4 +42,12 @@ class LiveHardwareFreezeTest {
         assertEquals(hw, LiveHardwareFreeze.initial(isLive = false, preference = DecoderMode.AUTO, knownBad = true, c = hw, protectedStream = false))
         assertEquals(hw, LiveHardwareFreeze.initial(isLive = true, preference = DecoderMode.HARDWARE, knownBad = true, c = hw, protectedStream = false))
     }
+
+    @Test fun fileAsynchrone_seulementFireTvAvantAndroid12_horsLogiciel() {
+        assertTrue(TrackPolicy.asyncCodecQueueing("Amazon", 28, DecoderMode.AUTO))
+        assertTrue(TrackPolicy.asyncCodecQueueing("Amazon", 28, DecoderMode.HARDWARE))
+        assertFalse(TrackPolicy.asyncCodecQueueing("Amazon", 28, DecoderMode.SOFTWARE))
+        assertFalse(TrackPolicy.asyncCodecQueueing("Amazon", 31, DecoderMode.AUTO))
+        assertFalse(TrackPolicy.asyncCodecQueueing("Google", 28, DecoderMode.AUTO))
+    }
 }

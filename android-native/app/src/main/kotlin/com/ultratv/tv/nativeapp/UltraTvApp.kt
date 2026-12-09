@@ -211,6 +211,8 @@ class UltraTvApp : Application(), SingletonImageLoader.Factory, Configuration.Pr
         }
         // Départ de la mesure « démarrage à froid » (jusqu'à la première image affichée sur un écran).
         com.ultratv.tv.nativeapp.perf.PerfTelemetry.markAppCreate()
+        // Appli figée (télécommande sans effet) : pile du fil principal envoyée aussitôt (voir MainThreadWatchdog).
+        com.ultratv.tv.nativeapp.perf.MainThreadWatchdog.start()
         // Canal de mise à jour (Stable / Pré-version) : lu avant la première recherche de mise à jour.
         com.ultratv.tv.nativeapp.update.UpdateChannel.init(this)
 
