@@ -4,6 +4,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.1] — 2026-12-09 (Android)
+
+### Corrigé
+- Direct figé en décodage matériel (Fire Stick) : au premier gel d'images, le direct passe en logiciel et s'en souvient jusqu'à la prochaine version ; films et séries restent en matériel.
+- Chaque nouvelle version réessaie le matériel sur le direct.
+
+### Ajouté
+- Journal du gel : décodeur, taille, cadence et compteurs d'images (rendues, sautées, perdues) pour trouver la cause du gel matériel.
+
 ## [1.5.0] — 2026-12-09 (Android)
 
 ### Corrigé

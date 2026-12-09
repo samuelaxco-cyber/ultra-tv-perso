@@ -401,7 +401,8 @@ class PlaybackSession(
         val s = settings()
         presetOverride = channelKey?.let { memory.bufferPreset(it) }
         val protectedNow = isProtected
-        val next0 = PlaybackPlanner.initial(s.engine, s.decoder, if (protectedNow) null else channelKey?.let { PlaybackPlanner.ignoreRememberedSoftware(s.decoder, memory.combo(it)) }, protectedNow)
+        val remembered = if (protectedNow) null else channelKey?.let { if (isLive) memory.combo(it) else PlaybackPlanner.ignoreRememberedSoftware(s.decoder, memory.combo(it)) }
+        val next0 = LiveHardwareFreeze.initial(isLive, s.decoder, LiveHardwareFreeze.knownBad(ctx), PlaybackPlanner.initial(s.engine, s.decoder, remembered, protectedNow), protectedNow)
         // N'applique pas une ancienne mémoire VLC si ce moteur n'est plus admis automatiquement pour cet appareil ou ce flux.
         val next1 = if (next0.engine == EngineKind.VLC && !vlcAllowedFor(s.engine, protectedNow)) Combo(EngineKind.EXO, next0.decoder) else next0
         // Chaîne passée sur VLC plus tôt dans cette session après des pannes ExoPlayer répétées : on y reste.
@@ -731,8 +732,20 @@ class PlaybackSession(
                 val checkFrames = e.hasVideo && e.view.isShown
                 if (detector.feed(now, firstFrame && e.isPlaying, e.positionMs, e.renderedFrames(), checkFrames, e.bytesReceived(), e.timestampJumps())) {
                     val stats = runCatching { e.stats() }.getOrNull()
-                    val line = "live frozen (${detector.reason(now)}) engine=${combo.engine} decoder=${combo.decoder} played=${if (playedSinceMs == 0L) 0 else (now - playedSinceMs) / 1000}s res=${stats?.resolution ?: "unknown"} fps=${stats?.frameRate ?: "unknown"} hw=${stats?.hardwareDecoding ?: "unknown"} dropped=${stats?.droppedFrames ?: -1} buffer=${stats?.bufferedSeconds ?: -1}"
+                    val line = "live frozen (${detector.reason(now)}) engine=${combo.engine} decoder=${combo.decoder} played=${if (playedSinceMs == 0L) 0 else (now - playedSinceMs) / 1000}s res=${stats?.resolution ?: "unknown"} fps=${stats?.frameRate ?: "unknown"} hw=${stats?.hardwareDecoding ?: "unknown"} dropped=${stats?.droppedFrames ?: -1} buffer=${stats?.bufferedSeconds ?: -1} ${runCatching { e.colorDebug() }.getOrNull() ?: ""}"
                     android.util.Log.i("UltraPlay", line); com.ultratv.tv.nativeapp.RemoteLog.warn("play", line)
+                    // Images figées en matériel sur un direct (Fire Stick) : le logiciel lit bien → direct en logiciel, mémorisé.
+                    if (detector.lastReason == "frames" && LiveHardwareFreeze.shouldSwitch(isLive, settings().decoder, manualSwitch, combo, isProtected)) {
+                        LiveHardwareFreeze.remember(ctx)
+                        val target = Combo(combo.engine, DecoderMode.SOFTWARE)
+                        com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live hardware frozen -> software (device) engine=${combo.engine}")
+                        stallJob?.cancel(); bufferingWatchJob?.cancel(); startupJob?.cancel()
+                        _notices.tryEmit(Notice.USING_SOFTWARE)
+                        tried += combo
+                        reconnectJob?.cancel()
+                        reconnectJob = scope.launch { delay(500); launch(target) }
+                        return@launch
+                    }
                     // Un gel, même précoce, ne prouve pas une erreur de décodeur : reconnecter avec le même moteur.
                     // Une erreur effective du décodeur garde sa propre voie de repli dans onError.
                     reconnectLive(LiveRecoveryPolicy.Cause.FROZEN); return@launch
@@ -849,7 +862,7 @@ class PlaybackSession(
         val skipVlc = if (!vlcAllowedFor(choice, isProtected)) DecoderMode.entries.map { Combo(EngineKind.VLC, it) }.toSet() else emptySet()
         val skipSame = if (kind == PlayErrorKind.START_TIMEOUT) setOf(Combo(EngineKind.EXO, DecoderMode.SOFTWARE), Combo(EngineKind.VLC, DecoderMode.SOFTWARE)) else emptySet()
         val decoderPreference = if (manualSwitch) combo.decoder else s.decoder
-        val skipSoftware = if (PlaybackPlanner.skipSoftwareFallback(decoderPreference, manualSwitch, hardwareForCurrentCodec()))
+        val skipSoftware = if (!isLive && PlaybackPlanner.skipSoftwareFallback(decoderPreference, manualSwitch, hardwareForCurrentCodec()))
             setOf(Combo(EngineKind.EXO, DecoderMode.SOFTWARE), Combo(EngineKind.VLC, DecoderMode.SOFTWARE)) else emptySet()
         softwareSkipped = skipSoftware.isNotEmpty()
         return PlaybackPlanner.next(choice, tried + skipVlc + skipSame + skipSoftware, isProtected, hdr = hdrKind != null, decoderPreference = decoderPreference)

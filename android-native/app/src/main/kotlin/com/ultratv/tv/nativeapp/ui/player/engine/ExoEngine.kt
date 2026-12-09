@@ -418,7 +418,10 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     override fun colorDebug(): String? = runCatching {
         val v = player.videoFormat ?: return@runCatching null
         val ci = v.colorInfo
-        "mime=${v.sampleMimeType} codecs=${v.codecs} transfer=${ci?.colorTransfer} space=${ci?.colorSpace} range=${ci?.colorRange} static=${ci?.hdrStaticInfo != null}"
+        val c = player.videoDecoderCounters?.also { it.ensureUpdated() }
+        "mime=${v.sampleMimeType} codecs=${v.codecs} transfer=${ci?.colorTransfer} space=${ci?.colorSpace} range=${ci?.colorRange} static=${ci?.hdrStaticInfo != null}" +
+            " dec=${videoDecoderName ?: "-"} size=${v.width}x${v.height} fr=${v.frameRate}" +
+            (c?.let { " rendered=${it.renderedOutputBufferCount} skipped=${it.skippedOutputBufferCount} dropped=${it.droppedBufferCount} maxDropRun=${it.maxConsecutiveDroppedBufferCount} inits=${it.decoderInitCount}" } ?: "")
     }.getOrNull()
 
     private fun tracks(type: Int): List<TrackInfo> = player.currentTracks.groups.withIndex().filter { it.value.type == type }.flatMap { (gi, g) ->
