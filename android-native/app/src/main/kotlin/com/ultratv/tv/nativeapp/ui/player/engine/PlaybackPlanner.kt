@@ -40,8 +40,12 @@ object PlaybackPlanner {
     }
 
     /** Prochaine combinaison à essayer après un échec, ou null s'il n'y en a plus. */
-    fun next(choice: EngineChoice, tried: Set<Combo>, protectedStream: Boolean = false, hdr: Boolean = false): Combo? {
+    fun next(choice: EngineChoice, tried: Set<Combo>, protectedStream: Boolean = false, hdr: Boolean = false, decoderPreference: DecoderMode = DecoderMode.AUTO): Combo? {
         if (protectedStream) return null   // jamais de repli (ni VLC, ni décodage logiciel) : l'erreur est affichée
+        if (decoderPreference != DecoderMode.AUTO) {
+            return listOf(Combo(EngineKind.EXO, decoderPreference), Combo(EngineKind.VLC, decoderPreference))
+                .firstOrNull { allowed(choice, it) && it !in tried }
+        }
         // Contenu HDR : le décodage logiciel rend du SDR terne ; on épuise d'abord les combinaisons matérielles.
         val order = if (hdr) listOf(
             Combo(EngineKind.EXO, DecoderMode.AUTO), Combo(EngineKind.VLC, DecoderMode.AUTO),
@@ -60,7 +64,7 @@ object PlaybackPlanner {
     }
 
     /** 403 / réseau : une seule nouvelle tentative automatique avec la MÊME combinaison, après un court délai. */
-    fun shouldRetrySame(kind: PlayErrorKind) = kind == PlayErrorKind.REFUSED || kind == PlayErrorKind.PORTAL_REFUSED || kind == PlayErrorKind.NETWORK || kind == PlayErrorKind.BEHIND_LIVE
+    fun shouldRetrySame(kind: PlayErrorKind) = kind == PlayErrorKind.REFUSED || kind == PlayErrorKind.PORTAL_REFUSED || kind == PlayErrorKind.NETWORK || kind == PlayErrorKind.BEHIND_LIVE || kind == PlayErrorKind.AUDIO_OUTPUT
 
     /**
      * Direct qui JOUAIT puis s'est coupé (serveur Xtream faible qui ferme la session, réseau, flux gelé) : on se
@@ -70,7 +74,7 @@ object PlaybackPlanner {
     private val LIVE_RECONNECT_MS = longArrayOf(500, 1_000, 2_000, 3_000, 5_000, 8_000, 10_000, 10_000)
 
     fun shouldReconnectLive(kind: PlayErrorKind) =
-        kind == PlayErrorKind.NETWORK || kind == PlayErrorKind.BEHIND_LIVE || kind == PlayErrorKind.REFUSED || kind == PlayErrorKind.UNKNOWN
+        kind == PlayErrorKind.NETWORK || kind == PlayErrorKind.BEHIND_LIVE || kind == PlayErrorKind.REFUSED || kind == PlayErrorKind.UNKNOWN || kind == PlayErrorKind.AUDIO_OUTPUT
 
     /** Choix manuel d'une combinaison (pilule « Lecteur ») : un flux protégé reste sur Media3. */
     fun manualCombo(c: Combo, protectedStream: Boolean): Combo =
@@ -89,7 +93,8 @@ object PlaybackPlanner {
         errorCode == 6001 || errorCode == 6002 || errorCode == 6007 || errorCode == 6000 || errorCode == 6006 -> PlayErrorKind.DRM_UNSUPPORTED  // DRM_SCHEME_UNSUPPORTED, PROVISIONING_FAILED, DEVICE_REVOKED, UNSPECIFIED, SYSTEM_ERROR
         errorCode == 6003 || errorCode == 6004 || errorCode == 6005 || errorCode == 6008 -> PlayErrorKind.DRM_LICENSE   // CONTENT_ERROR, LICENSE_ACQUISITION_FAILED, DISALLOWED_OPERATION, LICENSE_EXPIRED
         errorCode == 4005 -> PlayErrorKind.FORMAT                            // DECODING_FORMAT_UNSUPPORTED
-        errorCode in 4001..4006 || errorCode in 5001..5003 -> PlayErrorKind.DECODER   // DECODER_*, AUDIO_TRACK_*
+        errorCode in 4001..4006 -> PlayErrorKind.DECODER
+        errorCode in 5001..5003 -> PlayErrorKind.AUDIO_OUTPUT
         else -> PlayErrorKind.UNKNOWN
     }
 }

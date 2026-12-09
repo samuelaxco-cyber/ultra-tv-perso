@@ -20,6 +20,7 @@ enum class PlayErrorKind {
     NOT_FOUND,      // 404 / 410 : la chaîne n'existe plus
     FORMAT,         // conteneur illisible / non pris en charge
     DECODER,        // décodeur absent ou en échec
+    AUDIO_OUTPUT,   // initialisation ou écriture de la sortie audio, pas un échec du décodeur vidéo
     NO_PICTURE,     // le son passe mais aucune image
     BEHIND_LIVE,    // fenêtre du direct dépassée : on se recale
     DRM_UNSUPPORTED, // flux protégé : système (Widevine / ClearKey) ou niveau de sécurité absent de l'appareil

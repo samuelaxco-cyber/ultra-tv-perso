@@ -2027,6 +2027,8 @@
     <string name="ds_err_not_found_hint">أزالها المزوّد أو نقلها. زامِن المصدر من الإعدادات لتحديث القائمة.</string>
     <string name="ds_err_format_hint">جرّب التطبيق مشغّلَيه دون نجاح. قد يكون البث متوقفاً أو بصيغة غير مدعومة.</string>
     <string name="ds_err_decoder">هذا الجهاز لا يستطيع فكّ ترميز هذا الفيديو</string>
+    <string name="ds_err_audio_output">تعذّر بدء إخراج الصوت</string>
+    <string name="ds_err_audio_output_hint">تحقّق من اتصال الصوت وحاول مرة أخرى.</string>
     <string name="ds_err_decoder_hint">الدقّة أو الترميز يتجاوزان قدرة هذا الجهاز. جرّب نسخة أقلّ جودة من القناة (HD بدل 4K).</string>
     <string name="ds_err_no_picture">الصوت يعمل لكن بلا صورة</string>
     <string name="syncerr_rate_limited">طلبات كثيرة — المزوّد يحدّ من الوصول، أعد المحاولة بعد بضع دقائق</string>

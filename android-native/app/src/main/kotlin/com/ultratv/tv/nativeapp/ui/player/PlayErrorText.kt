@@ -19,7 +19,7 @@ enum class PlayErrorCase {
     /** Autre code 4xx : demande rejetée par le fournisseur. */
     REJECTED,
     REFUSED, PORTAL_REFUSED, NO_LINK, NOT_FOUND,
-    FORMAT, DECODER, NO_PICTURE, START_TIMEOUT,
+    FORMAT, DECODER, AUDIO_OUTPUT, NO_PICTURE, START_TIMEOUT,
     DRM_UNSUPPORTED, DRM_LICENSE, DRM_INVALID,
     /** Cause inconnue : message générique, mais jamais d'écran sans explication ni action. */
     NO_RESPONSE,
@@ -40,6 +40,7 @@ object PlayErrorText {
         PlayErrorKind.NOT_FOUND -> PlayErrorCase.NOT_FOUND
         PlayErrorKind.FORMAT -> PlayErrorCase.FORMAT
         PlayErrorKind.DECODER -> PlayErrorCase.DECODER
+        PlayErrorKind.AUDIO_OUTPUT -> PlayErrorCase.AUDIO_OUTPUT
         PlayErrorKind.NO_PICTURE -> PlayErrorCase.NO_PICTURE
         PlayErrorKind.START_TIMEOUT -> PlayErrorCase.START_TIMEOUT
         PlayErrorKind.DRM_UNSUPPORTED -> PlayErrorCase.DRM_UNSUPPORTED

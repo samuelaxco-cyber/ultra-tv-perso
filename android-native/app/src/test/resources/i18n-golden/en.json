@@ -688,6 +688,8 @@
   "DesignStrings/DesignStringsB1Kt.getErrGenericHint()": "Try again or pick another channel. If it keeps happening, check the source in Settings.",
   "DesignStrings/DesignStringsB1Kt.getErrNotFoundHint()": "The provider removed or moved it. Sync the source in Settings to refresh the list.",
   "DesignStrings/DesignStringsB1Kt.getErrFormatHint()": "The app tried both of its players without success. The stream may be offline or in a format that is not supported.",
+  "DesignStrings/DesignStringsB1Kt.getErrAudioOutput()": "Audio output could not start",
+  "DesignStrings/DesignStringsB1Kt.getErrAudioOutputHint()": "Check the audio connection and try again.",
   "DesignStrings/DesignStringsB1Kt.getErrDecoder()": "This device cannot decode this video",
   "DesignStrings/DesignStringsB1Kt.getErrDecoderHint()": "The resolution or codec is more than this device can handle. Try a lower-quality version of the channel (HD instead of 4K).",
   "DesignStrings/DesignStringsB1Kt.getErrNoPicture()": "There is sound but no picture",

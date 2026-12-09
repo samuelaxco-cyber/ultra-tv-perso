@@ -1966,6 +1966,8 @@
     <string name="ds_err_not_found_hint">Le fournisseur l\'a retirée ou déplacée. Synchronisez la source dans les Réglages pour mettre la liste à jour.</string>
     <string name="ds_err_format_hint">L\'appli a essayé ses deux lecteurs sans succès. Le flux est peut-être hors ligne ou dans un format non pris en charge.</string>
     <string name="ds_err_decoder">Cet appareil n\'arrive pas à décoder cette vidéo</string>
+    <string name="ds_err_audio_output">La sortie audio n\'a pas pu démarrer</string>
+    <string name="ds_err_audio_output_hint">Vérifiez la connexion audio et réessayez.</string>
     <string name="ds_err_decoder_hint">La résolution ou le codec dépasse ce que l\'appareil sait lire. Essayez une version de moindre qualité de la chaîne (HD au lieu de 4K).</string>
     <string name="ds_err_no_picture">Le son passe, mais pas l\'image</string>
     <string name="syncerr_rate_limited">Trop de demandes — le fournisseur limite l\'accès, réessayez dans quelques minutes</string>

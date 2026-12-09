@@ -27,8 +27,15 @@ class VlcCommandQueue(name: String) {
      */
     fun postAndWait(timeoutMs: Long, block: () -> Unit): Boolean {
         if (closed) return false
-        val f = try { executor.submit { runCatching(block) } } catch (_: RejectedExecutionException) { return false }
-        return runCatching { f.get(timeoutMs, TimeUnit.MILLISECONDS); true }.getOrDefault(false)
+        val f = try { executor.submit<Boolean> { runCatching(block).isSuccess } } catch (_: RejectedExecutionException) { return false }
+        return try { f.get(timeoutMs, TimeUnit.MILLISECONDS) }
+        catch (_: InterruptedException) { f.cancel(false); Thread.currentThread().interrupt(); false }
+        catch (_: Exception) {
+            // Si la commande attend encore derrière un appel natif, elle ne doit pas s'exécuter plus tard sur une vue déplacée.
+            // false : ne pas interrompre un appel natif qui a déjà commencé.
+            f.cancel(false)
+            false
+        }
     }
 
     /** Dernière commande ([finalBlock] : stop → detach → release), après toutes celles en attente ; puis le fil s'arrête. */

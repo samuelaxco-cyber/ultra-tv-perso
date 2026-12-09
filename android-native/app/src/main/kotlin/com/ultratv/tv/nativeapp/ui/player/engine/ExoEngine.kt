@@ -68,8 +68,8 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
 
     private val hardwareFirst = MediaCodecSelector { mime, secure, tunneling ->
         val all = MediaCodecUtil.getDecoderInfos(mime, secure, tunneling)
-        val hw = all.filter { !it.softwareOnly }
-        if (hw.isNotEmpty()) hw else all
+        // Le choix Matériel concerne la vidéo. Ne pas sélectionner silencieusement un décodeur vidéo logiciel.
+        if (mime.startsWith("video/")) all.filter { !it.softwareOnly } else all
     }
     private val softwareFirst = MediaCodecSelector { mime, secure, tunneling ->
         MediaCodecUtil.getDecoderInfos(mime, secure, tunneling).sortedBy { if (it.softwareOnly) 0 else 1 }

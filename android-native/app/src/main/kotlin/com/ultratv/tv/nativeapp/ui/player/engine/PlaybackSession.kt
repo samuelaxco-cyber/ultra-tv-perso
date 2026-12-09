@@ -844,10 +844,12 @@ class PlaybackSession(
      */
     private fun fallbackAfter(kind: PlayErrorKind): Combo? {
         if (!PlaybackPlanner.shouldFallBack(kind, isProtected)) return null
-        val choice = settings().engine
-        val skipVlc = if (!vlcAllowedFor(choice, isProtected)) setOf(Combo(EngineKind.VLC, DecoderMode.AUTO), Combo(EngineKind.VLC, DecoderMode.SOFTWARE)) else emptySet()
+        val s = settings()
+        val choice = s.engine
+        val skipVlc = if (!vlcAllowedFor(choice, isProtected)) DecoderMode.entries.map { Combo(EngineKind.VLC, it) }.toSet() else emptySet()
         val skipSame = if (kind == PlayErrorKind.START_TIMEOUT) setOf(Combo(EngineKind.EXO, DecoderMode.SOFTWARE), Combo(EngineKind.VLC, DecoderMode.SOFTWARE)) else emptySet()
-        return PlaybackPlanner.next(choice, tried + skipVlc + skipSame, isProtected, hdr = hdrKind != null)
+        val decoderPreference = if (manualSwitch) combo.decoder else s.decoder
+        return PlaybackPlanner.next(choice, tried + skipVlc + skipSame, isProtected, hdr = hdrKind != null, decoderPreference = decoderPreference)
     }
 
     /**

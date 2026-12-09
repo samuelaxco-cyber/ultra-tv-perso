@@ -1958,6 +1958,8 @@
     <string name="ds_err_not_found_hint">El proveedor lo ha retirado o movido. Sincroniza la fuente en Ajustes para actualizar la lista.</string>
     <string name="ds_err_format_hint">La app probó sus dos reproductores sin éxito. Puede que la emisión esté fuera de línea o en un formato no compatible.</string>
     <string name="ds_err_decoder">Este dispositivo no puede decodificar este vídeo</string>
+    <string name="ds_err_audio_output">No se pudo iniciar la salida de audio</string>
+    <string name="ds_err_audio_output_hint">Comprueba la conexión de audio e inténtalo de nuevo.</string>
     <string name="ds_err_decoder_hint">La resolución o el códec superan lo que este dispositivo puede reproducir. Prueba una versión de menor calidad del canal (HD en lugar de 4K).</string>
     <string name="ds_err_no_picture">Hay sonido pero no imagen</string>
     <string name="syncerr_rate_limited">Demasiadas solicitudes — el proveedor limita el acceso, vuelve a intentarlo en unos minutos</string>

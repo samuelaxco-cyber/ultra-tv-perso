@@ -7,6 +7,9 @@ import org.junit.Test
 
 /** Cas relevés dans la télémétrie : chacun doit donner à l'utilisateur la vraie cause, pas « Problème de réseau ». */
 class PlayErrorTextTest {
+    @Test fun erreurAudioNeDevientPasUneErreurVideo() {
+        assertEquals(PlayErrorCase.AUDIO_OUTPUT, PlayErrorText.case(PlayErrorKind.AUDIO_OUTPUT, null))
+    }
     @Test fun `503 du fournisseur - panne chez lui, pas un probleme de reseau`() {
         assertEquals(PlayErrorCase.SERVER_DOWN, PlayErrorText.case(PlayErrorKind.NETWORK, 503))
         assertEquals(PlayErrorCase.SERVER_DOWN, PlayErrorText.case(PlayErrorKind.NETWORK, 500))

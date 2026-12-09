@@ -688,6 +688,8 @@
   "DesignStrings/DesignStringsB1Kt.getErrGenericHint()": "R\u00e9essayez ou choisissez une autre cha\u00eene. Si le probl\u00e8me persiste, v\u00e9rifiez la source dans les R\u00e9glages.",
   "DesignStrings/DesignStringsB1Kt.getErrNotFoundHint()": "Le fournisseur l'a retir\u00e9e ou d\u00e9plac\u00e9e. Synchronisez la source dans les R\u00e9glages pour mettre la liste \u00e0 jour.",
   "DesignStrings/DesignStringsB1Kt.getErrFormatHint()": "L'appli a essay\u00e9 ses deux lecteurs sans succ\u00e8s. Le flux est peut-\u00eatre hors ligne ou dans un format non pris en charge.",
+  "DesignStrings/DesignStringsB1Kt.getErrAudioOutput()": "La sortie audio n'a pas pu d\u00e9marrer",
+  "DesignStrings/DesignStringsB1Kt.getErrAudioOutputHint()": "V\u00e9rifiez la connexion audio et r\u00e9essayez.",
   "DesignStrings/DesignStringsB1Kt.getErrDecoder()": "Cet appareil n'arrive pas \u00e0 d\u00e9coder cette vid\u00e9o",
   "DesignStrings/DesignStringsB1Kt.getErrDecoderHint()": "La r\u00e9solution ou le codec d\u00e9passe ce que l'appareil sait lire. Essayez une version de moindre qualit\u00e9 de la cha\u00eene (HD au lieu de 4K).",
   "DesignStrings/DesignStringsB1Kt.getErrNoPicture()": "Le son passe, mais pas l'image",

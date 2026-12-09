@@ -54,4 +54,24 @@ class VlcCommandQueueTest {
         assertTrue("la commande suivante passe après la bloquante", q.postAndWait(4_000) { })
         q.close { }
     }
+
+    @Test fun commandeExpireeEnAttente_neExecutePasPlusTard() {
+        val q = VlcCommandQueue("vlc-expiration-test")
+        val entered = CountDownLatch(1)
+        val unblock = CountDownLatch(1)
+        val ran = CountDownLatch(1)
+        q.post { entered.countDown(); unblock.await(3, TimeUnit.SECONDS) }
+        assertTrue(entered.await(1, TimeUnit.SECONDS))
+        assertFalse(q.postAndWait(100) { ran.countDown() })
+        unblock.countDown()
+        assertTrue(q.postAndWait(2_000) {})
+        assertEquals(1L, ran.count)
+        q.close {}
+    }
+
+    @Test fun commandeQuiEchoue_neSignalePasUnSucces() {
+        val q = VlcCommandQueue("vlc-exception-test")
+        assertFalse(q.postAndWait(1_000) { error("échec de test") })
+        q.close {}
+    }
 }

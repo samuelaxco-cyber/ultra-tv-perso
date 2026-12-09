@@ -93,6 +93,8 @@ import com.ultratv.tv.nativeapp.i18n.errGenericHint
 import com.ultratv.tv.nativeapp.i18n.errNotFoundHint
 import com.ultratv.tv.nativeapp.i18n.errFormatHint
 import com.ultratv.tv.nativeapp.i18n.errDecoder
+import com.ultratv.tv.nativeapp.i18n.errAudioOutput
+import com.ultratv.tv.nativeapp.i18n.errAudioOutputHint
 import com.ultratv.tv.nativeapp.i18n.errDecoderHint
 import com.ultratv.tv.nativeapp.i18n.errNoPicture
 import com.ultratv.tv.nativeapp.i18n.handoffFailed
@@ -1875,6 +1877,7 @@ internal fun ErrorPanel(kind: PlayErrorKind, canNext: Boolean, D: DesignStrings,
         PlayErrorCase.NOT_FOUND -> D.errNotFound to D.errNotFoundHint
         PlayErrorCase.FORMAT -> D.errFormat to D.errFormatHint
         PlayErrorCase.DECODER -> D.errDecoder to D.errDecoderHint
+        PlayErrorCase.AUDIO_OUTPUT -> D.errAudioOutput to D.errAudioOutputHint
         PlayErrorCase.NO_PICTURE -> D.errNoPicture to D.errDecoderHint
         PlayErrorCase.START_TIMEOUT -> D.errStartTimeout to D.errStartTimeoutHint
         PlayErrorCase.DRM_UNSUPPORTED -> D.errDrmUnsupported to D.errDrmUnsupportedHint

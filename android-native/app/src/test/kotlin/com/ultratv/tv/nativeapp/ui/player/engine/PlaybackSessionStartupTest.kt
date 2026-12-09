@@ -89,6 +89,24 @@ class PlaybackSessionStartupTest {
     private fun emit(e: EngineEvent) { created.last().bus.tryEmit(e); scope.runCurrent() }
     private fun elapse(ms: Long) { scope.advanceTimeBy(ms); scope.runCurrent() }
 
+    @Test fun choixManuelMateriel_neBasculePasEnLogicielApresErreurDecodeur() {
+        val s = session(EngineChoice.EXO); s.start("http://a/1", "1:a"); scope.runCurrent()
+        s.switchTo(Combo(EngineKind.EXO, DecoderMode.HARDWARE)); scope.runCurrent()
+        emit(EngineEvent.Error(PlayErrorKind.DECODER))
+        assertEquals(DecoderMode.HARDWARE, created.last().config.decoder)
+        assertEquals(Phase.ERROR, s.state.value.phase)
+        assertTrue(created.none { it.config.decoder == DecoderMode.SOFTWARE })
+    }
+
+    @Test fun erreurAudio_reessaieLeMemeDecodeurVideo() {
+        val s = session(EngineChoice.EXO); s.start("http://a/1", "1:a"); scope.runCurrent()
+        emit(EngineEvent.Error(PlayErrorKind.AUDIO_OUTPUT))
+        elapse(1_600)
+        assertEquals(2, created.size)
+        assertEquals(DecoderMode.AUTO, created.last().config.decoder)
+        assertEquals(EngineKind.EXO, created.last().kind)
+    }
+
     @Test fun directPleinEcran_surfaceTardive_neDeclenchePasLeLogiciel() {
         val s = session(EngineChoice.EXO); s.start("http://a/1", "1:a"); scope.runCurrent()
         created.single().surface = false

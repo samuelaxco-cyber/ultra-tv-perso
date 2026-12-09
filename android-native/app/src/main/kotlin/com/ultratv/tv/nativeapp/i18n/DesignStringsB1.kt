@@ -133,6 +133,8 @@ val DesignStrings.errGenericHint get() = tx(R.string.ds_err_generic_hint)
 val DesignStrings.errNotFoundHint get() = tx(R.string.ds_err_not_found_hint)
 val DesignStrings.errFormatHint get() = tx(R.string.ds_err_format_hint)
 val DesignStrings.errDecoder get() = tx(R.string.ds_err_decoder)
+val DesignStrings.errAudioOutput get() = tx(R.string.ds_err_audio_output)
+val DesignStrings.errAudioOutputHint get() = tx(R.string.ds_err_audio_output_hint)
 val DesignStrings.errDecoderHint get() = tx(R.string.ds_err_decoder_hint)
 val DesignStrings.errNoPicture get() = tx(R.string.ds_err_no_picture)
 

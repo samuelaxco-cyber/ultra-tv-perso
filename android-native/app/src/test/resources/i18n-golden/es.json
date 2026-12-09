@@ -688,6 +688,8 @@
   "DesignStrings/DesignStringsB1Kt.getErrGenericHint()": "Vuelve a intentarlo o elige otro canal. Si sigue ocurriendo, revisa la fuente en Ajustes.",
   "DesignStrings/DesignStringsB1Kt.getErrNotFoundHint()": "El proveedor lo ha retirado o movido. Sincroniza la fuente en Ajustes para actualizar la lista.",
   "DesignStrings/DesignStringsB1Kt.getErrFormatHint()": "La app prob\u00f3 sus dos reproductores sin \u00e9xito. Puede que la emisi\u00f3n est\u00e9 fuera de l\u00ednea o en un formato no compatible.",
+  "DesignStrings/DesignStringsB1Kt.getErrAudioOutput()": "No se pudo iniciar la salida de audio",
+  "DesignStrings/DesignStringsB1Kt.getErrAudioOutputHint()": "Comprueba la conexi\u00f3n de audio e int\u00e9ntalo de nuevo.",
   "DesignStrings/DesignStringsB1Kt.getErrDecoder()": "Este dispositivo no puede decodificar este v\u00eddeo",
   "DesignStrings/DesignStringsB1Kt.getErrDecoderHint()": "La resoluci\u00f3n o el c\u00f3dec superan lo que este dispositivo puede reproducir. Prueba una versi\u00f3n de menor calidad del canal (HD en lugar de 4K).",
   "DesignStrings/DesignStringsB1Kt.getErrNoPicture()": "Hay sonido pero no imagen",

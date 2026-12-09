@@ -1980,6 +1980,8 @@
     <string name="ds_err_not_found_hint">The provider removed or moved it. Sync the source in Settings to refresh the list.</string>
     <string name="ds_err_format_hint">The app tried both of its players without success. The stream may be offline or in a format that is not supported.</string>
     <string name="ds_err_decoder">This device cannot decode this video</string>
+    <string name="ds_err_audio_output">Audio output could not start</string>
+    <string name="ds_err_audio_output_hint">Check the audio connection and try again.</string>
     <string name="ds_err_decoder_hint">The resolution or codec is more than this device can handle. Try a lower-quality version of the channel (HD instead of 4K).</string>
     <string name="ds_err_no_picture">There is sound but no picture</string>
     <string name="syncerr_rate_limited">Too many requests — the provider is limiting access, try again in a few minutes</string>
