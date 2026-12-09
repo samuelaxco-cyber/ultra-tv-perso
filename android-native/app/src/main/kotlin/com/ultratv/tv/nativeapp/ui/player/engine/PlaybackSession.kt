@@ -791,11 +791,19 @@ class PlaybackSession(
     private fun armPictureWatchdog(e: PlayerEngine) {
         watchdog = scope.launch {
             delay(8_000)
-            // Aperçu (Direct ou Guide) dont la vidéo n'a pas encore de surface (vue absente de l'encadré, surface pas créée) :
-            // aucune image ne peut sortir, ce n'est pas une panne du décodeur. Le jugement attend la surface, puis laisse au
-            // décodeur [PICTURE_AFTER_SURFACE_MS] pour y rendre sa première image.
+            // Sans surface, aucune image ne peut sortir : ce n'est pas une panne du décodeur, y compris en plein écran.
+            // En plein écran, borner l'attente et signaler un délai de démarrage (qui ne force pas le logiciel).
             var waited = false
-            while ((previewMode || waitForSurface) && !firstFrame && e.hasVideo && !e.surfaceReady && engine === e) { waited = true; delay(2_000) }
+            var surfaceWaitMs = 0L
+            while ((isLive || previewMode || waitForSurface) && !firstFrame && e.hasVideo && !e.surfaceReady && engine === e) {
+                waited = true
+                if (isLive && !previewMode && !waitForSurface && surfaceWaitMs >= SURFACE_WATCH_MAX_MS) {
+                    com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live surface unavailable -> startup timeout engine=${combo.engine.name}")
+                    onError(PlayErrorKind.START_TIMEOUT)
+                    return@launch
+                }
+                delay(2_000); surfaceWaitMs += 2_000
+            }
             if (waited) delay(PICTURE_AFTER_SURFACE_MS)
             if (engine === e && !firstFrame && e.hasVideo) onError(PlayErrorKind.NO_PICTURE)
         }

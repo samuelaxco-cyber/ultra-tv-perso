@@ -36,6 +36,8 @@ class PlaybackSessionStartupTest {
         val loads = mutableListOf<String>()
         var released = false
         var progress = -1L
+        var surface = true
+        override val surfaceReady get() = surface
         override fun loadProgress() = progress
         val bus = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
         override val view: View = View(ApplicationProvider.getApplicationContext())
@@ -86,6 +88,30 @@ class PlaybackSessionStartupTest {
 
     private fun emit(e: EngineEvent) { created.last().bus.tryEmit(e); scope.runCurrent() }
     private fun elapse(ms: Long) { scope.advanceTimeBy(ms); scope.runCurrent() }
+
+    @Test fun directPleinEcran_surfaceTardive_neDeclenchePasLeLogiciel() {
+        val s = session(EngineChoice.EXO); s.start("http://a/1", "1:a"); scope.runCurrent()
+        created.single().surface = false
+        emit(EngineEvent.Ready)
+        elapse(12_000)
+        assertEquals(1, created.size)
+        assertEquals(DecoderMode.AUTO, created.single().config.decoder)
+        created.single().surface = true
+        elapse(2_100)
+        emit(EngineEvent.FirstFrame)
+        elapse(6_000)
+        assertEquals(1, created.size)
+        assertEquals(Phase.PLAYING, s.state.value.phase)
+    }
+
+    @Test fun directPleinEcran_surfaceAbsente_timeoutSansRepliLogiciel() {
+        val s = session(EngineChoice.EXO); s.start("http://a/1", "1:a"); scope.runCurrent()
+        created.single().surface = false
+        emit(EngineEvent.Ready)
+        elapse(40_000)
+        assertEquals(1, created.size)
+        assertEquals(Phase.ERROR, s.state.value.phase)
+    }
 
     @Test fun changementManuel_nonMemoriseAvantUneLectureReussie() {
         val memory = InMemoryChannelPlaybackMemory()

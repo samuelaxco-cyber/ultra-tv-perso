@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -48,7 +49,8 @@ class SharedLiveSessionTest {
         override fun pause() {}
         override fun seekTo(ms: Long) {}
         override val isPlaying = true
-        override val positionMs = 0L
+        var position = 0L
+        override val positionMs get() = position
         override val durationMs = -1L
         override fun audioTracks() = emptyList<TrackInfo>()
         override fun subtitleTracks() = emptyList<TrackInfo>()
@@ -605,7 +607,9 @@ class SharedLiveSessionTest {
         assertEquals(2, engines.size)
         engines.last().surface = true
         firstFrame()
-        scope.advanceTimeBy(10_000)
+        scope.runCurrent()
+        repeat(11) { engines.last().position += 2_000; scope.advanceTimeBy(2_000) }
+        scope.runCurrent()
         assertNotNull(memory.combo("1:a"))
     }
 
