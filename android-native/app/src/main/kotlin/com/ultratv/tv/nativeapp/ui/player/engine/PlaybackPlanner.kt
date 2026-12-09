@@ -22,7 +22,7 @@ object PlaybackPlanner {
     fun initial(engine: EngineChoice, decoder: DecoderMode, remembered: Combo?, protectedStream: Boolean = false): Combo {
         // Flux protégé (Widevine / ClearKey) : Media3 SEUL, quel que soit le moteur choisi ou mémorisé (LibVLC ne sait pas les lire).
         if (protectedStream) return Combo(EngineKind.EXO, decoder)
-        if (remembered != null && allowed(engine, remembered)) return remembered
+        if (remembered != null && allowed(engine, remembered) && (decoder == DecoderMode.AUTO || remembered.decoder == decoder)) return remembered
         return when (engine) {
             EngineChoice.VLC -> Combo(EngineKind.VLC, decoder)
             else -> Combo(EngineKind.EXO, decoder)

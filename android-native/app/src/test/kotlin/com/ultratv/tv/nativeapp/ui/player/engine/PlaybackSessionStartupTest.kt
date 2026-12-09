@@ -75,8 +75,8 @@ class PlaybackSessionStartupTest {
 
     private val wv = StreamProps(DrmScheme.WIDEVINE, "https://lic.invalid/wv")
 
-    private fun session(choice: EngineChoice = EngineChoice.AUTO, live: Boolean = true) = PlaybackSession(
-        ctx, scope, FrameLayout(ctx), { settings(choice) }, InMemoryChannelPlaybackMemory(), NetworkMonitor(ctx),
+    private fun session(choice: EngineChoice = EngineChoice.AUTO, live: Boolean = true, memory: InMemoryChannelPlaybackMemory = InMemoryChannelPlaybackMemory()) = PlaybackSession(
+        ctx, scope, FrameLayout(ctx), { settings(choice) }, memory, NetworkMonitor(ctx),
         isLive = live, autoFrameRate = false, userAgent = "test",
         propsLookup = { k -> if (k == "1:p") wv else null },
         drmPrecheck = { null },   // Robolectric n'a pas de Widevine : le contrôle réel refuserait avant tout moteur
@@ -86,6 +86,20 @@ class PlaybackSessionStartupTest {
 
     private fun emit(e: EngineEvent) { created.last().bus.tryEmit(e); scope.runCurrent() }
     private fun elapse(ms: Long) { scope.advanceTimeBy(ms); scope.runCurrent() }
+
+    @Test fun changementManuel_nonMemoriseAvantUneLectureReussie() {
+        val memory = InMemoryChannelPlaybackMemory()
+        val original = Combo(EngineKind.EXO, DecoderMode.AUTO)
+        val selected = Combo(EngineKind.EXO, DecoderMode.HARDWARE)
+        memory.remember("1:a", original, null)
+        val s = session(memory = memory)
+        s.start("http://a/stream", "1:a"); scope.runCurrent()
+        s.switchTo(selected); scope.runCurrent()
+        assertEquals(original, memory.combo("1:a"))
+        emit(EngineEvent.FirstFrame)
+        elapse(20_100)
+        assertEquals(selected, memory.combo("1:a"))
+    }
 
     @Test fun chargementSansFinSansImage_repliVersVlcApresLeDelai() {
         val s = session(); s.start("http://a/tvp1.m3u8", "1:a"); scope.runCurrent()

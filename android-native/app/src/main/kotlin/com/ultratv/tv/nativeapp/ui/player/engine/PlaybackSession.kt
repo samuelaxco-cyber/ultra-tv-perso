@@ -530,10 +530,10 @@ class PlaybackSession(
         retry()
     }
 
-    /** Changement manuel (pilule « Lecteur ») : on le mémorise tout de suite pour cette chaîne. */
+    /** Changement manuel : mémorisé seulement si la lecture tient après la première image. */
     fun switchTo(c0: Combo) {
         val c = PlaybackPlanner.manualCombo(c0, isProtected)   // flux protégé : le choix VLC est ignoré
-        manualSwitch = true; vlcBySession = false; tried = mutableSetOf(); combo = c; if (!isProtected) key?.let { memory.remember(it, c, null) }; armOpenDeadline(); launch(c)
+        manualSwitch = true; vlcBySession = false; tried = mutableSetOf(); combo = c; armOpenDeadline(); launch(c)
     }
 
     /** Choix manuel de la piste audio : appliqué, puis sa langue est retenue pour ce titre (jamais l'identifiant de piste). */
@@ -675,12 +675,12 @@ class PlaybackSession(
                 lastHttp = null
                 _state.value = _state.value.copy(phase = Phase.PLAYING, error = null, errorHttp = null, hasPicture = true, buffering = false)
                 armBlackPictureCheck(e)
-                // La combinaison est retenue pour la chaîne si elle a demandé un repli ou un choix manuel et tient 5 s.
+                // Un direct qui gèle après 10–12 s ne doit pas être retenu comme combinaison fonctionnelle.
                 rememberJob?.cancel()
                 // Jamais depuis un aperçu (Direct, Guide) : vidéo dans un petit encadré, surface tardive ou partagée — un repli
                 // trouvé là n'est pas un défaut de la chaîne (constat box : VLC retenu, image noire ensuite sur la chaîne).
                 val fromPreview = waitForSurface || previewMode
-                rememberJob = scope.launch { delay(5_000); if ((tried.size > 1 || manualSwitch) && !vlcBySession && !fromPreview) key?.let { memory.remember(it, combo, null) } }
+                rememberJob = scope.launch { delay(if (isLive) 20_000 else 5_000); if (!isProtected && !_state.value.buffering && (tried.size > 1 || manualSwitch) && !vlcBySession && !fromPreview) key?.let { memory.remember(it, combo, null) } }
                 sameRetries = 0
             }
             // Direct : une « fin » est une session fermée par le serveur, pas la fin du programme → on se reconnecte.

@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.3.98] — 2026-12-08 (Android)
+
+### Corrigé
+- Respect du décodeur choisi et mémorisation des choix de lecture seulement après une lecture stable.
+
 ## [1.3.97] — 2026-12-08 (Android)
 
 ### Corrigé

@@ -28,6 +28,12 @@ class EnginePlanningTest {
     @Test fun initial_vlcImpose_estRespecte() = assertEquals(Combo(EngineKind.VLC, DecoderMode.HARDWARE), PlaybackPlanner.initial(EngineChoice.VLC, DecoderMode.HARDWARE, null))
     @Test fun initial_chaineMemorisee_estReprise() = assertEquals(vlcSw, PlaybackPlanner.initial(EngineChoice.AUTO, DecoderMode.AUTO, vlcSw))
     @Test fun initial_memoireIncompatibleAvecLeChoixManuel_estIgnoree() = assertEquals(exoAuto, PlaybackPlanner.initial(EngineChoice.EXO, DecoderMode.AUTO, vlcSw))
+    @Test fun initial_decodeurManuelPrimeSurLaMemoire() {
+        val hw = Combo(EngineKind.EXO, DecoderMode.HARDWARE)
+        assertEquals(hw, PlaybackPlanner.initial(EngineChoice.AUTO, DecoderMode.HARDWARE, exoSw))
+        assertEquals(exoSw, PlaybackPlanner.initial(EngineChoice.AUTO, DecoderMode.SOFTWARE, hw))
+        assertEquals(exoSw, PlaybackPlanner.initial(EngineChoice.AUTO, DecoderMode.AUTO, exoSw))
+    }
 
     // ── Repli ──
     @Test fun next_ordreDeRepli() {
