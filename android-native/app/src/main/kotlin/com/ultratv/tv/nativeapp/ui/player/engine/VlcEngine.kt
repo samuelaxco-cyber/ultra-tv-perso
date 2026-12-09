@@ -79,6 +79,7 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
         mp.attachViews(layout, null, false, config.textureView)
         // Événements reçus sur le fil principal : aucun appel natif ici (choix des pistes, relectures : fil du moteur).
         mp.setEventListener { e ->
+            if (released) return@setEventListener
             when (e.type) {
                 MediaPlayer.Event.Buffering -> _events.tryEmit(if (e.buffering >= 100f) EngineEvent.Ready else EngineEvent.Buffering)
                 MediaPlayer.Event.Playing -> { cache.onPlaying(true); _events.tryEmit(EngineEvent.Ready); requestRefresh() }
@@ -301,13 +302,15 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
         // destruction de la surface (ANR nativeSetVideoTrack depuis AWindow.onSurfacesDestroyed). Attente bornée.
         if (voutCount > 0 && !videoCut) commands.postAndWait(VIDEO_CUT_WAIT_MS) { mp.setVideoTrackEnabled(false) }
         released = true
-        runCatching { mp.setEventListener(null) }
         // Arrêt / détachement / libération NATIFS hors du fil principal : avec l'affichage direct MediaCodec (gardé en
         // 1.2.48), mp.stop() et detachViews() attendent le fil de sortie vidéo de LibVLC, parfois plusieurs secondes —
         // le fil principal bloqué, l'écran suivant restait sur « chargement » et la relance de l'appli ne répondait plus.
         // C'est la pratique de VLC lui-même (libération dans un fil dédié). Sur le fil du moteur, APRÈS les commandes en
         // attente (un load en cours ne touche jamais un lecteur libéré), puis le fil s'arrête.
         commands.close {
+            // setEventListener est synchronisé sur l'objet LibVLC : il peut lui aussi attendre une opération native.
+            // Les événements déjà postés sont ignorés grâce à `released` en attendant ce nettoyage.
+            runCatching { mp.setEventListener(null) }
             runCatching { mp.stop() }
             runCatching { mp.detachViews() }
             runCatching { mp.release() }
