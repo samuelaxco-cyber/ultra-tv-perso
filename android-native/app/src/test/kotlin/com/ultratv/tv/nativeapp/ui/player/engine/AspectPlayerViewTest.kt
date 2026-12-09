@@ -34,4 +34,17 @@ class AspectPlayerViewTest {
         view.applyAspect(AspectMode.FIT)
         assertEquals(1920 to 1080, view.measureFrame())
     }
+
+    @Test fun fitFillAndZoomResizeA43SourceOn169Screen() {
+        val view = TestView(RuntimeEnvironment.getApplication())
+        view.sourceRatio(4f / 3f)
+        view.applyAspect(AspectMode.FIT)
+        assertEquals(1440 to 1080, view.measureFrame())
+        view.applyAspect(AspectMode.FILL)
+        assertEquals(1920 to 1080, view.measureFrame())
+        view.applyAspect(AspectMode.ZOOM)
+        assertEquals(1920 to 1440, view.measureFrame())
+        view.applyAspect(AspectMode.FIT)
+        assertEquals(1440 to 1080, view.measureFrame())
+    }
 }

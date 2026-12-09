@@ -152,24 +152,32 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
         // Sur le fil du moteur : stop() attend la sortie vidéo de LibVLC (ANR nativeStop au zapping sur le fil principal).
         commands.post {
             if (released) return@post
-            // Flux précédent arrêté AVANT d'ouvrir le suivant (connexion unique du fournisseur).
-            if (mp.media != null) runCatching { mp.stop() }
-            val media = Media(libVlc, Uri.parse(url)).apply {
-                when (config.decoder) {
-                    DecoderMode.HARDWARE -> setHWDecoderEnabled(true, true)
-                    DecoderMode.SOFTWARE -> setHWDecoderEnabled(false, false)
-                    DecoderMode.AUTO -> setHWDecoderEnabled(true, false)
+            try {
+                // Flux précédent arrêté AVANT d'ouvrir le suivant (connexion unique du fournisseur).
+                if (mp.media != null) runCatching { mp.stop() }
+                val media = Media(libVlc, Uri.parse(url))
+                try {
+                    when (config.decoder) {
+                        DecoderMode.HARDWARE -> media.setHWDecoderEnabled(true, true)
+                        DecoderMode.SOFTWARE -> media.setHWDecoderEnabled(false, false)
+                        DecoderMode.AUTO -> media.setHWDecoderEnabled(true, false)
+                    }
+                    media.addOption(":network-caching=$networkCachingMs")
+                    media.addOption(":live-caching=${config.buffer.vlcLiveCachingMs}")
+                    media.addOption(":file-caching=${config.buffer.vlcFileCachingMs}")
+                    if (height != Int.MAX_VALUE) media.addOption(":preferred-resolution=${height.coerceAtLeast(240)}")
+                    bitrate?.let { media.addOption(":adaptive-maxbitrate=$it") }
+                    if (startPositionMs > 5_000) media.addOption(":start-time=${startPositionMs / 1000}")
+                    mp.media = media
+                } finally {
+                    media.release()
                 }
-                addOption(":network-caching=$networkCachingMs")
-                addOption(":live-caching=${config.buffer.vlcLiveCachingMs}")
-                addOption(":file-caching=${config.buffer.vlcFileCachingMs}")
-                if (height != Int.MAX_VALUE) addOption(":preferred-resolution=${height.coerceAtLeast(240)}")
-                bitrate?.let { addOption(":adaptive-maxbitrate=$it") }
-                if (startPositionMs > 5_000) addOption(":start-time=${startPositionMs / 1000}")
+                if (!released) mp.play()
+            } catch (e: Exception) {
+                // Ne jamais inclure l'URL (elle peut contenir les identifiants du fournisseur).
+                android.util.Log.w("UltraPlay", "Impossible de démarrer LibVLC: ${e.javaClass.simpleName}")
+                if (!released) _events.tryEmit(EngineEvent.Error(PlayErrorKind.UNKNOWN))
             }
-            mp.media = media
-            media.release()
-            if (!released) mp.play()
         }
     }
 
@@ -217,8 +225,8 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
                 AspectMode.FIT -> mp.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT
                 AspectMode.FILL -> mp.videoScale = MediaPlayer.ScaleType.SURFACE_FILL
                 AspectMode.ZOOM -> mp.videoScale = MediaPlayer.ScaleType.SURFACE_FIT_SCREEN
-                AspectMode.R16_9 -> mp.setAspectRatio("16:9")
-                AspectMode.R4_3 -> mp.setAspectRatio("4:3")
+                AspectMode.R16_9 -> { mp.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT; mp.setAspectRatio("16:9") }
+                AspectMode.R4_3 -> { mp.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT; mp.setAspectRatio("4:3") }
             }
         }
     }
