@@ -35,6 +35,14 @@ class EnginePlanningTest {
         assertEquals(exoSw, PlaybackPlanner.initial(EngineChoice.AUTO, DecoderMode.AUTO, exoSw))
     }
 
+    @Test fun vlcPasDeRepliAutomatiqueSurFireStickConcerne() {
+        assertFalse(PlaybackPlanner.allowVlcFallback(EngineChoice.AUTO, "AFTMM"))
+        assertFalse(PlaybackPlanner.allowVlcFallback(EngineChoice.AUTO, "aftmm"))
+        assertTrue(PlaybackPlanner.allowVlcFallback(EngineChoice.VLC, "AFTMM"))
+        assertTrue(PlaybackPlanner.allowVlcFallback(EngineChoice.AUTO, "autre"))
+        assertFalse(PlaybackPlanner.allowVlcFallback(EngineChoice.EXO, "autre"))
+    }
+
     // ── Repli ──
     @Test fun next_ordreDeRepli() {
         val tried = mutableSetOf(exoAuto)

@@ -402,8 +402,8 @@ class PlaybackSession(
         presetOverride = channelKey?.let { memory.bufferPreset(it) }
         val protectedNow = isProtected
         val next0 = PlaybackPlanner.initial(s.engine, s.decoder, if (protectedNow) null else channelKey?.let { memory.combo(it) }, protectedNow)
-        // Stalker : VLC (LibVLC 3.x) ne sait pas envoyer le cookie `mac` (aucune option) → ExoPlayer, sauf VLC imposé par l'utilisateur.
-        val next1 = if (needsOpener && s.engine != EngineChoice.VLC && next0.engine == EngineKind.VLC) Combo(EngineKind.EXO, next0.decoder) else next0
+        // N'applique pas une ancienne mémoire VLC si ce moteur n'est plus admis automatiquement pour cet appareil ou ce flux.
+        val next1 = if (next0.engine == EngineKind.VLC && !vlcAllowedFor(s.engine, protectedNow)) Combo(EngineKind.EXO, next0.decoder) else next0
         // Chaîne passée sur VLC plus tôt dans cette session après des pannes ExoPlayer répétées : on y reste.
         val next = if (isLive && next1.engine == EngineKind.EXO && channelKey != null && liveEngineMemo.prefersVlc(channelKey) && vlcAllowedFor(s.engine, protectedNow)) {
             android.util.Log.i("UltraPlay", "live engine memo -> VLC (session)")
@@ -841,7 +841,7 @@ class PlaybackSession(
     private fun fallbackAfter(kind: PlayErrorKind): Combo? {
         if (!PlaybackPlanner.shouldFallBack(kind, isProtected)) return null
         val choice = settings().engine
-        val skipVlc = if (needsOpener && choice != EngineChoice.VLC) setOf(Combo(EngineKind.VLC, DecoderMode.AUTO), Combo(EngineKind.VLC, DecoderMode.SOFTWARE)) else emptySet()
+        val skipVlc = if (!vlcAllowedFor(choice, isProtected)) setOf(Combo(EngineKind.VLC, DecoderMode.AUTO), Combo(EngineKind.VLC, DecoderMode.SOFTWARE)) else emptySet()
         val skipSame = if (kind == PlayErrorKind.START_TIMEOUT) setOf(Combo(EngineKind.EXO, DecoderMode.SOFTWARE), Combo(EngineKind.VLC, DecoderMode.SOFTWARE)) else emptySet()
         return PlaybackPlanner.next(choice, tried + skipVlc + skipSame, isProtected, hdr = hdrKind != null)
     }
@@ -932,7 +932,7 @@ class PlaybackSession(
 
     /** VLC permis pour cette lecture : ni flux protégé, ni ExoPlayer imposé, ni portail Stalker / serveur à jeton (sauf VLC choisi). */
     private fun vlcAllowedFor(choice: EngineChoice, protectedNow: Boolean): Boolean =
-        !protectedNow && choice != EngineChoice.EXO && !(needsOpener && choice != EngineChoice.VLC)
+        !protectedNow && PlaybackPlanner.allowVlcFallback(choice, android.os.Build.MODEL.orEmpty()) && !(needsOpener && choice != EngineChoice.VLC)
 
     /**
      * Reconnexion du direct sur la même adresse (délais croissants sur une fenêtre glissante, plafond, bascule VLC après

@@ -19,6 +19,10 @@ data class Combo(val engine: EngineKind, val decoder: DecoderMode) {
  *    Un moteur imposé par l'utilisateur n'est jamais quitté (seul le décodage change).
  */
 object PlaybackPlanner {
+    /** Sur le Fire Stick AFTMM, VLC reste disponible sur choix explicite, mais pas comme repli automatique. */
+    fun allowVlcFallback(choice: EngineChoice, model: String): Boolean =
+        choice != EngineChoice.EXO && (choice == EngineChoice.VLC || !model.equals("AFTMM", ignoreCase = true))
+
     fun initial(engine: EngineChoice, decoder: DecoderMode, remembered: Combo?, protectedStream: Boolean = false): Combo {
         // Flux protégé (Widevine / ClearKey) : Media3 SEUL, quel que soit le moteur choisi ou mémorisé (LibVLC ne sait pas les lire).
         if (protectedStream) return Combo(EngineKind.EXO, decoder)
