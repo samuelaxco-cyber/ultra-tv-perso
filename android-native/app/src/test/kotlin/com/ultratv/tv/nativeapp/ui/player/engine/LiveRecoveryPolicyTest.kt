@@ -8,6 +8,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveRecoveryPolicyTest {
+    @Test fun deuxiemeGelExoReconstruitLeMoteurSansChangerLaCombinaison() {
+        assertFalse(LiveRecoveryPolicy.rebuildEngine(Cause.FROZEN, EngineKind.EXO, 1))
+        assertTrue(LiveRecoveryPolicy.rebuildEngine(Cause.FROZEN, EngineKind.EXO, 2))
+        assertFalse(LiveRecoveryPolicy.rebuildEngine(Cause.FROZEN, EngineKind.EXO, 3))
+        assertFalse(LiveRecoveryPolicy.rebuildEngine(Cause.ERROR, EngineKind.EXO, 2))
+        assertFalse(LiveRecoveryPolicy.rebuildEngine(Cause.FROZEN, EngineKind.VLC, 2))
+    }
     private fun exo(p: LiveRecoveryPolicy, now: Long, cause: Cause = Cause.FROZEN, vlc: Boolean = true) =
         p.onFailure(now, EngineKind.EXO, cause, vlcAllowed = vlc)
 

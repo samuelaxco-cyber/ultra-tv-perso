@@ -75,6 +75,24 @@ class PlaybackSessionReconnectTest {
     private fun emit(e: EngineEvent) { created.last().bus.tryEmit(e); scope.runCurrent() }
 
     @Test
+    fun gelsRepetes_recreentLeMoteurEnConservantLaChaineEtLeDecodeur() {
+        val s = session(); s.start("http://a/1", "1:a"); scope.runCurrent()
+        val freeze = PlaybackSession::class.java.getDeclaredMethod("reconnectLive", LiveRecoveryPolicy.Cause::class.java).apply { isAccessible = true }
+        emit(EngineEvent.FirstFrame)
+        freeze.invoke(s, LiveRecoveryPolicy.Cause.FROZEN)
+        scope.advanceTimeBy(600); scope.runCurrent()
+        assertEquals(1, created.size)
+        assertEquals(2, created.first().loads.size)
+        emit(EngineEvent.FirstFrame)
+        freeze.invoke(s, LiveRecoveryPolicy.Cause.FROZEN)
+        scope.advanceTimeBy(1_100); scope.runCurrent()
+        assertEquals(2, created.size)
+        assertEquals(listOf("http://a/1"), created.last().loads)
+        assertEquals(DecoderMode.AUTO, created.last().config.decoder)
+        assertEquals(EngineKind.EXO, created.last().kind)
+    }
+
+    @Test
     fun directQuiJouait_serveurFermeLaSession_seReconnecte() {
         val s = session(); s.start("http://a/1", "1:a"); scope.runCurrent()
         emit(EngineEvent.FirstFrame)

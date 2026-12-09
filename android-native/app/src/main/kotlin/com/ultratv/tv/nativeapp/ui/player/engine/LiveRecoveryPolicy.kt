@@ -46,6 +46,12 @@ class LiveRecoveryPolicy(
     }
 
     fun reset() { attempts.clear(); exoFailures.clear() }
+
+    companion object {
+        /** Après deux gels rapprochés, reconstruire Exo plutôt que recharger sans fin le même décodeur. */
+        fun rebuildEngine(cause: Cause, engine: EngineKind, attempt: Int): Boolean =
+            cause == Cause.FROZEN && engine == EngineKind.EXO && attempt == 2
+    }
 }
 
 /**

@@ -45,4 +45,12 @@ class VideoFrameProgressTest {
         assertEquals(100, progress.count(0))
         assertEquals(105, progress.count(5))
     }
+
+    @Test fun compteurTemporairementAbsentNeCreePasDeFauxProgres() {
+        val progress = VideoFrameProgress()
+        assertEquals(100, progress.count(100))
+        assertEquals(100, progress.count(null))
+        assertEquals(100, progress.count(100))
+        assertEquals(101, progress.count(101))
+    }
 }

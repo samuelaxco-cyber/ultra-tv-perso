@@ -730,7 +730,8 @@ class PlaybackSession(
                 val now = System.currentTimeMillis()
                 val checkFrames = e.hasVideo && e.view.isShown
                 if (detector.feed(now, firstFrame && e.isPlaying, e.positionMs, e.renderedFrames(), checkFrames, e.bytesReceived(), e.timestampJumps())) {
-                    val line = "live frozen (${detector.reason(now)}) engine=${combo.engine} decoder=${combo.decoder} played=${if (playedSinceMs == 0L) 0 else (now - playedSinceMs) / 1000}s"
+                    val stats = runCatching { e.stats() }.getOrNull()
+                    val line = "live frozen (${detector.reason(now)}) engine=${combo.engine} decoder=${combo.decoder} played=${if (playedSinceMs == 0L) 0 else (now - playedSinceMs) / 1000}s res=${stats?.resolution ?: "unknown"} fps=${stats?.frameRate ?: "unknown"} hw=${stats?.hardwareDecoding ?: "unknown"} dropped=${stats?.droppedFrames ?: -1} buffer=${stats?.bufferedSeconds ?: -1}"
                     android.util.Log.i("UltraPlay", line); com.ultratv.tv.nativeapp.RemoteLog.warn("play", line)
                     // Un gel, même précoce, ne prouve pas une erreur de décodeur : reconnecter avec le même moteur.
                     // Une erreur effective du décodeur garde sa propre voie de repli dans onError.
@@ -972,7 +973,10 @@ class PlaybackSession(
             delay(wait.delayMs)
             firstFrame = false; launchedAtNs = System.nanoTime(); watchdog?.cancel(); blackJob?.cancel()
             val e = engine
-            if (e != null && e.reusable) {
+            if (LiveRecoveryPolicy.rebuildEngine(cause, combo.engine, reconnects)) {
+                com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live repeated freeze -> rebuild engine=${combo.engine.name} attempt=$reconnects")
+                launch(combo)
+            } else if (e != null && e.reusable) {
                 if (!isStalkerUrl) { loadOn(e, url, 0); armStartup(e) }
                 else {
                     // Direct Stalker : nouveau lien (l'ancien est à usage unique) ; en-têtes inchangés → même moteur.

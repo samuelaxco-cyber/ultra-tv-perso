@@ -19,11 +19,11 @@ internal class VideoFrameProgress {
 
     @Synchronized fun count(decoderCount: Long?): Long {
         val seen = callbacks.get()
-        val decoder = (decoderCount ?: 0).coerceAtLeast(0)
+        val decoder = decoderCount?.coerceAtLeast(0)
         val callbackDelta = (seen - previousCallbacks).coerceAtLeast(0)
-        val decoderDelta = (decoder - previousDecoder).coerceAtLeast(0)
+        val decoderDelta = decoder?.let { (it - previousDecoder).coerceAtLeast(0) } ?: 0L
         previousCallbacks = seen
-        previousDecoder = decoder
+        if (decoder != null) previousDecoder = decoder
         // Les deux compteurs décrivent souvent les mêmes images : retenir le plus grand progrès, sans les additionner.
         progress += maxOf(callbackDelta, decoderDelta)
         return if (progress > 0) progress else -1L
