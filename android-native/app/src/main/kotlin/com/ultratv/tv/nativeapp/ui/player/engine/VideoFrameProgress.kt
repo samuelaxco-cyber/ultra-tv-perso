@@ -5,17 +5,27 @@ import java.util.concurrent.atomic.AtomicLong
 /** Compte les images signalées au rendu et gère les décodeurs qui n'exposent pas leurs compteurs. */
 internal class VideoFrameProgress {
     private val callbacks = AtomicLong()
+    private var previousCallbacks = 0L
+    private var previousDecoder = 0L
+    private var progress = 0L
 
     fun onFrame() { callbacks.incrementAndGet() }
-    fun reset() { callbacks.set(0) }
+    @Synchronized fun reset() {
+        callbacks.set(0)
+        previousCallbacks = 0
+        previousDecoder = 0
+        progress = 0
+    }
 
-    fun count(decoderCount: Long?): Long {
+    @Synchronized fun count(decoderCount: Long?): Long {
         val seen = callbacks.get()
-        // Un décodeur peut renvoyer zéro en permanence malgré une image à l'écran : zéro n'est alors pas une preuve de gel.
-        return when {
-            seen > 0 -> seen
-            decoderCount != null && decoderCount > 0 -> decoderCount
-            else -> -1L
-        }
+        val decoder = (decoderCount ?: 0).coerceAtLeast(0)
+        val callbackDelta = (seen - previousCallbacks).coerceAtLeast(0)
+        val decoderDelta = (decoder - previousDecoder).coerceAtLeast(0)
+        previousCallbacks = seen
+        previousDecoder = decoder
+        // Les deux compteurs décrivent souvent les mêmes images : retenir le plus grand progrès, sans les additionner.
+        progress += maxOf(callbackDelta, decoderDelta)
+        return if (progress > 0) progress else -1L
     }
 }

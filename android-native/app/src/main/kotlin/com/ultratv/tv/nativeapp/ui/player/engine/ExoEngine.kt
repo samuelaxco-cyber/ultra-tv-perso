@@ -48,6 +48,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     private val bytesIn = java.util.concurrent.atomic.AtomicLong(0L)
     private val jumps = java.util.concurrent.atomic.AtomicLong(0L)
     private val frameProgress = VideoFrameProgress()
+    @Volatile private var videoDecoderName: String? = null
     private val transferCounter = object : androidx.media3.datasource.TransferListener {
         override fun onTransferInitializing(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
         override fun onTransferStart(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
@@ -191,6 +192,13 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             // HDR annoncé tard (paramètres de séquence lus après la sélection des pistes, flux TS / HLS) : format d'entrée
             // de la vidéo, puis format réellement sorti par le décodeur (transfert ST 2084 / HLG), en plus des pistes.
             addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+                override fun onVideoDecoderInitialized(
+                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String,
+                    initializedTimestampMs: Long, initializationDurationMs: Long,
+                ) { videoDecoderName = decoderName }
+                override fun onVideoDecoderReleased(
+                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String,
+                ) { if (videoDecoderName == decoderName) videoDecoderName = null }
                 override fun onVideoInputFormatChanged(
                     eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, format: androidx.media3.common.Format,
                     decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
@@ -485,14 +493,13 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     override fun stats(): EngineStats {
         val v = player.videoFormat; val a = player.audioFormat
         val counters = player.videoDecoderCounters
-        val hw = v?.sampleMimeType?.let { true }
         return EngineStats(
             resolution = (v?.takeIf { it.width > 0 && it.height > 0 }?.let { "${it.width}×${it.height}" } ?: player.videoSize.takeIf { it.width > 0 && it.height > 0 }?.let { "${it.width}×${it.height}" }), videoCodec = v?.sampleMimeType?.substringAfter('/'),
             frameRate = v?.frameRate?.takeIf { it > 0 }, videoBitrateKbps = v?.bitrate?.takeIf { it > 0 }?.div(1000),
             audioCodec = a?.sampleMimeType?.substringAfter('/'), audioChannels = a?.channelCount?.takeIf { it > 0 },
             bufferedSeconds = ((player.bufferedPosition - player.currentPosition).coerceAtLeast(0) / 1000).toInt(),
             droppedFrames = counters?.let { it.maxConsecutiveDroppedBufferCount.let { _ -> it.droppedBufferCount } },
-            hardwareDecoding = hw?.let { config.decoder != DecoderMode.SOFTWARE },
+            hardwareDecoding = DecoderIdentity.hardware(videoDecoderName),
             hdrKind = v?.let { HdrOutput.contentKind(it.colorInfo?.colorTransfer, it.sampleMimeType) },
             bandwidthKbps = bandwidthMeter?.bitrateEstimate?.takeIf { it > 0 }?.div(1000)?.toInt(),
             variants = videoVariants(),

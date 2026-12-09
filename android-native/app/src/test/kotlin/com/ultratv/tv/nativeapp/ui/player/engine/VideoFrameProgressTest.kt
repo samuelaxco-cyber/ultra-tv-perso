@@ -25,4 +25,24 @@ class VideoFrameProgressTest {
         assertEquals(-1L, progress.count(null))
         assertEquals(42L, progress.count(42))
     }
+
+    @Test fun compteursAlternatifsNeProvoquentPasDeFauxGel() {
+        val progress = VideoFrameProgress()
+        val detector = FrozenLiveDetector()
+        progress.onFrame()
+        assertFalse(detector.feed(0, true, 0, progress.count(1), true))
+        for (i in 1..8) {
+            assertFalse(detector.feed(i * 2_000L, true, i * 2_000L, progress.count(i.toLong() + 1), true))
+        }
+        val before = progress.count(9)
+        progress.onFrame()
+        assertTrue(progress.count(9) > before)
+    }
+
+    @Test fun compteurDecodeurReinitialiseContinueDeProgresser() {
+        val progress = VideoFrameProgress()
+        assertEquals(100, progress.count(100))
+        assertEquals(100, progress.count(0))
+        assertEquals(105, progress.count(5))
+    }
 }

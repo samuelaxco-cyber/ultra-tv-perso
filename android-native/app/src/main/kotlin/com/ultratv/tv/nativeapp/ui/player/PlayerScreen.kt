@@ -1909,7 +1909,7 @@ private fun StatsCard(session: PlaybackSession, D: DesignStrings, modifier: Modi
         fun row(k: String, v: String?) { }
         listOf(
             D.engine to (if (st.combo.engine == EngineKind.EXO) D.engineExo else D.engineVlc),
-            D.decoding to (if (x?.hardwareDecoding == true) D.hardware else D.software),
+            D.decoding to (when (x?.hardwareDecoding) { true -> D.hardware; false -> D.software; null -> "—" }),
             "↔" to (x?.resolution ?: "—"), "▶" to (x?.videoCodec ?: "—") + (x?.frameRate?.let { statDecimal(LocalDs.current.locale, " · %.0f fps", it.toDouble()) } ?: ""),
             "♪" to (x?.audioCodec ?: "—") + (x?.audioChannels?.let { " · ${it}ch" } ?: ""),
             D.bufferMemory to (x?.bufferedSeconds?.let { "$it s" } ?: "—"),
@@ -2057,7 +2057,7 @@ private fun StatsRows(session: PlaybackSession, D: DesignStrings) {
     Column(verticalArrangement = Arrangement.spacedBy(10.design)) {
         listOf(
             D.engine to (if (st.combo.engine == EngineKind.EXO) D.engineExo else D.engineVlc),
-            D.decoding to (if (x?.hardwareDecoding == true) D.hardware else D.software),
+            D.decoding to (when (x?.hardwareDecoding) { true -> D.hardware; false -> D.software; null -> "—" }),
             D.statResolution to (x?.resolution ?: "—") + (x?.frameRate?.let { statDecimal(D.locale, " · %.0f", it.toDouble()) } ?: ""),
             D.statCodec to (x?.videoCodec ?: "—"),
             D.statAudio to (x?.audioCodec ?: "—") + (x?.audioChannels?.let { " · ${it}ch" } ?: ""),
