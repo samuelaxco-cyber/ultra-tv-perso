@@ -219,6 +219,9 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
     }
 
     override fun setAspect(mode: AspectMode) {
+        // FIT_SCREEN ne rogne que les différences de format. Un flux 16:9 peut contenir ses propres bandes noires :
+        // agrandir également la vue permet au mode Zoom de les rogner, même sur un écran lui aussi en 16:9.
+        applyVlcViewZoom(layout, mode)
         commands.post {
             if (released) return@post
             mp.setAspectRatio(null)

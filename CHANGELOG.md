@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.4.1] — 2026-12-08 (Android)
+
+### Corrigé
+- Le zoom VLC agrandit également la vidéo lorsque le flux contient des bandes noires.
+
 ## [1.4.0] — 2026-12-08 (Android)
 
 ### Corrigé
