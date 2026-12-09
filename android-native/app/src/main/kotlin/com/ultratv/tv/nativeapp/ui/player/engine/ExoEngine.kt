@@ -47,6 +47,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     /** Octets reçus du réseau et sauts d'horodatage du flux : signaux fiables de la détection de gel du direct. */
     private val bytesIn = java.util.concurrent.atomic.AtomicLong(0L)
     private val jumps = java.util.concurrent.atomic.AtomicLong(0L)
+    private val frameProgress = VideoFrameProgress()
     private val transferCounter = object : androidx.media3.datasource.TransferListener {
         override fun onTransferInitializing(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
         override fun onTransferStart(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
@@ -203,6 +204,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
                 }
             })
             setVideoFrameMetadataListener { presentationTimeUs, _, format, mediaFormat ->
+                frameProgress.onFrame()
                 // Cadence réelle (AFR) : horodatages des images rendues, tant qu'aucune mesure n'est prête.
                 if (config.autoFrameRate && !fpsMeasured) {
                     fpsEstimator.add(presentationTimeUs)
@@ -359,7 +361,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         streamHeaders = props?.let { DrmMedia.streamHeaders(it) } ?: emptyMap()
         // Flux précédent arrêté et libéré AVANT d'ouvrir le suivant (connexion unique du fournisseur).
         audioManual = false; textManual = false; lastAutoAudio = null; lastAutoText = null; hdrSignalled = false; videoForced = false
-        firstFrameRendered = false; fpsMeasured = false; afrFps = null; fpsEstimator.reset()
+        firstFrameRendered = false; fpsMeasured = false; afrFps = null; fpsEstimator.reset(); frameProgress.reset()
         ccProbe.clear()   // chaîne suivante : les CC vus sur la précédente ne comptent plus
         if (player.mediaItemCount > 0) {
             player.stop()
@@ -399,9 +401,9 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     override fun seekToLiveEdge() = player.seekToDefaultPosition()
     override val isPlaying get() = player.isPlaying
     override val positionMs get() = player.currentPosition
-    override fun renderedFrames(): Long = player.videoDecoderCounters?.let { c ->
+    override fun renderedFrames(): Long = frameProgress.count(player.videoDecoderCounters?.let { c ->
         c.ensureUpdated(); (c.renderedOutputBufferCount + c.skippedOutputBufferCount + c.droppedBufferCount).toLong()
-    } ?: -1L
+    })
     override val durationMs get() = if (player.duration == C.TIME_UNSET) -1L else player.duration
     override fun colorDebug(): String? = runCatching {
         val v = player.videoFormat ?: return@runCatching null
