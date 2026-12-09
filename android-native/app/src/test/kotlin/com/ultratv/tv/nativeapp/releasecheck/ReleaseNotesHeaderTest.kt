@@ -64,9 +64,7 @@ class ReleaseNotesHeaderTest {
     }
 
     @Test
-    fun workflow_place_l_en_tete_avant_le_changelog() {
-        val wf = workflow.readText()
-        assertTrue("release.yml appelle le script des notes", wf.contains(".github/release-notes.sh"))
+    fun script_combine_l_en_tete_et_le_changelog() {
         val s = script.readText()
         assertTrue("le script lit l'en-tête", s.contains(".github/release-notes-header.md"))
         assertTrue("le script remplace {{VERSION}}", s.contains("{{VERSION}}"))
@@ -75,13 +73,13 @@ class ReleaseNotesHeaderTest {
     }
 
     @Test
-    fun workflow_publie_seulement_les_sommes_lues() {
+    fun workflow_verifie_la_release_sans_remplacer_l_apk() {
         val wf = workflow.readText()
-        // Lus par la mise à jour intégrée : à garder.
-        assertTrue(wf.contains("dist/UltraTV-debug.apk.sha256"))
-        assertTrue(wf.contains("SHA256SUMS.txt"))
-        // Lus par personne (couverts par SHA256SUMS.txt) : plus publiés.
-        listOf("UltraTV.apk.sha256", "UltraTV-arm64-v8a.apk.sha256", "UltraTV-armeabi-v7a.apk.sha256", "UltraTV-android7.apk.sha256")
-            .forEach { assertTrue("« $it » n'est plus publié", !wf.contains("dist/$it")) }
+        assertTrue(wf.contains("gh release download"))
+        assertTrue(wf.contains("UltraTV-debug.apk.sha256"))
+        assertTrue(wf.contains("sha256sum -c"))
+        assertTrue(wf.contains("apksigner"))
+        assertTrue(wf.contains("contents: read"))
+        assertTrue(!wf.contains("gh release upload"))
     }
 }
