@@ -32,6 +32,7 @@ object BackupCrypto {
 
     private const val KDF = "PBKDF2WithHmacSHA256"
     private const val KDF_ITER = 120_000
+    private const val MAX_KDF_ITER = 1_000_000
     private const val KEY_BITS = 256
     private const val SALT_BYTES = 16
     private const val IV_BYTES = 12
@@ -39,6 +40,7 @@ object BackupCrypto {
 
     /** Wrap [plainJson] in an AES-GCM envelope keyed by [password]. */
     fun wrap(plainJson: String, password: String): String {
+        require(password.isNotBlank()) { "A backup password is required." }
         val rng = SecureRandom()
         val salt = ByteArray(SALT_BYTES).also { rng.nextBytes(it) }
         val iv = ByteArray(IV_BYTES).also { rng.nextBytes(it) }
@@ -73,6 +75,7 @@ object BackupCrypto {
         val iv = unb64(obj.getString("iv"))
         val ct = unb64(obj.getString("ct"))
         val iter = obj.optInt("iter", KDF_ITER)
+        require(iter in 1..MAX_KDF_ITER) { "Invalid backup iteration count." }
         val key = deriveKey(password, salt, iter)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
             init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))

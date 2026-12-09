@@ -130,24 +130,7 @@ class SettingsViewModel @Inject constructor(
 
     fun setLocalLogosFolderUri(uri: String) = viewModelScope.launch { prefs.setLocalLogosFolderUri(uri) }
 
-    private val _backupText = MutableStateFlow<String?>(null)
-    val backupText: StateFlow<String?> = _backupText.asStateFlow()
-
-    fun prepareBackup(
-        readyMsg: String = "Backup ready — pick a file to save it.",
-        password: String? = null,
-    ) {
-        viewModelScope.launch {
-            _backupText.value = backupRepo.export(password)
-            com.ultratv.tv.nativeapp.ui.common.Toaster.ok(readyMsg)
-        }
-    }
-
-    fun consumeBackup(): String? {
-        val t = _backupText.value
-        _backupText.value = null
-        return t
-    }
+    suspend fun createBackup(password: String): String = backupRepo.export(password)
 
     fun restoreBackup(
         text: String,

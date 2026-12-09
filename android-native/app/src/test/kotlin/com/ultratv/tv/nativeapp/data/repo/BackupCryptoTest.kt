@@ -27,8 +27,21 @@ class BackupCryptoTest {
         val envelope = BackupCrypto.wrap(sample, "correct-horse-battery-staple")
         assertNotEquals(sample, envelope) // ciphertext, not plaintext
         assertTrue(envelope.contains("\"encrypted\":true"))
+        assertFalse(envelope.contains("hunter2"))
         val plain = BackupCrypto.unwrap(envelope, "correct-horse-battery-staple")
         assertEquals(sample, plain)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `encryption refuses an empty password`() {
+        BackupCrypto.wrap(sample, "   ")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `untrusted backup cannot demand an excessive iteration count`() {
+        val envelope = org.json.JSONObject(BackupCrypto.wrap(sample, "test"))
+            .put("iter", 1_000_000_000).toString()
+        BackupCrypto.unwrap(envelope, "test")
     }
 
     @Test

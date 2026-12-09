@@ -13,9 +13,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Backup / restore of the user's state. The export bundles providers
- * (including plaintext credentials — caller's responsibility to store the
- * file securely), favorites, and recent watch history. Catalogs (channels /
+ * Backup / restore of the user's state. The encrypted export bundles providers,
+ * favorites, and recent watch history. Catalogs (channels /
  * movies / series / episodes / EPG) are NOT backed up: re-syncing pulls
  * them fresh and they're orders of magnitude larger.
  *
@@ -62,14 +61,12 @@ class BackupRepository @Inject constructor(
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
     /**
-     * Snapshot the current state into a JSON string. When [password] is
-     * non-null/non-empty, wraps the JSON in an AES-GCM envelope so the
-     * exported file can't reveal Xtream credentials to anyone who
-     * later opens it.
+     * Export an encrypted snapshot. Provider credentials must never be written in a plaintext export.
      */
-    suspend fun export(password: String? = null): String {
+    suspend fun export(password: String): String {
+        require(password.isNotBlank()) { "A backup password is required." }
         val plain = exportPlain()
-        return if (password.isNullOrEmpty()) plain else BackupCrypto.wrap(plain, password)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { BackupCrypto.wrap(plain, password) }
     }
 
     private suspend fun exportPlain(): String {
@@ -117,7 +114,7 @@ class BackupRepository @Inject constructor(
      * password (AEADBadTagException).
      */
     suspend fun import(text: String, password: String? = null): RestoreResult {
-        val plain = BackupCrypto.unwrap(text, password)
+        val plain = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { BackupCrypto.unwrap(text, password) }
         val bundle = json.decodeFromString(Bundle.serializer(), plain)
         require(bundle.version == CURRENT_VERSION) {
             "Unsupported backup version ${bundle.version}"

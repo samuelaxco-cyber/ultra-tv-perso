@@ -436,20 +436,28 @@ private fun SourcesPane(vm: SettingsViewModel, panes: SettingsPanesViewModel, on
     val offer by vm.offerShare.collectAsState()
     var connWarn by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(cloud, providers) { connWarn = vm.connectionWarning() }
-    var backupPwd by remember { mutableStateOf("") }
+    // Le mot de passe reste uniquement en mémoire le temps du sélecteur de fichier, jamais dans les préférences.
+    var pendingBackupPassword by remember { mutableStateOf<String?>(null) }
+    var backupPasswordDialog by remember { mutableStateOf<Boolean?>(null) } // true : export ; false : import
 
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val text = vm.consumeBackup()
-        if (uri != null && text != null) scope.launch(Dispatchers.IO) {
-            runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } }
+        val password = pendingBackupPassword
+        pendingBackupPassword = null
+        if (uri != null && password != null) scope.launch(Dispatchers.IO) {
+            runCatching {
+                val text = vm.createBackup(password)
+                requireNotNull(ctx.contentResolver.openOutputStream(uri)).use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            }
                 .onSuccess { com.ultratv.tv.nativeapp.ui.common.Toaster.ok(S.toastBackupSaved) }.onFailure { com.ultratv.tv.nativeapp.ui.common.Toaster.err(S.toastSaveFailed) }
         }
     }
     val loadBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val password = pendingBackupPassword
+        pendingBackupPassword = null
         if (uri != null) scope.launch(Dispatchers.IO) {
             val txt = runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }?.toString(Charsets.UTF_8).orEmpty() }.getOrNull()
             if (txt.isNullOrBlank()) com.ultratv.tv.nativeapp.ui.common.Toaster.err(S.toastEmptyFile)
-            else vm.restoreBackup(txt, S.toastRestoredTemplate, S.toastRestoreFailed, backupPwd.takeIf { it.isNotEmpty() })
+            else vm.restoreBackup(txt, S.toastRestoredTemplate, S.toastRestoreFailed, password?.takeIf { it.isNotEmpty() })
         }
     }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -569,8 +577,21 @@ private fun SourcesPane(vm: SettingsViewModel, panes: SettingsPanesViewModel, on
     }
     GroupLabel(D.backup)
     SettingsCard {
-        PrefRow(D.exportBackup, "") { vm.prepareBackup(S.toastBackupReady, password = backupPwd.takeIf { it.isNotEmpty() }); saveBackup.launchOrToast("ultra-tv-backup-${System.currentTimeMillis()}.json", D.filePickerUnavailable) }
-        PrefRow(D.importBackup, "") { loadBackup.launchOrToast(arrayOf("application/json", "*/*"), D.filePickerUnavailable) }
+        PrefRow(D.exportBackup, "") { backupPasswordDialog = true }
+        PrefRow(D.importBackup, "") { backupPasswordDialog = false }
+    }
+
+    backupPasswordDialog?.let { exporting ->
+        BackupPasswordDialog(
+            exporting = exporting,
+            onDismiss = { backupPasswordDialog = null },
+            onConfirm = { password ->
+                pendingBackupPassword = password
+                backupPasswordDialog = null
+                if (exporting) saveBackup.launchOrToast("ultra-tv-backup-${System.currentTimeMillis()}.json", D.filePickerUnavailable)
+                else loadBackup.launchOrToast(arrayOf("application/json", "*/*"), D.filePickerUnavailable)
+            },
+        )
     }
 
     when (dialog) {
