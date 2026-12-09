@@ -1224,7 +1224,9 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
         }
     }
     val rootFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { rootFocus.requestFocus() } }
+    // Lecteur ouvert tout seul au lancement (dernière chaîne) : la demande de focus pouvait arriver avant que l'écran soit
+    // attaché et échouer sans bruit — image affichée, télécommande sans effet. On réessaie jusqu'à ~1,5 s.
+    LaunchedEffect(Unit) { repeat(30) { val r = runCatching { rootFocus.requestFocus() }; if (r.isSuccess && r.getOrNull() != false) return@LaunchedEffect; kotlinx.coroutines.delay(50) } }
     // OSD refermé : le focus revient à la racine, où les touches du Direct sont lues.
     LaunchedEffect(osdOpen, isLive, state.phase == Phase.ERROR) { if (LiveOsdLogic.shouldRestoreRootFocus(isLive, osdOpen, state.phase == Phase.ERROR)) runCatching { rootFocus.requestFocus() } }
     // Focus de la barre de l'OSD : posé par LiveOsd lui-même, APRÈS sa composition (réessayé quelques images, la demande échoue

@@ -370,7 +370,19 @@ class MainActivity : ComponentActivity() {
             if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) StartupNav.searchRequest.value += 1
             return true
         }
-        return super.dispatchKeyEvent(event)
+        val handled = super.dispatchKeyEvent(event)
+        if (event.repeatCount == 0 && (event.action == android.view.KeyEvent.ACTION_DOWN || event.keyCode == android.view.KeyEvent.KEYCODE_BACK)) runCatching {
+            com.ultratv.tv.nativeapp.perf.KeyTrace.key(
+                event.keyCode, event.action == android.view.KeyEvent.ACTION_DOWN, handled, hasWindowFocus(),
+                currentFocus?.let { "${it.javaClass.simpleName}#${it.id}" }, com.ultratv.tv.nativeapp.ui.design.Ux.playerActive,
+            )
+        }
+        return handled
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        runCatching { com.ultratv.tv.nativeapp.perf.KeyTrace.windowFocus(hasFocus, com.ultratv.tv.nativeapp.ui.design.Ux.playerActive) }
     }
 
     /** Envoie une touche (appui + relâchement) au contenu de l'activité, comme une vraie télécommande. */

@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.3] — 2026-12-09 (Android)
+
+### Corrigé
+- Lecteur ouvert tout seul au lancement : la prise en main de la télécommande est réessayée (~1,5 s) au lieu d'un seul essai.
+
+### Ajouté
+- Diagnostic de la télécommande : les 30 premières touches de chaque lancement (traitée ou non, focus) sont envoyées au serveur.
+
 ## [1.5.2] — 2026-12-09 (Android)
 
 ### Ajouté
