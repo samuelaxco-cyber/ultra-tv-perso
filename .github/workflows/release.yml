@@ -1,208 +1,42 @@
 name: Release
 
+# La version personnelle est compilée et signée sur le Mac, puis publiée avec son empreinte.
+# Cette vérification ne construit et ne remplace jamais les fichiers d'une release existante.
 on:
-  push:
-    tags:
-      - "v*"
-  # Lancée sur un tag par la fusion automatique Dependabot (un tag poussé par un workflow ne déclenche pas « push »).
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Version publiée à vérifier (par exemple v1.3.92)
+        required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Build APK + publish GitHub release
+  verify:
+    name: Vérifier la mise à jour Fire Stick
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android-native
     steps:
-      - uses: actions/checkout@v7
-
-      # Fail fast if the pushed tag and the single-source VERSION file disagree.
-      # Tag "v1.0.29" must equal "v$(cat VERSION)".
-      - name: Verify tag matches VERSION
-        working-directory: ${{ github.workspace }}
-        run: |
-          # Pré-version de test : « v1.2.91-rc1 » est accepté pour VERSION 1.2.91 (jamais « latest », voir plus bas).
-          TAG="${GITHUB_REF_NAME%%-rc*}"
-          EXPECTED="v$(cat VERSION)"
-          echo "tag=$TAG expected=$EXPECTED"
-          if [ "$TAG" != "$EXPECTED" ]; then
-            echo "::error::Tag '$TAG' does not match VERSION file ('$EXPECTED'). Bump VERSION and retag."
-            exit 1
-          fi
-
-      - name: Setup JDK 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      # ubuntu-latest ships a preinstalled Android SDK; the flaky
-      # android-actions/setup-android action (emulator download) is avoided.
-
-      - name: Setup Gradle (with cache)
-        uses: gradle/actions/setup-gradle@v6
-
-      # Optional release-signing material. When the ULTRA_* secrets are absent
-      # the build falls back to the debug keystore (see build.gradle.kts), still
-      # producing an installable debug-signed APK. When present, we materialise
-      # the base64 keystore + lineage to disk and the resignRelease task re-signs
-      # the APK with the rotation lineage via apksigner.
-      # Clé de signature : la clé « ULTRA2_* » (créée le 11/11/2026, rangée sur le Mac de développement) dès que sa
-      # chaîne de rotation existe (workflow « Signing rotate ») ; sinon l'ancienne clé « ULTRA_* », gardée en secours.
-      - name: Materialise signing keystore (if configured)
-        id: signing
+      - name: Vérifier l'APK publié
         env:
-          ULTRA_KEYSTORE_BASE64: ${{ secrets.ULTRA2_LINEAGE_BASE64 != '' && secrets.ULTRA2_KEYSTORE_BASE64 || secrets.ULTRA_KEYSTORE_BASE64 }}
-          ULTRA_LINEAGE_BASE64: ${{ secrets.ULTRA2_LINEAGE_BASE64 != '' && secrets.ULTRA2_LINEAGE_BASE64 || secrets.ULTRA_LINEAGE_BASE64 }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        shell: bash
         run: |
-          if [ -n "$ULTRA_KEYSTORE_BASE64" ]; then
-            echo "$ULTRA_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/ultra.keystore"
-            echo "keystore=$RUNNER_TEMP/ultra.keystore" >> "$GITHUB_OUTPUT"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-            if [ -n "$ULTRA_LINEAGE_BASE64" ]; then
-              echo "$ULTRA_LINEAGE_BASE64" | base64 -d > "$RUNNER_TEMP/ultra.lineage"
-              echo "lineage=$RUNNER_TEMP/ultra.lineage" >> "$GITHUB_OUTPUT"
-            fi
-            echo "Release signing material configured."
-          else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "No ULTRA_* secrets — falling back to plain debug-signed APK."
-          fi
-
-      # Kit natif (NDK) : sans lui, les bibliothèques natives (VLC, libc++…) partaient avec leurs symboles de débogage
-      # (« Unable to strip »), soit des dizaines de Mo de trop. Même version que `ndkVersion` (app/build.gradle.kts).
-      - name: Install NDK
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006" > /dev/null
-
-      - name: Build release APK
-        env:
-          ULTRA_KEYSTORE: ${{ steps.signing.outputs.keystore }}
-          ULTRA_KEYSTORE_PASSWORD: ${{ secrets.ULTRA2_LINEAGE_BASE64 != '' && secrets.ULTRA2_KEYSTORE_PASSWORD || secrets.ULTRA_KEYSTORE_PASSWORD }}
-          ULTRA_KEY_ALIAS: ${{ secrets.ULTRA2_LINEAGE_BASE64 != '' && secrets.ULTRA2_KEY_ALIAS || secrets.ULTRA_KEY_ALIAS }}
-          ULTRA_KEY_PASSWORD: ${{ secrets.ULTRA2_LINEAGE_BASE64 != '' && secrets.ULTRA2_KEY_PASSWORD || secrets.ULTRA_KEY_PASSWORD }}
-          ULTRA_LINEAGE: ${{ steps.signing.outputs.lineage }}
-        run: |
-          chmod +x gradlew
-          # Pré-version « v1.3.76-rc2 » : numéro de RC transmis au build (versionCode strictement inférieur à la stable).
-          case "$GITHUB_REF_NAME" in *-rc[0-9]*) export RC_NUMBER="${GITHUB_REF_NAME##*-rc}" ;; esac
-          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
-            ./gradlew assembleRelease resignRelease --console=plain --stacktrace
-          else
-            ./gradlew assembleRelease --console=plain --stacktrace
-          fi
-
-      # Fichier de correspondance R8 : décode les traces des plantages (noms de classes réduits). Gardé 90 jours.
-      - name: Upload R8 mapping
-        uses: actions/upload-artifact@v7
-        with:
-          name: r8-mapping-${{ github.ref_name }}
-          path: android-native/app/build/outputs/mapping/release/mapping.txt
-          if-no-files-found: warn
-          retention-days: 90
-
-      # Garde-fou : avec les secrets présents, AUCUN APK ne doit partir signé
-      # par la clé de debug du runner (différente à chaque build). Sinon la mise
-      # à jour échoue chez l'utilisateur : « conflit avec un package existant ».
-      - name: Verify release signature
-        if: steps.signing.outputs.signed == 'true'
-        run: |
-          SIGNER=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -1)
-          # L'APK android7 (app-armeabi-v7a-android7.apk, publié ensuite sous UltraTV-*android7*.apk) est contrôlé comme les -release.apk.
-          for f in app/build/outputs/apk/release/*-release.apk app/build/outputs/apk/release/*android7*.apk; do
-            [ -f "$f" ] || continue
-            CERTS=$("$SIGNER" verify --print-certs "$f")
-            echo "$f"; echo "$CERTS" | grep -E "DN|SHA-256"
-            if echo "$CERTS" | grep -q "CN=Android Debug"; then
-              echo "::error::$f est signé avec la clé de debug"; exit 1
-            fi
-          done
-
-      # AGP emits app-release.apk; the release artifact / in-app updater both
-      # expect UltraTV-debug.apk (debug-suffixed applicationId lineage). Rename
-      # and emit the sibling .sha256 the updater verifies (UltraTV-debug.apk.sha256).
-      # Fichiers publiés et qui les lit (ne rien retirer sans vérifier les versions encore en circulation) :
-      #   UltraTV-<v>-<abi>.apk + SHA256SUMS.txt      mise à jour intégrée ≥ 1.2.0 (UpdateAssets), firmware KM2 (v7a)
-      #   UltraTV-<v>-<abi>.dm                       mise à jour intégrée ≥ 1.2.80 (profil de démarrage, Android 12+)
-      #   UltraTV-<v>-armeabi-v7a-android7.apk       mise à jour intégrée ≥ 1.3.40 sous Android 7.x (Fire OS 6)
-      #   UltraTV-debug.apk + .sha256                mise à jour intégrée, repli (x86, versions ≤ 1.1.0)
-      #   UltraTV-<abi>.apk, UltraTV-android7.apk    liens stables : Worker /download/android*, README, site, Kairo
-      #   UltraTV.apk                                Worker /download/android-universal, README, site (adb), liens anciens
-      - name: Stage release assets
-        working-directory: ${{ github.workspace }}
-        run: |
-          mkdir -p dist
-          OUT="android-native/app/build/outputs/apk/release"
-          ls -1 "$OUT"
-          V="${GITHUB_REF_NAME#v}"
-          # APK universel : nom historique attendu par la mise à jour intégrée.
-          UNI=$(ls "$OUT"/*universal*-release.apk 2>/dev/null | head -1)
-          [ -z "$UNI" ] && [ -f "$OUT/app-release.apk" ] && UNI="$OUT/app-release.apk"
-          if [ -z "$UNI" ]; then echo "::error::APK universel introuvable dans $OUT"; exit 1; fi
-          cp "$UNI" dist/UltraTV-debug.apk
-          # Copie au nom public (liens de téléchargement : releases/latest/download/UltraTV.apk).
-          cp "$UNI" dist/UltraTV.apk
-          # APK par processeur, plus légers (armeabi-v7a = Chromecast HD).
-          for abi in armeabi-v7a arm64-v8a; do
-            f=$(ls "$OUT"/*-"$abi"-release.apk 2>/dev/null | head -1)
-            # + nom STABLE (sans version) : releases/latest/download/UltraTV-<abi>.apk
-            # reste valide d'une version à l'autre (lien Downloader, liens courts).
-            [ -n "$f" ] && cp "$f" "dist/UltraTV-$V-$abi.apk" && cp "$f" "dist/UltraTV-$abi.apk"
-          done
-          # Android 7.x / Fire OS 6 (Fire TV Stick 32 bits) : APK signé v1+v2 sans lineage (produit par resignRelease quand la
-          # clé de publication est présente). Les APK à lineage sont v3 seul et donnent « problème lors de l'analyse du package ».
-          A7="$OUT/app-armeabi-v7a-android7.apk"
-          if [ -f "$A7" ]; then
-            cp "$A7" "dist/UltraTV-$V-armeabi-v7a-android7.apk" && cp "$A7" "dist/UltraTV-android7.apk"
-          fi
-          # Profil de démarrage précompilé (.dm, format Android 12+) pour chaque APK versionné : installé avec l'APK
-          # (adb install-multiple UltraTV-X-abi.apk UltraTV-X-abi.dm), ART compile en speed-profile dès l'installation
-          # au lieu d'attendre une optimisation de fond. Mesuré sur une box 2 Go : démarrage 1,1 s → 0,6 s, p99 550 → 150 ms.
-          PROFGEN=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/profgen 2>/dev/null | sort -V | tail -1)
-          if [ -n "$PROFGEN" ]; then
-            for f in dist/UltraTV-"$V"-*.apk; do
-              # APK android7 : pas de .dm (format Android 12+, jamais lu sur Android 7 ; la mise à jour intégrée ne le
-              # cherche pas pour cet APK).
-              case "$f" in *-android7.apk) continue ;; esac
-              "$PROFGEN" extractProfile -a "$f" -odm "${f%.apk}.dm" -pf v0_1_5_s || echo "::warning::.dm non généré pour $f"
-            done
-          else
-            echo "::warning::profgen introuvable : pas de .dm"
-          fi
-          cd dist
-          # Condensat seul de l'universel : lu par la mise à jour intégrée quand aucun APK par processeur ne convient
-          # (et par les versions ≤ 1.1.0). Seul .sha256 publié : UltraTV.apk et les noms fixes n'en ont plus (aucun lecteur ; SHA256SUMS.txt les couvre).
-          sha256sum UltraTV-debug.apk | awk '{print $1}' > UltraTV-debug.apk.sha256
-          # Copies à nom fixe (UltraTV-<abi>.apk, UltraTV-android7.apk) : pas de .sha256 séparé (aucun lecteur), SHA256SUMS.txt les couvre.
-          sha256sum *.apk $(ls *.dm 2>/dev/null) > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      # Notes de la release (.github/release-notes.sh, même script pour un essai à blanc local) : en-tête « Which file
-      # should I download? / Quel fichier télécharger ? » (.github/release-notes-header.md), résumé anglais (« ### In
-      # English » de la version dans le CHANGELOG), puis la section de la version dans le CHANGELOG en français. L'appli
-      # en tire le résumé des nouveautés affiché dans l'invite de mise à jour (UpdateNotes), l'en-tête et le résumé
-      # anglais n'y changent rien (ReleaseNotesHeaderTest).
-      - name: Release notes from CHANGELOG
-        working-directory: ${{ github.workspace }}
-        run: |
-          bash .github/release-notes.sh "${GITHUB_REF_NAME#v}" "$(cat VERSION)" > "$RUNNER_TEMP/notes.md"
-          echo "---- notes ($(wc -l < "$RUNNER_TEMP/notes.md") lignes)"; head -60 "$RUNNER_TEMP/notes.md"
-
-      - name: Create GitHub release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ github.ref_name }}
-          body_path: ${{ runner.temp }}/notes.md
-          # Tag « -rcN » : pré-version de test, jamais « latest » (ni l'appli ni /download/android ne la proposent).
-          prerelease: ${{ contains(github.ref_name, '-rc') }}
-          make_latest: ${{ contains(github.ref_name, '-rc') && 'false' || 'true' }}
-          generate_release_notes: true
-          files: |
-            dist/*.apk
-            dist/*.dm
-            dist/UltraTV-debug.apk.sha256
-            dist/SHA256SUMS.txt
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Version invalide'; exit 1; }
+          mkdir release-files
+          gh release download "$TAG" --repo "$REPOSITORY" --dir release-files --pattern 'UltraTV-debug.apk' --pattern 'UltraTV-debug.apk.sha256'
+          cd release-files
+          printf '%s  %s\n' "$(tr -d '[:space:]' < UltraTV-debug.apk.sha256)" UltraTV-debug.apk | sha256sum -c -
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
+          "$BUILD_TOOLS/aapt" dump badging UltraTV-debug.apk > badging.txt
+          grep -F "name='com.ultratv.tv.nativeapp.debug'" badging.txt
+          grep -F "versionName='${TAG#v}'" badging.txt
+          grep -F "'armeabi-v7a'" badging.txt
+          "$BUILD_TOOLS/apksigner" verify --print-certs UltraTV-debug.apk > signature.txt
+          grep -Fi 'certificate SHA-256 digest: 072664b6c66eb5adf18ec20302e0407d1ca8438ed7c2b494d6a79483c1ecaa20' signature.txt
