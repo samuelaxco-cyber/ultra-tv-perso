@@ -25,6 +25,14 @@ class TrackPolicyTest {
         assertEquals(2, TrackPolicy.highestIndex(l))
     }
 
+    @Test fun highest_respecteLaResolutionChoisie() {
+        val l = listOf(c(1280, 720, 2800), c(3840, 2160, 15000), c(1920, 1080, 5000), c(0, 0, 20000))
+        assertEquals(2, TrackPolicy.highestIndex(l, maxHeight = 1080))
+        assertEquals(0, TrackPolicy.highestIndex(l, maxHeight = 720))
+        assertNull(TrackPolicy.highestIndex(l, maxHeight = 480))
+        assertEquals(1, TrackPolicy.highestIndex(l))
+    }
+
     @Test fun highest_resolutionInconnue_seFondeSurLeDebit() {
         val l = listOf(c(0, 0, 800), c(0, 0, 3000), c(0, 0, 1500))
         assertEquals(1, TrackPolicy.highestIndex(l))

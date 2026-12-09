@@ -47,8 +47,8 @@ object TrackPolicy {
      * Indice de la piste vidéo à forcer en qualité maximale : la plus haute résolution (nombre de pixels), puis le plus haut
      * débit, parmi les pistes prises en charge ; null s'il n'y en a aucune. Résolution inconnue (0) : seul le débit compte.
      */
-    fun highestIndex(candidates: List<VideoCandidate>): Int? =
-        candidates.withIndex().filter { it.value.supported }
+    fun highestIndex(candidates: List<VideoCandidate>, maxHeight: Int = Int.MAX_VALUE): Int? =
+        candidates.withIndex().filter { it.value.supported && (maxHeight == Int.MAX_VALUE || it.value.height in 1..maxHeight) }
             .maxWithOrNull(compareBy<IndexedValue<VideoCandidate>>({ it.value.width.toLong().coerceAtLeast(0) * it.value.height.coerceAtLeast(0) }, { it.value.bitrate }).thenBy { -it.index })
             ?.index
 }

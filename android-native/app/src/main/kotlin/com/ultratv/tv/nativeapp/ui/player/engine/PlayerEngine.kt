@@ -82,6 +82,8 @@ data class EngineConfig(
     val headers: Map<String, String> = emptyMap(),
     /** Qualité « Maximale » (Réglages › Lecture) : piste vidéo la plus haute forcée, aucun plafond de résolution ni de débit. */
     val maxQuality: Boolean = false,
+    /** Limite de résolution choisie par l'utilisateur, y compris en qualité maximale. */
+    val maxVideoHeight: Int = Int.MAX_VALUE,
     /** Plafond de débit vidéo (bits/s) en qualité automatique : sert à l'estimation initiale du débit d'ExoPlayer. */
     val maxVideoBitrateBps: Int? = null,
     /** Lecture tunnelisée demandée (Media3 seulement ; voir [TrackPolicy.tunnelingEffective]). */
