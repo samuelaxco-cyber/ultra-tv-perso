@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -199,6 +200,13 @@ class UserPreferencesStore @Inject constructor(
     private val profiles: com.ultratv.tv.nativeapp.data.profile.ProfileRepository,
 ) {
     companion object {
+        /** Demande personnelle : activer une seule fois la qualité maximale sur le Fire Stick concerné. */
+        internal fun applyPersonalQuality(p: androidx.datastore.preferences.core.MutablePreferences, model: String) {
+            if (!model.equals("AFTMM", ignoreCase = true) || p[Keys.personalQualityMigrated] == true) return
+            p[Keys.videoQuality] = "max"
+            p[Keys.maxHeight] = "auto"
+            p[Keys.personalQualityMigrated] = true
+        }
         /** Niveau des réglages lu dans les préférences (clé settings_level, sinon reprise de show_advanced, sinon neuf / existant). */
         internal fun settingsLevelFrom(p: androidx.datastore.preferences.core.Preferences, hasProviders: Boolean = false): com.ultratv.tv.nativeapp.ui.settings.SettingsLevel =
             com.ultratv.tv.nativeapp.ui.settings.SettingsLevels.resolve(
@@ -216,6 +224,7 @@ class UserPreferencesStore @Inject constructor(
     }
 
     private object Keys {
+        val personalQualityMigrated = booleanPreferencesKey("personal_quality_max_141")
         val sidebar = stringPreferencesKey("sidebar_position")
         val theme = stringPreferencesKey("theme")
         val player = stringPreferencesKey("default_player")
@@ -301,7 +310,9 @@ class UserPreferencesStore @Inject constructor(
         pp.applyTo(g, isKids = prof?.isKids == true)
     }
 
-    private fun globalFlow(): Flow<UserPrefs> = ctx.userPrefsDs.data.map { p ->
+    private fun globalFlow(): Flow<UserPrefs> = ctx.userPrefsDs.data.onStart {
+        if (android.os.Build.MODEL.equals("AFTMM", ignoreCase = true)) ctx.userPrefsDs.edit { applyPersonalQuality(it, android.os.Build.MODEL) }
+    }.map { p ->
         UserPrefs(
             sidebarPosition = enumValueOf<SidebarPosition>(p[Keys.sidebar] ?: SidebarPosition.LEFT.name),
             theme = AppTheme.parse(p[Keys.theme]),

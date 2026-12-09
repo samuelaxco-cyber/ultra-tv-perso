@@ -732,13 +732,8 @@ class PlaybackSession(
                 if (detector.feed(now, firstFrame && e.isPlaying, e.positionMs, e.renderedFrames(), checkFrames, e.bytesReceived(), e.timestampJumps())) {
                     val line = "live frozen (${detector.reason(now)}) engine=${combo.engine} decoder=${combo.decoder} played=${if (playedSinceMs == 0L) 0 else (now - playedSinceMs) / 1000}s"
                     android.util.Log.i("UltraPlay", line); com.ultratv.tv.nativeapp.RemoteLog.warn("play", line)
-                    val played = if (playedSinceMs == 0L) 0L else now - playedSinceMs
-                    // Gel juste après une bascule de fréquence de l'écran : la sortie vidéo, pas le décodeur — on recharge
-                    // avec la MÊME combinaison (le décodage logiciel rendrait tout lent sans rien réparer).
-                    val afterSwitch = DisplayModeGate.lastSwitchMs > 0 && now - DisplayModeGate.lastSwitchMs < PlaybackPlanner.EARLY_FREEZE_MS
-                    if (!afterSwitch && PlaybackPlanner.frozenMeansDecoder(played, combo.decoder) && fallbackAfter(PlayErrorKind.DECODER) != null) {
-                        onError(PlayErrorKind.DECODER); return@launch
-                    }
+                    // Un gel, même précoce, ne prouve pas une erreur de décodeur : reconnecter avec le même moteur.
+                    // Une erreur effective du décodeur garde sa propre voie de repli dans onError.
                     reconnectLive(LiveRecoveryPolicy.Cause.FROZEN); return@launch
                 }
                 // Position immobile mais images, octets ou saut d'horodatage qui prouvent que la lecture continue : pas

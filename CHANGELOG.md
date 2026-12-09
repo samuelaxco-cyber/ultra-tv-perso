@@ -4,6 +4,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.4.2] — 2026-12-08 (Android)
+
+### Corrigé
+- Qualité maximale activée sur le Fire Stick AFTMM, sans plafond de résolution automatique.
+- Un gel du direct ne déclenche plus à lui seul un repli vers le décodeur logiciel.
+- La sélection de la meilleure piste vidéo est réévaluée si le flux annonce de nouvelles variantes.
+
 ## [1.4.1] — 2026-12-08 (Android)
 
 ### Corrigé

@@ -266,18 +266,20 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         }
     }
 
-    /** Qualité « Maximale » : piste vidéo la plus haute déjà forcée pour le flux en cours (réarmé à chaque ouverture). */
-    private var videoForced = false
+    /** Dernière piste forcée, pour éviter une boucle lorsque les groupes de pistes sont mis à jour. */
+    private var forcedVideo: Pair<androidx.media3.common.TrackGroup, Int>? = null
 
-    /** Qualité « Maximale » : force la piste vidéo de plus haute résolution / débit prise en charge (une fois par flux). */
+    /** Reconsidère les pistes si le manifeste en annonce de nouvelles après l'ouverture. */
     private fun forceHighestVideo() {
-        if (!config.maxQuality || videoForced) return
+        if (!config.maxQuality) return
         val flat = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g ->
             (0 until g.length).map { ti -> val f = g.getTrackFormat(ti); Triple(g, ti, TrackPolicy.VideoCandidate(f.width.coerceAtLeast(0), f.height.coerceAtLeast(0), f.bitrate.coerceAtLeast(0), g.isTrackSupported(ti))) }
         }
         if (flat.size < 2) return   // une seule piste : rien à forcer (les pistes d'un HLS arrivent parfois en deux temps)
         val best = TrackPolicy.highestIndex(flat.map { it.third }, config.maxVideoHeight)?.let { flat[it] } ?: return
-        videoForced = true
+        val selected = best.first.mediaTrackGroup to best.second
+        if (forcedVideo == selected) return
+        forcedVideo = selected
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setOverrideForType(TrackSelectionOverride(best.first.mediaTrackGroup, best.second)).build()
     }
@@ -360,7 +362,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         if (released) return
         streamHeaders = props?.let { DrmMedia.streamHeaders(it) } ?: emptyMap()
         // Flux précédent arrêté et libéré AVANT d'ouvrir le suivant (connexion unique du fournisseur).
-        audioManual = false; textManual = false; lastAutoAudio = null; lastAutoText = null; hdrSignalled = false; videoForced = false
+        audioManual = false; textManual = false; lastAutoAudio = null; lastAutoText = null; hdrSignalled = false; forcedVideo = null
         firstFrameRendered = false; fpsMeasured = false; afrFps = null; fpsEstimator.reset(); frameProgress.reset()
         ccProbe.clear()   // chaîne suivante : les CC vus sur la précédente ne comptent plus
         if (player.mediaItemCount > 0) {
