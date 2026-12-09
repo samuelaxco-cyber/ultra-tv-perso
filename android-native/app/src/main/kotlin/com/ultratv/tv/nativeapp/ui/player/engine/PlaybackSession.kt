@@ -735,7 +735,7 @@ class PlaybackSession(
                     val line = "live frozen (${detector.reason(now)}) engine=${combo.engine} decoder=${combo.decoder} played=${if (playedSinceMs == 0L) 0 else (now - playedSinceMs) / 1000}s res=${stats?.resolution ?: "unknown"} fps=${stats?.frameRate ?: "unknown"} hw=${stats?.hardwareDecoding ?: "unknown"} dropped=${stats?.droppedFrames ?: -1} buffer=${stats?.bufferedSeconds ?: -1} ${runCatching { e.colorDebug() }.getOrNull() ?: ""}"
                     android.util.Log.i("UltraPlay", line); com.ultratv.tv.nativeapp.RemoteLog.warn("play", line)
                     // Images figées en matériel sur un direct (Fire Stick) : le logiciel lit bien → direct en logiciel, mémorisé.
-                    if (detector.lastReason == "frames" && LiveHardwareFreeze.shouldSwitch(isLive, settings().decoder, manualSwitch, combo, isProtected)) {
+                    if (detector.lastReason == "frames" && LiveHardwareFreeze.shouldSwitch(isLive, settings().decoder, manualSwitch && combo.decoder != DecoderMode.AUTO, combo, isProtected)) {
                         LiveHardwareFreeze.remember(ctx)
                         val target = Combo(combo.engine, DecoderMode.SOFTWARE)
                         com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live hardware frozen -> software (device) engine=${combo.engine}")

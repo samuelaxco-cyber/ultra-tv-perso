@@ -7,7 +7,7 @@ import android.content.Context
  * fonctionnent). Au premier gel d'images d'un direct en matériel, réglage « auto », l'appareil passe le DIRECT en
  * logiciel et s'en souvient POUR CETTE VERSION : chaque nouvelle version réessaie le matériel (et journalise le gel
  * s'il revient), pour qu'une correction du matériel soit reprise d'elle-même. Films et séries restent en matériel ; un
- * décodeur choisi à la main est respecté.
+ * décodeur choisi à la main est respecté (« Auto » choisi à la main laisse l'appli décider).
  */
 object LiveHardwareFreeze {
     private const val PREFS = "live_decoder"

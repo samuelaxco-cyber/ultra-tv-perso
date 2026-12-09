@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.4] — 2026-12-09 (Android)
+
+### Corrigé
+- Direct figé en matériel (décodeur MediaTek du Fire Stick : 3 images puis plus rien) : bascule en logiciel aussi quand « Auto » a été choisi à la main dans le lecteur (au lieu de relances en boucle).
+- Retrait de l'essai de file asynchrone du décodeur (1.5.2) : sans effet sur le gel, erreurs de lecture suspectes.
+
 ## [1.5.3] — 2026-12-09 (Android)
 
 ### Corrigé
