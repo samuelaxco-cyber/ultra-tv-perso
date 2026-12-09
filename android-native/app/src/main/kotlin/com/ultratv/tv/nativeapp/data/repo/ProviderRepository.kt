@@ -111,7 +111,7 @@ class ProviderRepository @Inject constructor(
         val batches = kotlinx.coroutines.channels.Channel<List<T>>(2)
         kotlinx.coroutines.coroutineScope {
             launch(kotlinx.coroutines.Dispatchers.IO) {
-                try { com.ultratv.tv.nativeapp.data.sync.SyncThread.background { for (b in this@forEachBatchAhead.chunked(size)) batches.send(b) }; batches.close() } catch (t: Throwable) { batches.close(t) }
+                try { com.ultratv.tv.nativeapp.data.sync.SyncThread.backgroundSuspend { for (b in this@forEachBatchAhead.chunked(size)) batches.send(b) }; batches.close() } catch (t: Throwable) { batches.close(t) }
             }
             for (b in batches) consume(b)
         }
@@ -463,7 +463,7 @@ class ProviderRepository @Inject constructor(
         xmltv.withExternal(url, resolver::resolve, window = plan.window, onBytes = { b, t -> report(b, t, null) }) { seq ->
             var run = 0
             val group = epgGroup { writeEpgBatch(it, cleared) }
-            com.ultratv.tv.nativeapp.data.sync.SyncThread.background {
+            com.ultratv.tv.nativeapp.data.sync.SyncThread.backgroundSuspend {
                 group.around {
                     seq.forEachBatchAhead(INSERT_BATCH) { raw ->
                         val batch = plan.apply(raw)
@@ -521,7 +521,7 @@ class ProviderRepository @Inject constructor(
             // Reprise après une erreur : le flux repart du début ; les lignes déjà écrites sont remplacées (index unique).
             var run = 0
             val group = epgGroup { writeEpgBatch(it, cleared) }
-            com.ultratv.tv.nativeapp.data.sync.SyncThread.background {
+            com.ultratv.tv.nativeapp.data.sync.SyncThread.backgroundSuspend {
                 group.around {
                     seq.forEachBatchAhead(INSERT_BATCH) { raw ->
                         val batch = plan.apply(if (siblings.isEmpty() && shifted.isEmpty()) raw else raw.flatMap { e ->
@@ -558,7 +558,7 @@ class ProviderRepository @Inject constructor(
                 xmltv.withExternal(url, resolve, window = plan.window, onBytes = { b, t -> report(b, t, null) }) { seq ->
                     var run = 0
                     val group = epgGroup { writeEpgBatch(it, cleared) }
-                    com.ultratv.tv.nativeapp.data.sync.SyncThread.background {
+                    com.ultratv.tv.nativeapp.data.sync.SyncThread.backgroundSuspend {
                         group.around {
                             seq.forEachBatchAhead(INSERT_BATCH) { raw ->
                                 val batch = plan.apply(raw)
@@ -1615,7 +1615,7 @@ class ProviderRepository @Inject constructor(
             spec.streamAll(p) { seq ->
                 onDownloaded()
                 db.withTransaction {
-                  com.ultratv.tv.nativeapp.data.sync.SyncThread.background {
+                  com.ultratv.tv.nativeapp.data.sync.SyncThread.backgroundSuspend {
                     val pass = inc.begin(db.openHelper.writableDatabase, p.id)
                     // Catégories désactivées (langue masquée ou choix de l'utilisateur) : titres sautés ICI, avant toute
                     // écriture (ni base, ni index plein texte, ni guide). Une catégorie active est chargée EN ENTIER.
