@@ -44,6 +44,7 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
     private val cache = VlcStateCache()
     @Volatile private var voutCount = 0
     private val refreshPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val autoSelectPending = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** Relit pistes et statistiques sur le fil du moteur (une seule demande en attente à la fois). */
     private fun requestRefresh() {
@@ -127,7 +128,13 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
     }
 
     /** Choix automatique des pistes sur le fil du moteur (lectures natives des listes de pistes). */
-    private fun postAutoSelect() { commands.post { if (!released) { autoSelectTracks(); refreshNow() } } }
+    private fun postAutoSelect() {
+        if (released || !autoSelectPending.compareAndSet(false, true)) return
+        commands.post {
+            autoSelectPending.set(false)
+            if (!released) { autoSelectTracks(); refreshNow() }
+        }
+    }
 
     private fun applySavedDelay() { if (config.subtitleStyle.delayMs != 0) setSubtitleDelay(config.subtitleStyle.delayMs) }
 
@@ -151,11 +158,12 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
         val bitrate = maxBitrateBps
         cache.onLoad()
         // Sur le fil du moteur : stop() attend la sortie vidéo de LibVLC (ANR nativeStop au zapping sur le fil principal).
-        commands.post {
-            if (released) return@post
+        commands.postLatest { isCurrent ->
+            if (released || !isCurrent()) return@postLatest
             try {
                 // Flux précédent arrêté AVANT d'ouvrir le suivant (connexion unique du fournisseur).
                 if (mp.media != null) runCatching { mp.stop() }
+                if (released || !isCurrent()) return@postLatest
                 val media = Media(libVlc, Uri.parse(url))
                 try {
                     when (config.decoder) {
@@ -173,11 +181,11 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
                 } finally {
                     media.release()
                 }
-                if (!released) mp.play()
+                if (!released && isCurrent()) mp.play()
             } catch (e: Exception) {
                 // Ne jamais inclure l'URL (elle peut contenir les identifiants du fournisseur).
                 android.util.Log.w("UltraPlay", "Impossible de démarrer LibVLC: ${e.javaClass.simpleName}")
-                if (!released) _events.tryEmit(EngineEvent.Error(PlayErrorKind.UNKNOWN))
+                if (!released && isCurrent()) _events.tryEmit(EngineEvent.Error(PlayErrorKind.UNKNOWN))
             }
         }
     }

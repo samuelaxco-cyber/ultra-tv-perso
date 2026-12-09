@@ -14,11 +14,21 @@ import java.util.concurrent.TimeUnit
 class VlcCommandQueue(name: String) {
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, name).apply { isDaemon = true } }
     @Volatile private var closed = false
+    private val latestRequest = java.util.concurrent.atomic.AtomicLong()
 
     /** Envoie [block] au fil du moteur ; ignoré après [close]. Une exception native ne tue pas le fil. */
     fun post(block: () -> Unit) {
         if (closed) return
         try { executor.execute { runCatching(block) } } catch (_: RejectedExecutionException) { }
+    }
+
+    /** Seule la dernière demande de média encore pertinente démarre après une opération native lente. */
+    fun postLatest(block: (isCurrent: () -> Boolean) -> Unit) {
+        val request = latestRequest.incrementAndGet()
+        post {
+            val isCurrent = { !closed && request == latestRequest.get() }
+            if (isCurrent()) block(isCurrent)
+        }
     }
 
     /**

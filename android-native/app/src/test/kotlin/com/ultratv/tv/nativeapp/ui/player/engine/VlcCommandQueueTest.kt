@@ -74,4 +74,36 @@ class VlcCommandQueueTest {
         assertFalse(q.postAndWait(1_000) { error("échec de test") })
         q.close {}
     }
+
+    @Test fun zappingRapide_neLanceQueLaDerniereChaineEnAttente() {
+        val q = VlcCommandQueue("vlc-latest-test")
+        val entered = CountDownLatch(1)
+        val unblock = CountDownLatch(1)
+        val opened = Collections.synchronizedList(mutableListOf<String>())
+        q.post { entered.countDown(); unblock.await(3, TimeUnit.SECONDS) }
+        assertTrue(entered.await(1, TimeUnit.SECONDS))
+        q.postLatest { current -> if (current()) opened.add("ancienne") }
+        q.postLatest { current -> if (current()) opened.add("nouvelle") }
+        unblock.countDown()
+        assertTrue(q.postAndWait(2_000) {})
+        assertEquals(listOf("nouvelle"), opened)
+        q.close {}
+    }
+
+    @Test fun nouvelleChaine_annuleLaDemandeDejaEnCoursAvantLaLecture() {
+        val q = VlcCommandQueue("vlc-current-test")
+        val entered = CountDownLatch(1)
+        val unblock = CountDownLatch(1)
+        val opened = Collections.synchronizedList(mutableListOf<String>())
+        q.postLatest { current ->
+            entered.countDown(); unblock.await(3, TimeUnit.SECONDS)
+            if (current()) opened.add("ancienne")
+        }
+        assertTrue(entered.await(1, TimeUnit.SECONDS))
+        q.postLatest { current -> if (current()) opened.add("nouvelle") }
+        unblock.countDown()
+        assertTrue(q.postAndWait(2_000) {})
+        assertEquals(listOf("nouvelle"), opened)
+        q.close {}
+    }
 }
