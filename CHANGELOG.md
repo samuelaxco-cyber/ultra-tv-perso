@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.5] — 2026-12-09 (Android)
+
+### Corrigé
+- Direct figé en décodage matériel sur Fire TV Stick 4K (AFTMM, décodeur MediaTek) : le décodeur est recréé à chaque changement de surface (aperçu → plein écran) au lieu d'être déplacé, comme Media3 le fait déjà pour les autres Fire TV MediaTek.
+- Les chaînes passées en logiciel par un ancien repli repartent en matériel ; le passage au logiciel au premier gel reste en filet de sécurité.
+
 ## [1.5.4] — 2026-12-09 (Android)
 
 ### Corrigé

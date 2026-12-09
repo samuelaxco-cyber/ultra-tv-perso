@@ -23,6 +23,16 @@ object VideoOutputPolicy {
     /** Vrai : la surface factice est refusée (le décodeur attend une vraie surface). */
     fun refusePlaceholder(realOutputNow: Boolean, realOutputSeen: Boolean): Boolean = !realOutputNow && !realOutputSeen
 
+    /**
+     * Décodeur qui fige après `setOutputSurface` : Media3 recrée alors le décodeur à chaque changement de surface au lieu de
+     * le déplacer. Sa liste contient plusieurs Fire TV MediaTek (AFTKMST12, AFTJMST12…) mais pas le Fire TV Stick 4K
+     * (AFTMM) : journaux du 9 déc. 2026, `OMX.MTK.VIDEO.DECODER.AVC` sort 3 images puis plus rien sur le direct (aperçu →
+     * plein écran), alors que les films, ouverts directement en plein écran, jouent. Tous les Fire TV et les décodeurs
+     * MediaTek sont donc traités comme ceux de la liste.
+     */
+    fun surfaceSwitchUnsafe(model: String?, codecName: String): Boolean =
+        model.orEmpty().startsWith("AFT") || codecName.startsWith("OMX.MTK.", ignoreCase = true) || codecName.startsWith("c2.mtk.", ignoreCase = true)
+
     /** Suit les sorties vidéo données au moteur (ordre réel des messages du lecteur). */
     class Tracker {
         var now = false
@@ -51,7 +61,8 @@ internal class HostSurfaceVideoRenderer(builder: Builder) : MediaCodecVideoRende
     }
 
     override fun codecNeedsSetOutputSurfaceWorkaround(name: String): Boolean =
-        super.codecNeedsSetOutputSurfaceWorkaround(name) || outputs.refusePlaceholder
+        super.codecNeedsSetOutputSurfaceWorkaround(name) || outputs.refusePlaceholder ||
+            VideoOutputPolicy.surfaceSwitchUnsafe(android.os.Build.MODEL, name)
 }
 
 /** Filet de sécurité de la surface ([PlaybackSession]) : décision pure, testée. */

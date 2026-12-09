@@ -401,7 +401,7 @@ class PlaybackSession(
         val s = settings()
         presetOverride = channelKey?.let { memory.bufferPreset(it) }
         val protectedNow = isProtected
-        val remembered = if (protectedNow) null else channelKey?.let { if (isLive) memory.combo(it) else PlaybackPlanner.ignoreRememberedSoftware(s.decoder, memory.combo(it)) }
+        val remembered = if (protectedNow) null else channelKey?.let { PlaybackPlanner.ignoreRememberedSoftware(s.decoder, memory.combo(it)) }
         val next0 = LiveHardwareFreeze.initial(isLive, s.decoder, LiveHardwareFreeze.knownBad(ctx), PlaybackPlanner.initial(s.engine, s.decoder, remembered, protectedNow), protectedNow)
         // N'applique pas une ancienne mémoire VLC si ce moteur n'est plus admis automatiquement pour cet appareil ou ce flux.
         val next1 = if (next0.engine == EngineKind.VLC && !vlcAllowedFor(s.engine, protectedNow)) Combo(EngineKind.EXO, next0.decoder) else next0

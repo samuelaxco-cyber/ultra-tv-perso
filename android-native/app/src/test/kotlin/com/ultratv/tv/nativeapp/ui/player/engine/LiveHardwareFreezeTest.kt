@@ -43,4 +43,11 @@ class LiveHardwareFreezeTest {
         assertEquals(hw, LiveHardwareFreeze.initial(isLive = true, preference = DecoderMode.HARDWARE, knownBad = true, c = hw, protectedStream = false))
     }
 
+    @Test fun fireStick4k_decodeurRecreeAuChangementDeSurface() {
+        assertTrue(VideoOutputPolicy.surfaceSwitchUnsafe("AFTMM", "OMX.MTK.VIDEO.DECODER.AVC"))
+        assertTrue(VideoOutputPolicy.surfaceSwitchUnsafe("Pixel", "c2.mtk.avc.decoder"))
+        assertTrue(VideoOutputPolicy.surfaceSwitchUnsafe("AFTMM", "c2.android.avc.decoder"))
+        assertFalse(VideoOutputPolicy.surfaceSwitchUnsafe("Pixel", "c2.qti.avc.decoder"))
+        assertFalse(VideoOutputPolicy.surfaceSwitchUnsafe(null, "OMX.amlogic.avc.decoder.awesome"))
+    }
 }
