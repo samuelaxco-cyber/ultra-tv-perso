@@ -75,6 +75,7 @@
     <string name="ds_person_empty">لا توجد عناوين لهذا الشخص في قائمتك</string>
     <string name="ds_catalog_sort_name_provider">ترتيب المزوّد</string>
     <string name="ds_catalog_sort_name_recent">المضاف حديثًا</string>
+    <string name="ds_catalog_sort_name_year">سنة الإصدار</string>
     <string name="ds_catalog_sort_name_rating">الأعلى تقييمًا</string>
     <string name="ds_period_name_all">كل السنوات</string>
     <string name="ds_period_name_y2020_s">العقد 2020</string>

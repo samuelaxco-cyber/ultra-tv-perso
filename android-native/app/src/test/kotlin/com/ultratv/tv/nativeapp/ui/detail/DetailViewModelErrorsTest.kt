@@ -76,6 +76,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 class DetailViewModelErrorsTest {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private lateinit var db: UltraDb
+    private val profileJob = kotlinx.coroutines.Job()
     private val lines = CopyOnWriteArrayList<Pair<String, String>>()
     @Volatile private var netFailure: Throwable? = null
     @Volatile private var netBody = "{}"
@@ -102,7 +103,7 @@ class DetailViewModelErrorsTest {
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body(netBody.toResponseBody("application/json".toMediaType())).build()
         }.build()
-        val profiles = ProfileRepository(db.profileDao(), InMemoryProfileStateStore(), CoroutineScope(Dispatchers.Default))
+        val profiles = ProfileRepository(db.profileDao(), InMemoryProfileStateStore(), CoroutineScope(profileJob + Dispatchers.Default))
         val prefs = UserPreferencesStore(ctx, profiles)
         val tmdbApi = object : TmdbApi {
             override fun isEnabled() = false
@@ -141,6 +142,8 @@ class DetailViewModelErrorsTest {
     @After fun tearDown() {
         vms.forEach { it.viewModelScope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
         vms.forEach { vm -> runBlocking { kotlinx.coroutines.withTimeoutOrNull(2_000) { vm.viewModelScope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.join() } } } }
+        profileJob.cancel()
+        runBlocking { kotlinx.coroutines.withTimeoutOrNull(2_000) { profileJob.join() } }
         var reset = false
         repeat(20) { if (!reset) reset = runCatching { Dispatchers.resetMain() }.isSuccess.also { ok -> if (!ok) Thread.sleep(50) } }
         UiLog.sink = null; Locale.setDefault(savedLocale); runCatching { db.close() }

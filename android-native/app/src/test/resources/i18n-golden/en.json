@@ -74,6 +74,7 @@
   "DesignStrings.catalogSortName(PROVIDER)": "Provider order",
   "DesignStrings.catalogSortName(RATING)": "Top rated",
   "DesignStrings.catalogSortName(RECENT)": "Recently added",
+  "DesignStrings.catalogSortName(YEAR)": "Release year",
   "DesignStrings.categoryHeader(Zed,0)": "Zed · 0 channels",
   "DesignStrings.categoryHeader(Zed,1)": "Zed · 1 channel",
   "DesignStrings.categoryHeader(Zed,2)": "Zed · 2 channels",

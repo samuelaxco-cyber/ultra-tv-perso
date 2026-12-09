@@ -67,6 +67,7 @@
     <string name="ds_person_empty">Ningún título con esta persona en tu lista</string>
     <string name="ds_catalog_sort_name_provider">Orden del proveedor</string>
     <string name="ds_catalog_sort_name_recent">Añadidos recientes</string>
+    <string name="ds_catalog_sort_name_year">Año de estreno</string>
     <string name="ds_catalog_sort_name_rating">Mejor valorados</string>
     <string name="ds_period_name_all">Todos los años</string>
     <string name="ds_period_name_y2020_s">Años 2020</string>
