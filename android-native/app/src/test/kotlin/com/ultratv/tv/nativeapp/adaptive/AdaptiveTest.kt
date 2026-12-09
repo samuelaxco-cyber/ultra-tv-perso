@@ -216,4 +216,11 @@ class AdaptiveTest {
         val both = PlaybackResolver.resolve(a, com.ultratv.tv.nativeapp.data.prefs.UserPrefs(videoQuality = "max", maxHeight = "1080"), 256)
         assertTrue(both.maxQuality); assertEquals(1080, both.maxVideoHeight)
     }
+    @Test fun quatreKAutomatiqueAdapteSansPlafondDeDebitFixe() {
+        val a = AutoTuner.settings(profile(dev()), NetQuality.FAIR, false, 50)
+        val r = PlaybackResolver.resolve(a, com.ultratv.tv.nativeapp.data.prefs.UserPrefs(videoQuality = "auto", maxHeight = "2160"), 256)
+        assertEquals(2160, r.maxVideoHeight)
+        assertFalse(r.maxQuality)
+        assertNull(r.maxVideoBitrateBps)
+    }
 }

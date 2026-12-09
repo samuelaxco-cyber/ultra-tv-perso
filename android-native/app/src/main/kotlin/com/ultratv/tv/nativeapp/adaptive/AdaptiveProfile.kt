@@ -269,7 +269,10 @@ object PlaybackResolver {
         val r = resolve(auto, p.playerEngine, p.decoderMode, p.bufferPreset, CustomBuffer(p.bufMinSec, p.bufMaxSec, p.bufStartSec, p.bufRebufferSec, p.bufMaxMb), heapClassMb, levelBump)
         val manualH = com.ultratv.tv.nativeapp.ui.player.engine.TrackPolicy.manualMaxHeight(p.maxHeight)
         // Plafond choisi à la main : il remplace celui de l'automatique (4K autorisée même si l'auto restait en 1080p).
-        val t = r.copy(tunneling = p.tunneledPlayback, maxVideoHeight = manualH ?: r.maxVideoHeight)
+        // 4K explicitement autorisée : ne pas garder le plafond de débit fixe du profil appareil/réseau (souvent 6 Mb/s).
+        // La sélection adaptative du lecteur reste active et s'appuie sur son estimation de débit réelle.
+        val t = r.copy(tunneling = p.tunneledPlayback, maxVideoHeight = manualH ?: r.maxVideoHeight,
+            maxVideoBitrateBps = if (manualH == 2160) null else r.maxVideoBitrateBps)
         // « Maximale » : piste la plus haute forcée, sans plafond de débit ; seul un plafond choisi à la main reste.
         return if (com.ultratv.tv.nativeapp.ui.player.engine.TrackPolicy.isMax(p.videoQuality)) t.copy(maxVideoHeight = manualH ?: Int.MAX_VALUE, maxVideoBitrateBps = null, maxQuality = true) else t
     }

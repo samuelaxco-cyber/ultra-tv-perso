@@ -11,13 +11,13 @@ class PersonalQualityTest {
     private val height = stringPreferencesKey("max_video_height")
 
     @Test fun activatesOnceAndRespectsSubsequentUserChanges() {
-        val p = mutablePreferencesOf(quality to "auto", height to "720")
-        UserPreferencesStore.applyPersonalQuality(p, "AFTMM")
-        assertEquals("max", p[quality])
-        assertEquals("auto", p[height])
-        p[quality] = "auto"; p[height] = "1080"
+        val p = mutablePreferencesOf(quality to "max", height to "720")
         UserPreferencesStore.applyPersonalQuality(p, "AFTMM")
         assertEquals("auto", p[quality])
+        assertEquals("2160", p[height])
+        p[quality] = "max"; p[height] = "1080"
+        UserPreferencesStore.applyPersonalQuality(p, "AFTMM")
+        assertEquals("max", p[quality])
         assertEquals("1080", p[height])
     }
 

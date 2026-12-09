@@ -200,11 +200,11 @@ class UserPreferencesStore @Inject constructor(
     private val profiles: com.ultratv.tv.nativeapp.data.profile.ProfileRepository,
 ) {
     companion object {
-        /** Demande personnelle : activer une seule fois la qualité maximale sur le Fire Stick concerné. */
+        /** Demande personnelle : autoriser la 4K en sélection adaptative, une fois sur le Fire Stick concerné. */
         internal fun applyPersonalQuality(p: androidx.datastore.preferences.core.MutablePreferences, model: String) {
             if (!model.equals("AFTMM", ignoreCase = true) || p[Keys.personalQualityMigrated] == true) return
-            p[Keys.videoQuality] = "max"
-            p[Keys.maxHeight] = "auto"
+            p[Keys.videoQuality] = "auto"
+            p[Keys.maxHeight] = "2160"
             p[Keys.personalQualityMigrated] = true
         }
         /** Niveau des réglages lu dans les préférences (clé settings_level, sinon reprise de show_advanced, sinon neuf / existant). */
@@ -224,7 +224,7 @@ class UserPreferencesStore @Inject constructor(
     }
 
     private object Keys {
-        val personalQualityMigrated = booleanPreferencesKey("personal_quality_max_141")
+        val personalQualityMigrated = booleanPreferencesKey("personal_quality_auto_4k_144")
         val sidebar = stringPreferencesKey("sidebar_position")
         val theme = stringPreferencesKey("theme")
         val player = stringPreferencesKey("default_player")
