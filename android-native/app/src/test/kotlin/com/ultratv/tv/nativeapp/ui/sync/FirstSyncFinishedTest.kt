@@ -13,7 +13,7 @@ class FirstSyncFinishedTest {
         val p = ProviderEntity(id = 1, name = "Source", kind = "XTREAM", baseUrl = "", username = "", password = "", lastLiveSyncAt = 1)
         assertFalse(showFirstSyncScreen(p, syncRunning = true, dismissed = false, liveReadyAtStartup = true))
         assertTrue(showFirstSyncScreen(p.copy(lastLiveSyncAt = 0), syncRunning = true, dismissed = false, liveReadyAtStartup = false))
-        assertTrue(showFirstSyncScreen(p, syncRunning = true, dismissed = false, liveReadyAtStartup = false))
+        assertFalse(showFirstSyncScreen(p, syncRunning = true, dismissed = false, liveReadyAtStartup = false))
     }
 
     @Test fun firstSyncFinished_guideEnEchecApresSynchro_neRetientPasLEcran() {

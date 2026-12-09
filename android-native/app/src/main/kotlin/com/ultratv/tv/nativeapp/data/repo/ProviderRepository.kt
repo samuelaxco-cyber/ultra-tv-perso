@@ -1560,19 +1560,25 @@ class ProviderRepository @Inject constructor(
             if (!cut || p.categoryFilter != 1 || enabledIds.isEmpty()) throw e
             // Repli catégorie par catégorie : mêmes règles que le mode « une requête par catégorie » (rien n'est vidé avant
             // la garde ; une majorité de catégories vides n'en vide aucune).
-            var count = 0
-            val empties = ArrayList<String>()
-            for ((i, id) in enabledIds.withIndex()) {
-                val items = fetchCat(p, spec, id)
-                when {
-                    items == null -> Unit
-                    items.isEmpty() -> empties += id
-                    else -> { count += insertCategory(p, spec, id, items, langByCat); responded.incrementAndGet() }
-                }
-                progress((i + 1f) / enabledIds.size, count)
+            val count = java.util.concurrent.atomic.AtomicInteger(0)
+            val done = java.util.concurrent.atomic.AtomicInteger(0)
+            val empties = java.util.concurrent.ConcurrentLinkedQueue<String>()
+            val gate = kotlinx.coroutines.sync.Semaphore(adaptive.state.value.auto.syncParallelism.coerceAtLeast(1))
+            kotlinx.coroutines.coroutineScope {
+                enabledIds.map { id -> async {
+                    gate.withPermit {
+                        val items = fetchCat(p, spec, id)
+                        val n = when {
+                            items == null -> 0
+                            items.isEmpty() -> { empties += id; 0 }
+                            else -> insertCategory(p, spec, id, items, langByCat).also { responded.incrementAndGet() }
+                        }
+                        progress(done.incrementAndGet().toFloat() / enabledIds.size, count.addAndGet(n))
+                    }
+                } }.forEach { it.await() }
             }
-            emptyThenGuard(p, spec, itemsBefore, count, empties, responded.get())
-            count
+            emptyThenGuard(p, spec, itemsBefore, count.get(), empties.toList(), responded.get())
+            count.get()
         }
     }
 

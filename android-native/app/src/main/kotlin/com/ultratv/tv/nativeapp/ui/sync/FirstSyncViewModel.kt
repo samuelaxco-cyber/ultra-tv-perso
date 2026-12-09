@@ -70,7 +70,7 @@ fun firstSyncFinished(parts: List<SyncPart>, done: (SyncPart) -> Boolean, syncRu
 /** Au redémarrage, un direct déjà importé reste accessible même si la VOD ou le guide n'ont pas fini. */
 fun showFirstSyncScreen(p: ProviderEntity, syncRunning: Boolean, dismissed: Boolean, liveReadyAtStartup: Boolean): Boolean {
     if (dismissed || p.kind == "M3U_LOCAL") return false
-    if (p.kind in setOf("XTREAM", "STALKER", "M3U") && liveReadyAtStartup) return false
+    if (p.kind in setOf("XTREAM", "STALKER", "M3U") && (liveReadyAtStartup || isDone(p, SyncPart.LIVE))) return false
     return !firstSyncFinished(requiredParts(p.kind), { isDone(p, it) }, syncRunning)
 }
 

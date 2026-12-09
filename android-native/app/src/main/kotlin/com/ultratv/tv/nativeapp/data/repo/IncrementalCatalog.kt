@@ -28,6 +28,8 @@ class IncrementalTable<T>(
     private val remoteIdOf: (T) -> String,
 ) {
     private val updatable = columns.filter { it != "providerId" && it != "remoteId" }
+    // Calculé une seule fois : éviter de construire une map pour chaque titre déjà présent à chaque synchro.
+    private val updatableIndexes = updatable.map { columns.indexOf(it) }.toIntArray()
     private val insertSql = "INSERT OR IGNORE INTO `$table` (${columns.joinToString { "`$it`" }}) VALUES (${columns.joinToString { "?" }})"
     /** Insertion en masse : REPLACE garde la logique « le dernier doublon gagne » de la voie incrémentale. */
     internal val bulkInsertSql = insertSql.replaceFirst("INSERT OR IGNORE", "INSERT OR REPLACE")
@@ -71,10 +73,13 @@ class IncrementalTable<T>(
                 if (ins.executeInsert() != -1L) inserted++ else {
                     upd.clearBindings()
                     var k = 1
-                    val byCol = t.columns.zip(v).toMap()
-                    for (c in t.updatable) upd.bindAny(k++, byCol[c])
+                    for (i in t.updatableIndexes) upd.bindAny(k++, v[i])
                     upd.bindLong(k++, providerId); upd.bindString(k++, t.remoteIdOf(r))
-                    for (c in t.updatable) { if (c in t.keepIfNull) upd.bindAny(k++, byCol[c]); upd.bindAny(k++, byCol[c]) }
+                    for (j in t.updatable.indices) {
+                        val value = v[t.updatableIndexes[j]]
+                        if (t.updatable[j] in t.keepIfNull) upd.bindAny(k++, value)
+                        upd.bindAny(k++, value)
+                    }
                     if (upd.executeUpdateDelete() > 0) updated++
                 }
                 if (!progressive) { seen.clearBindings(); seen.bindString(1, t.remoteIdOf(r)); seen.executeInsert() }
