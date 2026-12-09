@@ -76,7 +76,7 @@ const EVENTS_BATCH_MAX_BODY = 32 * 1024;
 const CRASH_MAX_BODY = 48 * 1024;
 /** Appareil sans compte : plantages et lots de journaux acceptés par heure et par installation. */
 const ANON_CRASH_PER_HOUR = 10;
-const ANON_EVENTS_PER_HOUR = 30;
+const ANON_EVENTS_PER_HOUR = 120; // serveur perso, un seul appareil (était 30)
 /**
  * Routes sans compte, tous appareils confondus : requêtes par heure (plafond global, voir `anonIngest`). Réglable par
  * ANON_TELEMETRY_PER_HOUR ; 300 correspond au limiteur natif de 30 requêtes par minute.

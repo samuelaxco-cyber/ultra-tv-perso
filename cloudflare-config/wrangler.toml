@@ -72,5 +72,6 @@ SITE_HOST = "ultratv-perso.ultratv-perso.workers.dev"
 STORAGE_MODE = "d1"
 # Comptes autorisés à /admin : ton identifiant seul (vide = aucun administrateur).
 ADMIN_LOGINS = ""
-# Identifiant de TON application Trakt (PKCE, client public : pas de secret client).
-TRAKT_CLIENT_ID = ""
+# Un seul appareil : tout garder (pas de tri ni d'échantillonnage des journaux).
+TELEMETRY_FILTER = "off"
+# TRAKT_CLIENT_ID n'est pas ici : il se met en secret Wrangler (voir DEPLOIEMENT-PERSO.md).

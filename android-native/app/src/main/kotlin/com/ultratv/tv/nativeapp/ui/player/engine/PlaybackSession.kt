@@ -401,7 +401,7 @@ class PlaybackSession(
         val s = settings()
         presetOverride = channelKey?.let { memory.bufferPreset(it) }
         val protectedNow = isProtected
-        val next0 = PlaybackPlanner.initial(s.engine, s.decoder, if (protectedNow) null else channelKey?.let { memory.combo(it) }, protectedNow)
+        val next0 = PlaybackPlanner.initial(s.engine, s.decoder, if (protectedNow) null else channelKey?.let { PlaybackPlanner.ignoreRememberedSoftware(s.decoder, memory.combo(it)) }, protectedNow)
         // N'applique pas une ancienne mémoire VLC si ce moteur n'est plus admis automatiquement pour cet appareil ou ce flux.
         val next1 = if (next0.engine == EngineKind.VLC && !vlcAllowedFor(s.engine, protectedNow)) Combo(EngineKind.EXO, next0.decoder) else next0
         // Chaîne passée sur VLC plus tôt dans cette session après des pannes ExoPlayer répétées : on y reste.
@@ -849,7 +849,23 @@ class PlaybackSession(
         val skipVlc = if (!vlcAllowedFor(choice, isProtected)) DecoderMode.entries.map { Combo(EngineKind.VLC, it) }.toSet() else emptySet()
         val skipSame = if (kind == PlayErrorKind.START_TIMEOUT) setOf(Combo(EngineKind.EXO, DecoderMode.SOFTWARE), Combo(EngineKind.VLC, DecoderMode.SOFTWARE)) else emptySet()
         val decoderPreference = if (manualSwitch) combo.decoder else s.decoder
-        return PlaybackPlanner.next(choice, tried + skipVlc + skipSame, isProtected, hdr = hdrKind != null, decoderPreference = decoderPreference)
+        val skipSoftware = if (PlaybackPlanner.skipSoftwareFallback(decoderPreference, manualSwitch, hardwareForCurrentCodec()))
+            setOf(Combo(EngineKind.EXO, DecoderMode.SOFTWARE), Combo(EngineKind.VLC, DecoderMode.SOFTWARE)) else emptySet()
+        softwareSkipped = skipSoftware.isNotEmpty()
+        return PlaybackPlanner.next(choice, tried + skipVlc + skipSame + skipSoftware, isProtected, hdr = hdrKind != null, decoderPreference = decoderPreference)
+    }
+
+    /** Repli logiciel écarté au dernier [fallbackAfter] (décodeur matériel disponible) : une relance du même décodeur d'abord. */
+    private var softwareSkipped = false
+
+    /** Un décodeur matériel lit-il le codec vidéo en cours ? null = inconnu (pas encore de format, ou moteur VLC). */
+    private fun hardwareForCurrentCodec(): Boolean? {
+        val e = engine ?: return null
+        if (e.kind != EngineKind.EXO) return null
+        val codec = runCatching { e.stats()?.videoCodec }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching {
+            androidx.media3.exoplayer.mediacodec.MediaCodecUtil.getDecoderInfos("video/$codec", false, false).any { !it.softwareOnly }
+        }.getOrNull()
     }
 
     /**
@@ -919,6 +935,16 @@ class PlaybackSession(
                 return@launch
             }
             val next = fallbackAfter(kind)
+            // Décodeur matériel disponible : on le relance une fois au lieu de passer en logiciel (Fire Stick).
+            if (next == null && softwareSkipped && sameRetries < 1 && (kind == PlayErrorKind.DECODER || kind == PlayErrorKind.NO_PICTURE)) {
+                sameRetries++
+                com.ultratv.tv.nativeapp.RemoteLog.warn("play", "decoder error kind=$kind engine=${combo.engine} decoder=${combo.decoder} -> same hardware retry (no software fallback)")
+                _notices.tryEmit(Notice.RETRYING)
+                releaseEngine()
+                delay(1_500)
+                launch(combo)
+                return@launch
+            }
             // Journal serveur (appareil appairé, télémétrie active) : anomalies de lecture jamais signalées par les
             // utilisateurs (bascule de moteur, échec final). Aucune adresse, seulement type, moteur, format.
             val st = runCatching { engine?.stats() }.getOrNull()

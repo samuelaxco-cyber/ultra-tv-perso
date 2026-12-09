@@ -57,6 +57,19 @@ object PlaybackPlanner {
         return order.firstOrNull { allowed(choice, it) && it !in tried }
     }
 
+    /**
+     * Décodeur « auto » : pas de repli AUTOMATIQUE vers le décodage logiciel tant qu'un décodeur matériel existe pour le
+     * codec (vérifié sur l'appareil). Sur Fire Stick, le logiciel saccade et chauffe, et une fausse alerte (gel,
+     * image noire) faisait passer la chaîne en logiciel pour de bon. Le logiciel reste possible : choisi à la main, ou
+     * quand le matériel n'est pas confirmé pour ce codec ([hardwareForCodec] faux ou inconnu).
+     */
+    fun skipSoftwareFallback(decoderPreference: DecoderMode, manual: Boolean, hardwareForCodec: Boolean?): Boolean =
+        decoderPreference == DecoderMode.AUTO && !manual && hardwareForCodec == true
+
+    /** Chaîne mémorisée en logiciel alors que le réglage est « auto » (ancien repli) : on repart en matériel. */
+    fun ignoreRememberedSoftware(decoder: DecoderMode, remembered: Combo?): Combo? =
+        if (decoder == DecoderMode.AUTO && remembered?.decoder == DecoderMode.SOFTWARE) null else remembered
+
     /** Un repli ne sert à rien si le problème n'est ni le format ni le décodage. */
     fun shouldFallBack(kind: PlayErrorKind, protectedStream: Boolean = false) = !protectedStream && when (kind) {
         PlayErrorKind.FORMAT, PlayErrorKind.DECODER, PlayErrorKind.NO_PICTURE, PlayErrorKind.START_TIMEOUT, PlayErrorKind.UNKNOWN -> true

@@ -4,6 +4,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.0] — 2026-12-09 (Android)
+
+### Corrigé
+- Décodeur « auto » : plus de bascule automatique vers le décodage logiciel quand un décodeur matériel lit le codec ; le décodeur matériel est relancé une fois à la place.
+- Les chaînes mémorisées en logiciel par un ancien repli repartent en matériel (le logiciel reste disponible au choix manuel).
+
+### Modifié
+- Journaux envoyés au serveur Cloudflare personnel (plus de dépendance au Mac).
+
 ## [1.4.9] — 2026-12-09 (Android)
 
 ### Corrigé
