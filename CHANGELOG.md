@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.3.95] — 2026-12-08 (Android)
+
+### Amélioré
+- Ouverture des chaînes depuis Sport sans attendre la préparation de la liste de zapping.
+
 ## [1.3.94] — 2026-12-08 (Android)
 
 ### Amélioré

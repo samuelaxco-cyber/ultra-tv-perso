@@ -1,6 +1,7 @@
 package com.ultratv.tv.nativeapp.data.repo
 
 import com.ultratv.tv.nativeapp.data.db.ChannelDao
+import com.ultratv.tv.nativeapp.data.db.ChannelEntity
 import com.ultratv.tv.nativeapp.data.profile.ProfileRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,6 +19,28 @@ class LiveZapContext @Inject constructor(
     private val profiles: ProfileRepository,
     private val order: ChannelOrderRepository,
 ) {
+    /** Ouvre immédiatement la chaîne ; une file complète peut être préparée ensuite. */
+    fun prepareImmediate(channel: ChannelEntity) {
+        queue.set(listOf(channel), channel)
+        playback.set(PlaybackContext.Item(channel.providerId, "LIVE", channel.remoteId, channel.title, channel.logo, channel.streamUrl))
+    }
+
+    /** Ne remplace jamais le contexte d'une chaîne ou d'un titre ouvert entre-temps. */
+    suspend fun expandQueue(channel: ChannelEntity) {
+        val favs = runCatching { order.favorites(channel.providerId) }.getOrDefault(emptyList())
+        val current = favs.firstOrNull { it.remoteId == channel.remoteId }
+        val list = if (current != null) favs else channel.categoryId?.let { cat ->
+            runCatching { order.categoryWindow(channel.providerId, cat, channel, QUEUE_WINDOW) }.getOrDefault(emptyList())
+        }.orEmpty()
+        val active = playback.current.value
+        val q = queue.state.value
+        val queued = q?.channels?.getOrNull(q.index)
+        if (active?.kind == "LIVE" && active.providerId == channel.providerId && active.remoteId == channel.remoteId &&
+            queued?.providerId == channel.providerId && queued.remoteId == channel.remoteId && list.any { it.id == channel.id }) {
+            queue.set(list, channel)
+        }
+    }
+
     suspend fun prepare(providerId: Long, remoteId: String, title: String, logo: String?, streamUrl: String) {
         val favs = runCatching { order.favorites(providerId) }.getOrDefault(emptyList())
         val cur = favs.firstOrNull { it.remoteId == remoteId }

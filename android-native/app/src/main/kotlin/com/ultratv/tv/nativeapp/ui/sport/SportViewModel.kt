@@ -139,10 +139,9 @@ class SportViewModel @Inject constructor(
 
     /** Contexte « LIVE » + file de zapping (comme le Direct et le Guide) AVANT d'ouvrir le lecteur. */
     fun play(c: ChannelEntity, then: () -> Unit) {
-        viewModelScope.launch {
-            runCatching { liveZap.prepare(c.providerId, c.remoteId, c.title, c.logo, c.streamUrl) }
-            then()
-        }
+        liveZap.prepareImmediate(c)
+        then()
+        viewModelScope.launch { runCatching { liveZap.expandQueue(c) } }
     }
 
     fun addReminder(channel: ChannelEntity, prog: EpgEntity) {
