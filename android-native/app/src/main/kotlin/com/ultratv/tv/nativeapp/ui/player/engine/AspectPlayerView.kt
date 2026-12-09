@@ -21,6 +21,9 @@ open class AspectPlayerView @JvmOverloads constructor(context: Context, attrs: A
         val spec = AspectPolicy.forMode(mode)
         forcedRatio = spec.ratio
         resizeMode = spec.resizeMode
+        // Même si la vidéo et l'écran sont tous deux en 16:9, les bandes noires peuvent être encodées dans l'image.
+        // Le zoom Media3 seul ne change alors rien : agrandir la surface pour rogner ces bandes.
+        videoSurfaceView?.apply { scaleX = spec.videoScale; scaleY = spec.videoScale }
         findViewById<AspectRatioFrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
             ?.setAspectRatio(forcedRatio ?: sourceRatio)
     }
@@ -28,11 +31,11 @@ open class AspectPlayerView @JvmOverloads constructor(context: Context, attrs: A
 
 @UnstableApi
 object AspectPolicy {
-    data class Spec(val resizeMode: Int, val ratio: Float?)
+    data class Spec(val resizeMode: Int, val ratio: Float?, val videoScale: Float = 1f)
     fun forMode(mode: AspectMode): Spec = when (mode) {
         AspectMode.FIT -> Spec(AspectRatioFrameLayout.RESIZE_MODE_FIT, null)
         AspectMode.FILL -> Spec(AspectRatioFrameLayout.RESIZE_MODE_FILL, null)
-        AspectMode.ZOOM -> Spec(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, null)
+        AspectMode.ZOOM -> Spec(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, null, videoScale = 1.2f)
         AspectMode.R16_9 -> Spec(AspectRatioFrameLayout.RESIZE_MODE_FIT, 16f / 9f)
         AspectMode.R4_3 -> Spec(AspectRatioFrameLayout.RESIZE_MODE_FIT, 4f / 3f)
     }

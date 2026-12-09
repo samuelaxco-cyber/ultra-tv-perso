@@ -47,4 +47,16 @@ class AspectPlayerViewTest {
         view.applyAspect(AspectMode.FIT)
         assertEquals(1440 to 1080, view.measureFrame())
     }
+
+    @Test fun zoomAgranditAussiUnSignal169AvecBandesEtLesAutresModesReinitialisent() {
+        val view = TestView(RuntimeEnvironment.getApplication())
+        view.sourceRatio(16f / 9f)
+        val surface = view.videoSurfaceView!!
+        view.applyAspect(AspectMode.ZOOM)
+        assertEquals(1.2f, surface.scaleX, 0.001f)
+        assertEquals(1.2f, surface.scaleY, 0.001f)
+        view.applyAspect(AspectMode.FIT)
+        assertEquals(1f, surface.scaleX, 0.001f)
+        assertEquals(1f, surface.scaleY, 0.001f)
+    }
 }
