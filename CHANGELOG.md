@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.6] — 2026-12-09 (Android)
+
+### Corrigé
+- Direct figé sans réaction : la détection de gel compte seulement les images réellement affichées (un décodeur qui sort des images toutes jetées laissait l'image figée sans déclencher le passage au logiciel).
+
+### Ajouté
+- Relevé de santé du direct au journal (images affichées / sorties, décodeur), à ~16 s puis chaque minute, pour diagnostiquer les gels.
+
 ## [1.5.5] — 2026-12-09 (Android)
 
 ### Corrigé

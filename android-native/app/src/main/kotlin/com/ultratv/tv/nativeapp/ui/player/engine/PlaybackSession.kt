@@ -724,16 +724,23 @@ class PlaybackSession(
         frozenJob?.cancel()
         val detector = FrozenLiveDetector()
         var stallIgnoredLogged = false
+        var ticks = 0
         frozenJob = scope.launch {
             while (true) {
                 delay(2_000)
                 if (engine !== e || !reconnectAllowed) return@launch
                 val now = System.currentTimeMillis()
+                // Relevé de santé du direct (diagnostic Fire Stick) : à ~16 s puis toutes les ~60 s, 6 au plus par lancement.
+                ticks++
+                if ((ticks == 8 || (ticks > 8 && (ticks - 8) % 30 == 0)) && ticks <= 158) {
+                    val shown = e.hasVideo && e.view.isShown
+                    com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live health engine=${combo.engine} decoder=${combo.decoder} preview=$previewMode shown=$shown playing=${e.isPlaying} displayed=${e.displayedFrames()} out=${e.renderedFrames()} ${runCatching { e.colorDebug() }.getOrNull() ?: ""}")
+                }
                 val checkFrames = e.hasVideo && e.view.isShown
-                if (detector.feed(now, firstFrame && e.isPlaying, e.positionMs, e.renderedFrames(), checkFrames, e.bytesReceived(), e.timestampJumps())) {
+                if (detector.feed(now, firstFrame && e.isPlaying, e.positionMs, e.displayedFrames(), checkFrames, e.bytesReceived(), e.timestampJumps())) {
                     val stats = runCatching { e.stats() }.getOrNull()
                     val line = "live frozen (${detector.reason(now)}) engine=${combo.engine} decoder=${combo.decoder} played=${if (playedSinceMs == 0L) 0 else (now - playedSinceMs) / 1000}s res=${stats?.resolution ?: "unknown"} fps=${stats?.frameRate ?: "unknown"} hw=${stats?.hardwareDecoding ?: "unknown"} dropped=${stats?.droppedFrames ?: -1} buffer=${stats?.bufferedSeconds ?: -1} ${runCatching { e.colorDebug() }.getOrNull() ?: ""}"
-                    android.util.Log.i("UltraPlay", line); com.ultratv.tv.nativeapp.RemoteLog.warn("play", line)
+                    android.util.Log.i("UltraPlay", line); com.ultratv.tv.nativeapp.RemoteLog.warn("play", line); com.ultratv.tv.nativeapp.RemoteLog.flushNow()
                     // Images figées en matériel sur un direct (Fire Stick) : le logiciel lit bien → direct en logiciel, mémorisé.
                     if (detector.lastReason == "frames" && LiveHardwareFreeze.shouldSwitch(isLive, settings().decoder, manualSwitch && combo.decoder != DecoderMode.AUTO, combo, isProtected)) {
                         LiveHardwareFreeze.remember(ctx)

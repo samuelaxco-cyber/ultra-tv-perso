@@ -152,6 +152,11 @@ interface PlayerEngine {
     fun loadProgress(): Long = -1L
     /** Images vidéo sorties du décodeur (rendues, sautées ou perdues) depuis l'ouverture ; -1 si le moteur ne l'expose pas. */
     fun renderedFrames(): Long = -1L
+    /**
+     * Images réellement AFFICHÉES (ni sautées ni perdues) depuis l'ouverture ; par défaut [renderedFrames]. Sert à la
+     * détection de gel : un décodeur qui sort des images toutes jetées laisse l'image figée à l'écran (Fire Stick 4K, 1.5.5).
+     */
+    fun displayedFrames(): Long = renderedFrames()
     /** Octets du flux reçus du réseau depuis la création du moteur ; -1 si le moteur ne l'expose pas (détection de gel). */
     fun bytesReceived(): Long = -1L
     /** Sauts d'horodatage du flux signalés par la sortie audio depuis la création du moteur (0 si non exposé). */

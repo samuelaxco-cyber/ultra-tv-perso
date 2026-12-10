@@ -48,6 +48,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     private val bytesIn = java.util.concurrent.atomic.AtomicLong(0L)
     private val jumps = java.util.concurrent.atomic.AtomicLong(0L)
     private val frameProgress = VideoFrameProgress()
+    private val displayedProgress = VideoFrameProgress()
     @Volatile private var videoDecoderName: String? = null
     private val transferCounter = object : androidx.media3.datasource.TransferListener {
         override fun onTransferInitializing(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
@@ -371,7 +372,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         streamHeaders = props?.let { DrmMedia.streamHeaders(it) } ?: emptyMap()
         // Flux précédent arrêté et libéré AVANT d'ouvrir le suivant (connexion unique du fournisseur).
         audioManual = false; textManual = false; lastAutoAudio = null; lastAutoText = null; hdrSignalled = false; forcedVideo = null
-        firstFrameRendered = false; fpsMeasured = false; afrFps = null; fpsEstimator.reset(); frameProgress.reset()
+        firstFrameRendered = false; fpsMeasured = false; afrFps = null; fpsEstimator.reset(); frameProgress.reset(); displayedProgress.reset()
         ccProbe.clear()   // chaîne suivante : les CC vus sur la précédente ne comptent plus
         if (player.mediaItemCount > 0) {
             player.stop()
@@ -413,6 +414,9 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     override val positionMs get() = player.currentPosition
     override fun renderedFrames(): Long = frameProgress.count(player.videoDecoderCounters?.let { c ->
         c.ensureUpdated(); (c.renderedOutputBufferCount + c.skippedOutputBufferCount + c.droppedBufferCount).toLong()
+    })
+    override fun displayedFrames(): Long = displayedProgress.count(player.videoDecoderCounters?.let { c ->
+        c.ensureUpdated(); c.renderedOutputBufferCount.toLong()
     })
     override val durationMs get() = if (player.duration == C.TIME_UNSET) -1L else player.duration
     override fun colorDebug(): String? = runCatching {
