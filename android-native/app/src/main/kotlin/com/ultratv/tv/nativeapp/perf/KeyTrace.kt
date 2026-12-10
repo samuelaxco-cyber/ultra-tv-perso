@@ -19,6 +19,20 @@ object KeyTrace {
         if (n % FLUSH_EVERY == 0 || n == MAX || keyCode == android.view.KeyEvent.KEYCODE_BACK) RemoteLog.flushNow()
     }
 
+    /** Nouveau moteur de lecture (Exo / VLC) : les touches suivantes sont de nouveau tracées (20 de plus). */
+    @Volatile private var rearms = 0
+    fun rearm(reason: String) {
+        if (count < MAX || rearms >= 5) return
+        rearms++
+        count = MAX - 20
+        RemoteLog.warn("keys", "trace rearmed: $reason")
+    }
+
+    /** Vue vidéo native (surface, LibVLC) : jamais destinataire des touches de la télécommande. */
+    fun isVideoView(v: android.view.View): Boolean =
+        v is android.view.SurfaceView || v is android.view.TextureView || v.javaClass.name.startsWith("org.videolan.") ||
+            (v.javaClass.simpleName != "AndroidComposeView" && generateSequence(v.parent) { it.parent }.any { it.javaClass.name.startsWith("org.videolan.") })
+
     fun windowFocus(has: Boolean, playerShown: Boolean) {
         if (count >= MAX) return
         RemoteLog.warn("keys", "window focus=$has player=$playerShown")

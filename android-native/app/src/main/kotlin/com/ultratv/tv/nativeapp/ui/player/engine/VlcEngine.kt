@@ -20,7 +20,8 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
     private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val events: Flow<EngineEvent> = _events
 
-    private val layout = VLCVideoLayout(ctx)
+    // Jamais de focus dans la vue vidéo native : la télécommande doit rester sur l'interface (touches perdues en VLC).
+    private val layout = VLCVideoLayout(ctx).apply { isFocusable = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS }
     override val view: View get() = layout
 
     private val libVlc: LibVLC

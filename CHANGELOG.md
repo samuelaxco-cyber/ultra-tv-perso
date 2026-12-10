@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.9] — 2026-12-09 (Android)
+
+### Corrigé
+- Lecteur VLC : la télécommande ne répondait plus dès le passage à VLC (vidéo jouée, appli active). La vue vidéo native ne peut plus prendre le focus, et une touche qui arrive sur une vue vidéo rend d'abord le focus à l'interface.
+- Trace des touches réarmée (20 touches, 5 fois au plus) à chaque changement de moteur, pour diagnostic.
+
 ## [1.5.8] — 2026-12-09 (Android)
 
 ### Corrigé

@@ -370,6 +370,9 @@ class MainActivity : ComponentActivity() {
             if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) StartupNav.searchRequest.value += 1
             return true
         }
+        // Focus parti sur la vue vidéo (lecteur VLC : sa vue native prenait le focus, plus aucune touche n'arrivait à
+        // l'interface) : rendu à l'interface Compose avant de distribuer la touche.
+        runCatching { reclaimFocusFromVideo() }
         val handled = super.dispatchKeyEvent(event)
         if (event.repeatCount == 0 && (event.action == android.view.KeyEvent.ACTION_DOWN || event.keyCode == android.view.KeyEvent.KEYCODE_BACK)) runCatching {
             com.ultratv.tv.nativeapp.perf.KeyTrace.key(
@@ -378,6 +381,15 @@ class MainActivity : ComponentActivity() {
             )
         }
         return handled
+    }
+
+    private fun reclaimFocusFromVideo() {
+        val f = currentFocus ?: return
+        if (!com.ultratv.tv.nativeapp.perf.KeyTrace.isVideoView(f)) return
+        val root = (findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0)) ?: return
+        RemoteLog.warn("keys", "focus reclaimed from ${f.javaClass.simpleName}")
+        f.clearFocus()
+        root.requestFocus()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

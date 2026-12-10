@@ -599,6 +599,9 @@ class PlaybackSession(
         }
         engine = e
         container.removeAllViews(); container.addView(e.view, FrameLayout.LayoutParams(-1, -1))
+        // Vue vidéo jamais focalisable (voir VlcEngine) ; nouvelles touches tracées après un changement de moteur.
+        container.isFocusable = false; container.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        com.ultratv.tv.nativeapp.perf.KeyTrace.rearm("engine=${c.engine}")
         watchSurfaceLog(e)
         armSurfaceWatch(e)
         if (muted) e.setMuted(true)
