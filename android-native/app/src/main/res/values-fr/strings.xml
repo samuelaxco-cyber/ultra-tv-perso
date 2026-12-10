@@ -237,6 +237,7 @@
     <string name="ds_movies_title">Films</string>
     <string name="ds_series_title">Séries</string>
     <string name="ds_all_chip">Tous</string>
+    <string name="ds_flat_chip">Tous les titres</string>
     <string name="ds_no_movies">Aucun film pour l’instant — votre catalogue se charge encore.</string>
     <string name="ds_no_series">Aucune série pour l’instant — votre catalogue se charge encore.</string>
     <string name="ds_p_tracks">Pistes</string>

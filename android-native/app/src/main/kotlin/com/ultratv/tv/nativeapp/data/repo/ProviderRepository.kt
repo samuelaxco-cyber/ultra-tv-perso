@@ -1505,6 +1505,7 @@ class ProviderRepository @Inject constructor(
         if (p.kind == "STALKER" && spec.kind != "LIVE" && stalkerInc != null)
             return stalkerProgressive(p, spec, stalkerInc, enabledIds, langByCat, itemsBefore, progress)
 
+        val moves = CategoryMoves()
         if (strategy == SyncStrategy.PER_CATEGORY) {
             // Vérifie au PREMIER appel que le serveur respecte `category_id` (sinon repli sur la requête globale).
             var verified = p.categoryFilter == 1
@@ -1519,7 +1520,7 @@ class ProviderRepository @Inject constructor(
                         providerDao.setCategoryFilter(p.id, 0); strategy = SyncStrategy.GLOBAL_FILTERED
                     } else {
                         providerDao.setCategoryFilter(p.id, 1); verified = true
-                        written += insertCategory(p, spec, id, items, langByCat); responded.incrementAndGet()
+                        written += insertCategory(p, spec, id, items, langByCat, moves); responded.incrementAndGet()
                     }
                 }
             }
@@ -1537,7 +1538,7 @@ class ProviderRepository @Inject constructor(
                                 val n = when {
                                     items == null -> 0
                                     items.isEmpty() -> { emptyCats += id; 0 }
-                                    else -> insertCategory(p, spec, id, items, langByCat).also { responded.incrementAndGet() }
+                                    else -> insertCategory(p, spec, id, items, langByCat, moves).also { responded.incrementAndGet() }
                                 }
                                 progress(done.incrementAndGet().toFloat() / total, count.addAndGet(n))
                             }
@@ -1545,6 +1546,7 @@ class ProviderRepository @Inject constructor(
                     }.forEach { it.await() }
                 }
                 emptyThenGuard(p, spec, itemsBefore, count.get(), emptyCats.toList(), responded.get())
+                finishMoves(p, spec, moves)
                 return count.get()
             }
         }
@@ -1571,13 +1573,14 @@ class ProviderRepository @Inject constructor(
                         val n = when {
                             items == null -> 0
                             items.isEmpty() -> { empties += id; 0 }
-                            else -> insertCategory(p, spec, id, items, langByCat).also { responded.incrementAndGet() }
+                            else -> insertCategory(p, spec, id, items, langByCat, moves).also { responded.incrementAndGet() }
                         }
                         progress(done.incrementAndGet().toFloat() / enabledIds.size, count.addAndGet(n))
                     }
                 } }.forEach { it.await() }
             }
             emptyThenGuard(p, spec, itemsBefore, count.get(), empties.toList(), responded.get())
+            finishMoves(p, spec, moves)
             count.get()
         }
     }
@@ -1611,9 +1614,31 @@ class ProviderRepository @Inject constructor(
     ): Int {
         var n = 0
         val inc = spec.incremental
+        // Liste complète IDENTIQUE à la dernière écrite (même empreinte) avec les mêmes réglages : rien à relire ni à écrire.
+        val action = when (spec.kind) { "LIVE" -> "get_live_streams"; "MOVIE" -> "get_vod_streams"; "SERIES" -> "get_series"; else -> null }
+        val sameKey = "xt|${p.id}|$action"
+        val settingsKey = listSettingsKey(p.id, spec.kind, all, enabledSet, langByCat)
+        var skipped = false
+        fun unchanged(): String? {
+            if (p.kind != "XTREAM" || action == null) return null
+            val h = xtream.lastListHash(p, action) ?: return null
+            val prev = etagStore.get(sameKey)
+            // Base vide (première synchro, base effacée) : toujours écrite, l'empreinte est retenue pour la suivante.
+            // Le nombre de lignes en base doit aussi être celui laissé par la dernière écriture : une purge locale (langue ou
+            // catégorie masquée puis réactivée) a retiré des lignes que la liste identique doit remettre.
+            if (itemsBefore > 0 && prev != null && prev.etag == h && prev.filterKey == "$settingsKey#$itemsBefore") {
+                android.util.Log.i("UltraSync", "${spec.kind}: liste inchangée, $itemsBefore gardés sans réécriture")
+                n = itemsBefore; progress(0.95f, n); return null.also { skipped = true }
+            }
+            return h
+        }
+        suspend fun remember(h: String?) { if (h != null) etagStore.put(sameKey, com.ultratv.tv.nativeapp.data.m3u.EtagStore.Entry(h, "", "$settingsKey#${spec.count(p.id)}")) }
         if (inc != null) {
             spec.streamAll(p) { seq ->
                 onDownloaded()
+                skipped = false
+                val hash = unchanged()
+                if (skipped) return@streamAll
                 db.withTransaction {
                   com.ultratv.tv.nativeapp.data.sync.SyncThread.backgroundSuspend {
                     val pass = inc.begin(db.openHelper.writableDatabase, p.id)
@@ -1633,11 +1658,15 @@ class ProviderRepository @Inject constructor(
                     android.util.Log.i("UltraSync", "${spec.kind}: ${pass.inserted} new, ${pass.updated} changed, $removed removed, ${n - pass.inserted - pass.updated} unchanged")
                   }
                 }
+                remember(hash)
             }
             return n
         }
         spec.streamAll(p) { seq ->
             onDownloaded()
+            skipped = false
+            val hash = unchanged()
+            if (skipped) return@streamAll
             db.withTransaction {
                 // Direct (liste complète) : tout est supprimé puis réécrit. L'index de recherche n'est plus tenu à jour ligne
                 // par ligne (une suppression + une insertion FTS par chaîne) : déclencheurs retirés, puis index reconstruit une
@@ -1658,12 +1687,59 @@ class ProviderRepository @Inject constructor(
                 guard(p, spec.kind, itemsBefore, n)
                 if (bulkFts) FtsTriggers.restoreAndRebuild(db.openHelper.writableDatabase, CHANNEL_TABLE)
             }
+            remember(hash)
         }
         return n
     }
 
-    private suspend fun <T : Any> insertCategory(p: ProviderEntity, spec: PartSpec<T>, id: String, items: List<T>, langByCat: Map<String, String>): Int {
+    /**
+     * Réglages qui filtrent l'écriture d'une liste complète Xtream : version de l'appli (une nouvelle version réécrit une
+     * fois), catégories actives et leurs langues, chaînes masquées (direct). Changés → la liste est réécrite même identique.
+     */
+    private fun listSettingsKey(pid: Long, kind: String, all: Boolean, enabled: Set<String>, langByCat: Map<String, String>): String =
+        listOf(
+            com.ultratv.tv.nativeapp.BuildConfig.VERSION_CODE.toString(), kind, all.toString(),
+            enabled.sorted().joinToString(","),
+            langByCat.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" },
+            if (kind == "LIVE") hiddenChannels.ids(pid).sorted().joinToString(",") else "",
+        ).joinToString("|").let { java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b) } }
+
+    /**
+     * Titres retirés de leur catégorie pendant une synchro catégorie par catégorie : supprimés seulement à la fin, s'ils
+     * ne sont réapparus dans AUCUNE catégorie (un film passé d'une catégorie à une autre garde sa ligne et son id).
+     */
+    private class CategoryMoves {
+        val written: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+        val stale: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    }
+
+    private suspend fun <T : Any> finishMoves(p: ProviderEntity, spec: PartSpec<T>, moves: CategoryMoves?) {
+        val inc = spec.incremental ?: return
+        val gone = moves?.stale?.filter { it !in moves.written }.orEmpty()
+        if (gone.isNotEmpty()) db.withTransaction { inc.deleteIds(db.openHelper.writableDatabase, p.id, gone) }
+    }
+
+    private suspend fun <T : Any> insertCategory(p: ProviderEntity, spec: PartSpec<T>, id: String, items: List<T>, langByCat: Map<String, String>, moves: CategoryMoves? = null): Int {
         val withLang = items.map { spec.withLang(it, langByCat[id].orEmpty()) }
+        // Films / séries : écriture INCRÉMENTALE de la catégorie (avant : tout supprimé puis réinséré à chaque synchro,
+        // index de recherche compris). Une ligne inchangée n'est pas touchée ; seules les nouvelles et les modifiées s'écrivent.
+        val inc = spec.incremental
+        if (inc != null) {
+            var inserted = 0; var updated = 0; var removed = 0
+            db.withTransaction {
+                val sdb = db.openHelper.writableDatabase
+                val old = inc.idsInCategory(sdb, p.id, id)
+                val pass = inc.beginProgressive(sdb, p.id)
+                try { withLang.chunked(1_000).forEach { pass.write(it) } } finally { pass.close() }
+                inserted = pass.inserted; updated = pass.updated
+                val now = withLang.mapTo(HashSet()) { inc.idOf(it) }
+                val stale = old.filter { it !in now }
+                if (moves != null) { moves.written += now; moves.stale += stale }
+                else if (stale.isNotEmpty()) { inc.deleteIds(sdb, p.id, stale); removed = stale.size }
+            }
+            if (inserted + updated + removed > 0) android.util.Log.i("UltraSync", "${spec.kind} cat: $inserted new, $updated changed, $removed removed")
+            return withLang.size
+        }
         val rows = @Suppress("UNCHECKED_CAST") (if (withLang.firstOrNull() is com.ultratv.tv.nativeapp.data.db.ChannelEntity) ChannelSeq(hiddenChannels.ids(p.id)).assign(withLang as List<com.ultratv.tv.nativeapp.data.db.ChannelEntity>) as List<T> else withLang)
         db.withTransaction { spec.deleteCat(p.id, id); rows.chunked(1_000).forEach { spec.insert(it) } }
         return rows.size

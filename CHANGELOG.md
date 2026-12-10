@@ -4,6 +4,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.7] — 2026-12-09 (Android)
+
+### Amélioré
+- Mise à jour de la liste plus rapide : une liste complète (direct, films, séries) identique à la dernière écrite n'est plus relue ni réécrite (empreinte de la réponse + réglages + nombre de lignes).
+- Synchro catégorie par catégorie (langues masquées) : écriture incrémentale des films et séries — les lignes inchangées ne sont plus supprimées puis réinsérées, leurs identifiants sont gardés ; un titre passé d'une catégorie à une autre n'est plus effacé.
+
+### Ajouté
+- Films / Séries : pastille « Tous les titres » — une seule grille de tous les titres, sans catégories, triable (Fournisseur, Récents, Note, Titre, Année) ; le choix est mémorisé.
+
 ## [1.5.6] — 2026-12-09 (Android)
 
 ### Corrigé

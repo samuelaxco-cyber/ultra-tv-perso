@@ -240,6 +240,7 @@
     <string name="ds_movies_title">الأفلام</string>
     <string name="ds_series_title">المسلسلات</string>
     <string name="ds_all_chip">الكل</string>
+    <string name="ds_flat_chip">كل العناوين</string>
     <string name="ds_no_movies">لا توجد أفلام بعد — لا يزال الكتالوج قيد التحميل.</string>
     <string name="ds_no_series">لا توجد مسلسلات بعد — لا يزال الكتالوج قيد التحميل.</string>
     <string name="ds_p_tracks">المسارات</string>

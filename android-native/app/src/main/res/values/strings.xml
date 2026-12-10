@@ -240,6 +240,7 @@
     <string name="ds_movies_title">Movies</string>
     <string name="ds_series_title">Series</string>
     <string name="ds_all_chip">All</string>
+    <string name="ds_flat_chip">All titles</string>
     <string name="ds_no_movies">No movies yet — your catalog is still loading.</string>
     <string name="ds_no_series">No series yet — your catalog is still loading.</string>
     <string name="ds_p_tracks">Tracks</string>

@@ -4,7 +4,7 @@ package com.ultratv.tv.nativeapp.ui.catalog
  * Tri et filtres de la grille Films / Séries (puces sous les catégories). Valeurs simples passées telles quelles aux
  * requêtes Room ([sortCode], [minRating], [yearFrom], [yearTo] : 0 = sans filtre). Logique pure, testée à part.
  */
-data class CatalogFilter(val sort: Sort = Sort.PROVIDER, val minRating: Int = 0, val period: Period = Period.ALL) {
+data class CatalogFilter(val sort: Sort = Sort.PROVIDER, val minRating: Int = 0, val period: Period = Period.ALL, val flat: Boolean = false) {
     /** [TITLE] : ordre alphabétique sans article initial (« The Office » à O), clé [com.ultratv.tv.nativeapp.data.db.titleSortKeyOf]. */
     enum class Sort(val code: Int) { PROVIDER(0), RECENT(1), RATING(2), TITLE(3), YEAR(4) }
 
@@ -16,7 +16,8 @@ data class CatalogFilter(val sort: Sort = Sort.PROVIDER, val minRating: Int = 0,
     val yearTo get() = period.to
 
     /** Un filtre restreint le catalogue : la vue « Tous » passe alors de rangées par catégorie à une grille filtrée. */
-    val narrows get() = minRating > 0 || period != Period.ALL || sort != Sort.PROVIDER
+    /** [flat] : « Tous » en une seule grille de tous les titres, sans catégories, triée par [sort]. */
+    val narrows get() = flat || minRating > 0 || period != Period.ALL || sort != Sort.PROVIDER
 
     companion object {
         val DEFAULT = CatalogFilter()

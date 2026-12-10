@@ -384,6 +384,17 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
     // ---- Pré-téléchargement : films / séries / guide se téléchargent pendant que le direct s'écrit ----
 
     private val prefetched = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<java.io.File>>()
+    /** Empreinte (SHA-256) de la dernière grosse liste lue par source et action : une liste identique n'est pas réécrite. */
+    private val listHashes = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Empreinte de la dernière réponse complète de [action] (`get_vod_streams`…) lue pour [p] ; null si inconnue. */
+    fun lastListHash(p: ProviderEntity, action: String): String? = listHashes[prefetchKey(p, action)]
+
+    private fun sha256(f: java.io.File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { ins -> val buf = ByteArray(64 * 1024); while (true) { val n = ins.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
     private fun prefetchKey(p: ProviderEntity, action: String) = "${p.id}|$action"
 
     /**
@@ -428,6 +439,8 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
             // a abouti AVANT que [block] ne touche aux données locales.
             val pre = prefetched.remove(prefetchKey(p, action))
             val file = (if (pre != null) runCatching { pre.await() }.getOrNull() else null) ?: downloadToFile(url)
+            val hk = prefetchKey(p, action)
+            runCatching { sha256(file) }.onSuccess { listHashes[hk] = it }.onFailure { listHashes.remove(hk) }
             try {
                 if (file.length() == 0L) block(emptySequence())
                 else file.inputStream().use { stream -> consume(stream, p, transform, block) }

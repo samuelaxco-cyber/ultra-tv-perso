@@ -170,8 +170,10 @@ class CatalogGridViewModel @Inject constructor(
     fun setFilterTransient(f: CatalogFilter) { _filter.value = f }
     fun setFilter(f: CatalogFilter) {
         val sortChanged = f.sort != _filter.value.sort
+        val flatChanged = f.flat != _filter.value.flat
         _filter.value = f
         if (sortChanged) viewModelScope.launch { prefs.setCatalogSort(f.sortCode) }
+        if (flatChanged) viewModelScope.launch { prefs.setCatalogFlat(f.flat) }
     }
 
     fun setSource(s: CategorySource) { _selected.value = null; viewModelScope.launch { prefs.setCatalogSource(s.key) } }
@@ -192,8 +194,9 @@ class CatalogGridViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val code = prefs.flow.first().catalogSort
-            _filter.value = _filter.value.copy(sort = CatalogFilter.Sort.entries.firstOrNull { it.code == code } ?: CatalogFilter.Sort.PROVIDER)
+            val u = prefs.flow.first()
+            val code = u.catalogSort
+            _filter.value = _filter.value.copy(sort = CatalogFilter.Sort.entries.firstOrNull { it.code == code } ?: CatalogFilter.Sort.PROVIDER, flat = u.catalogFlat)
             filterReady.value = true
         }
     }
@@ -421,6 +424,7 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
         }
         // Tri et filtres : Tri · Note minimale · Période. Un filtre actif sur « Tous » affiche la grille filtrée.
         LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 14.design), contentPadding = PaddingValues(start = RowBleed)) {
+            item(key = "flat", contentType = "chip") { Chip(D.flatChip, filter.flat) { vm.select(null); vm.setFilter(filter.copy(flat = !filter.flat)) } }
             items(CatalogFilter.Sort.entries, key = { "s-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.catalogSortName(o), filter.sort == o) { vm.setFilter(filter.copy(sort = o)) } }
             items(CatalogFilter.RATINGS, key = { "r-$it" }, contentType = { "chip" }) { r -> Chip(if (r == 0) D.anyRating else "★ $r+", filter.minRating == r) { vm.setFilter(filter.copy(minRating = r)) } }
             items(CatalogFilter.Period.entries, key = { "p-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.periodName(o), filter.period == o) { vm.setFilter(filter.copy(period = o)) } }
@@ -510,6 +514,7 @@ private fun CatalogHeroHost(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(14.design), verticalAlignment = Alignment.CenterVertically) {
                 // Plusieurs sources (IPTV + Plex / Jellyfin / Emby / NAS) : choix de la source affichée, en tête.
                 items(sourceChoices, key = { "src-${it.first}" }, contentType = { "chip" }) { c -> Chip(c.second, currentSource == c.first) { vm.pickSource(c.first) } }
+                item(key = "flat", contentType = "chip") { Chip(D.flatChip, filter.flat) { vm.select(null); vm.setFilter(filter.copy(flat = !filter.flat)) } }
                 items(CatalogFilter.Sort.entries, key = { "s-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.catalogSortName(o), filter.sort == o) { vm.setFilter(filter.copy(sort = o)) } }
                 items(CatalogFilter.RATINGS, key = { "r-$it" }, contentType = { "chip" }) { r -> Chip(if (r == 0) D.anyRating else "★ $r+", filter.minRating == r) { vm.setFilter(filter.copy(minRating = r)) } }
                 items(CatalogFilter.Period.entries, key = { "p-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.periodName(o), filter.period == o) { vm.setFilter(filter.copy(period = o)) } }
@@ -547,6 +552,7 @@ private fun TouchFilterRow(vm: CatalogGridViewModel, chips: List<CategoryChip>, 
     val D = LocalDs.current
     var open by remember { mutableStateOf("") }
     LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = RowBleed)) {
+        item(key = "flat") { Chip(D.flatChip, filter.flat) { vm.select(null); vm.setFilter(filter.copy(flat = !filter.flat)) } }
         item(key = "sort") { Chip("${D.catalogSortName(filter.sort)} ▾", filter.sort != CatalogFilter.Sort.entries.first()) { open = "sort" } }
         item(key = "rating") { Chip("${if (filter.minRating == 0) D.anyRating else "★ ${filter.minRating}+"} ▾", filter.minRating != 0) { open = "rating" } }
         item(key = "period") { Chip("${D.periodName(filter.period)} ▾", filter.period != CatalogFilter.Period.entries.first()) { open = "period" } }

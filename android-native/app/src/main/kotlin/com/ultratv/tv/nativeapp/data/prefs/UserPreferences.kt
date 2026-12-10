@@ -192,6 +192,8 @@ data class UserPrefs(
     val catalogColumns: Int = 0,
     /** Tri : code de CatalogFilter.Sort (0 fournisseur, 1 ajouts récents, 2 mieux notés). */
     val catalogSort: Int = 0,
+    /** Films / Séries : « Tous » en une seule grille sans catégories (au lieu d'une rangée par catégorie). */
+    val catalogFlat: Boolean = false,
 )
 
 @Singleton
@@ -303,6 +305,7 @@ class UserPreferencesStore @Inject constructor(
         val catalogLayout = stringPreferencesKey("catalog_layout")
         val catalogColumns = intPreferencesKey("catalog_columns")
         val catalogSort = intPreferencesKey("catalog_sort")
+        val catalogFlat = androidx.datastore.preferences.core.booleanPreferencesKey("catalog_flat")
     }
 
     /** Préférences EFFECTIVES : globales, surchargées par celles du profil courant (voir ProfilePrefs). */
@@ -366,7 +369,7 @@ class UserPreferencesStore @Inject constructor(
             sportSection = p[Keys.sportSection] ?: false,
             tvHomeChannels = p[Keys.tvHomeChannels],
             catalogSource = p[Keys.catalogSource] ?: "provider", catalogLayout = p[Keys.catalogLayout] ?: "split",
-            catalogColumns = p[Keys.catalogColumns] ?: 0, catalogSort = p[Keys.catalogSort] ?: 0,
+            catalogColumns = p[Keys.catalogColumns] ?: 0, catalogSort = p[Keys.catalogSort] ?: 0, catalogFlat = p[Keys.catalogFlat] ?: false,
         )
     }
 
@@ -448,6 +451,7 @@ class UserPreferencesStore @Inject constructor(
     suspend fun setCatalogLayout(v: String) = update { it[Keys.catalogLayout] = v }
     suspend fun setCatalogColumns(v: Int) = update { it[Keys.catalogColumns] = v }
     suspend fun setCatalogSort(v: Int) = update { it[Keys.catalogSort] = v }
+    suspend fun setCatalogFlat(v: Boolean) = update { it[Keys.catalogFlat] = v }
     suspend fun setPlayerEngine(v: String) = update { it[Keys.playerEngine] = v }
     suspend fun setDecoderMode(v: String) = update { it[Keys.decoderMode] = v }
     suspend fun setBufferPreset(v: String) = update { it[Keys.bufferPreset] = v }
