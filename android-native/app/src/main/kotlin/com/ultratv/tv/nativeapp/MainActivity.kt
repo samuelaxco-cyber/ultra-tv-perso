@@ -373,7 +373,19 @@ class MainActivity : ComponentActivity() {
         // Focus parti sur la vue vidéo (lecteur VLC : sa vue native prenait le focus, plus aucune touche n'arrivait à
         // l'interface) : rendu à l'interface Compose avant de distribuer la touche.
         runCatching { reclaimFocusFromVideo() }
-        val handled = super.dispatchKeyEvent(event)
+        var handled = super.dispatchKeyEvent(event)
+        // Touche reçue par personne et aucun élément focalisé : focus rendu au lecteur / à l'écran, puis la touche est
+        // redistribuée une fois (voir FocusRescue).
+        if (!handled && event.action == android.view.KeyEvent.ACTION_DOWN) runCatching {
+            val player = com.ultratv.tv.nativeapp.ui.design.Ux.playerActive
+            val viewFocused = currentFocus != null
+            if (com.ultratv.tv.nativeapp.ui.common.FocusRescue.needed(event.keyCode, false, viewFocused, player)) {
+                if (!viewFocused) findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0)?.requestFocus()
+                val ok = com.ultratv.tv.nativeapp.ui.common.FocusRescue.rescue(player)
+                RemoteLog.warn("keys", "focus rescue code=${event.keyCode} player=$player view=$viewFocused ok=$ok")
+                if (ok && event.repeatCount == 0) handled = super.dispatchKeyEvent(event)
+            }
+        }
         if (event.repeatCount == 0 && (event.action == android.view.KeyEvent.ACTION_DOWN || event.keyCode == android.view.KeyEvent.KEYCODE_BACK)) runCatching {
             com.ultratv.tv.nativeapp.perf.KeyTrace.key(
                 event.keyCode, event.action == android.view.KeyEvent.ACTION_DOWN, handled, hasWindowFocus(),
@@ -733,6 +745,8 @@ private fun UltraTvAppRoot(sidebarPosition: SidebarPosition, simpleHome: Boolean
             }
         }
         com.ultratv.tv.nativeapp.ui.common.OverlayLayer(overlays)
+        val modalNow = overlays.hasModal
+        androidx.compose.runtime.SideEffect { com.ultratv.tv.nativeapp.ui.common.FocusRescue.modalOpen = modalNow }
         com.ultratv.tv.nativeapp.ui.common.ToasterHost()
         run {
             val revoked by com.ultratv.tv.nativeapp.data.config.CloudRevoked.flag.collectAsState()

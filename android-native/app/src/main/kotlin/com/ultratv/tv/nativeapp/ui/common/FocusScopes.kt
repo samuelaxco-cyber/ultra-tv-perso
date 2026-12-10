@@ -125,7 +125,7 @@ fun ScreenFocusHost(
             // Fond opaque : pendant l'image où l'écran sortant et l'écran entrant coexistent, le nouvel écran (encore
             // vide ou en squelette) ne laisse plus voir l'ancien à travers lui (superposition visible en changeant de page).
             .background(com.ultratv.tv.nativeapp.ui.design.Ux.Bg)
-            .onFocusChanged { hasFocus = it.hasFocus }
+            .onFocusChanged { hasFocus = it.hasFocus; if (CurrentScreenFocus.requester === requester) CurrentScreenFocus.hasFocus = it.hasFocus }
             // Rien à restaurer (ouverture de l'écran) : la cible d'entrée déclarée par l'écran ([screenEntryTarget]), sinon
             // la recherche par défaut de Compose (coin haut gauche — en arabe, ce n'est pas le début de lecture).
             .focusRestorer(if (entry.attached) entry.requester else FocusRequester.Default)
@@ -146,6 +146,32 @@ fun ScreenFocusHost(
  */
 object CurrentScreenFocus {
     @Volatile var requester: FocusRequester? = null
+    /** L'écran courant contient l'élément focalisé (lu par le filet de focus de MainActivity). */
+    @Volatile var hasFocus: Boolean = false
+}
+
+/**
+ * Filet de focus : une touche de la télécommande que PERSONNE n'a reçue alors qu'aucun élément n'a le focus (constaté en
+ * lecteur VLC : plus aucune touche, puis plus rien de focalisé après le retour) rend le focus au lecteur ou à l'écran.
+ */
+object FocusRescue {
+    @Volatile var player: FocusRequester? = null
+    @Volatile var playerHasFocus: Boolean = false
+    @Volatile var modalOpen: Boolean = false
+    private val navKeys = setOf(19, 20, 21, 22, 23, 66, 82, 85, 160)
+
+    /** Faut-il reprendre le focus ? [viewFocused] : une vue Android a le focus ; [playerShown] : écran du lecteur. */
+    fun needed(keyCode: Int, handled: Boolean, viewFocused: Boolean, playerShown: Boolean): Boolean {
+        if (handled || keyCode !in navKeys || modalOpen) return false
+        if (!viewFocused) return true
+        return if (playerShown) !playerHasFocus else !CurrentScreenFocus.hasFocus
+    }
+
+    /** Cible : la racine du lecteur s'il est affiché, sinon l'écran courant. Vrai si la demande a abouti. */
+    fun rescue(playerShown: Boolean): Boolean {
+        val target = (if (playerShown) player else null) ?: CurrentScreenFocus.requester ?: return false
+        return runCatching { target.requestFocus() }.getOrDefault(false)
+    }
 }
 
 /**

@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.12] — 2026-12-09 (Android)
+
+### Corrigé
+- Télécommande sans effet en lecteur VLC (journaux 1.5.10 : touches reçues par l'appli mais par aucun élément, puis plus aucun focus après le retour) : filet de focus — une touche reçue par personne alors que rien n'a le focus rend le focus au lecteur ou à l'écran courant, puis la touche est redistribuée (jamais pendant une fenêtre modale).
+
 ## [1.5.11] — 2026-12-09 (Android)
 
 ### Amélioré

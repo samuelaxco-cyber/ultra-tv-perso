@@ -1224,6 +1224,10 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
         }
     }
     val rootFocus = remember { FocusRequester() }
+    androidx.compose.runtime.DisposableEffect(rootFocus) {
+        com.ultratv.tv.nativeapp.ui.common.FocusRescue.player = rootFocus
+        onDispose { if (com.ultratv.tv.nativeapp.ui.common.FocusRescue.player === rootFocus) { com.ultratv.tv.nativeapp.ui.common.FocusRescue.player = null; com.ultratv.tv.nativeapp.ui.common.FocusRescue.playerHasFocus = false } }
+    }
     // Lecteur ouvert tout seul au lancement (dernière chaîne) : la demande de focus pouvait arriver avant que l'écran soit
     // attaché et échouer sans bruit — image affichée, télécommande sans effet. On réessaie jusqu'à ~1,5 s.
     LaunchedEffect(Unit) { repeat(30) { val r = runCatching { rootFocus.requestFocus() }; if (r.isSuccess && r.getOrNull() != false) return@LaunchedEffect; kotlinx.coroutines.delay(50) } }
@@ -1455,7 +1459,8 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
     }
 
     Box(
-        Modifier.fillMaxSize().background(Color.Black).focusRequester(rootFocus).androidx_focusable()
+        Modifier.fillMaxSize().background(Color.Black).focusRequester(rootFocus)
+            .onFocusChanged { com.ultratv.tv.nativeapp.ui.common.FocusRescue.playerHasFocus = it.hasFocus }.androidx_focusable()
             .onPreviewKeyEvent { ev ->
                 if (ev.type == KeyEventType.KeyUp && scrub != null && (ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight || ev.key == Key.MediaFastForward || ev.key == Key.MediaRewind))
                     { scrubKeyDown = false; scrub = scrub?.let { SeekScrubLogic.release(it, System.currentTimeMillis()) } }
