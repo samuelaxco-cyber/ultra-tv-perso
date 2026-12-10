@@ -804,6 +804,13 @@ class ProviderRepository @Inject constructor(
                         }
                         com.ultratv.tv.nativeapp.UtvLog.i(com.ultratv.tv.nativeapp.UtvLog.SYNC, "fin $kind0 '$name': compte=$it$lib ${com.ultratv.tv.nativeapp.UtvLog.ms(t0)} ms")
                         com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "sync total kind=$kind0 force=$force items=$it ms=${com.ultratv.tv.nativeapp.UtvLog.ms(t0)}")
+                        // Relevé demandé (qualité des chaînes de sport québécoises) : NOMS seulement, jamais d'adresse.
+                        runCatching {
+                            val names = ArrayList<String>()
+                            db.openHelper.readableDatabase.query("SELECT `name` FROM `channel` WHERE `providerId` = ? AND (`name` LIKE '%RDS%' OR `name` LIKE '%TVA%SPORT%') ORDER BY `name` LIMIT 120", arrayOf<Any>(providerId)).use { c -> while (c.moveToNext()) names += c.getString(0) }
+                            if (names.isEmpty()) com.ultratv.tv.nativeapp.RemoteLog.warn("chanlist", "sport QC: aucune chaîne RDS / TVA Sports dans les catégories actives")
+                            else names.chunked(12).forEach { com.ultratv.tv.nativeapp.RemoteLog.warn("chanlist", "sport QC: " + it.joinToString(" ; ")) }
+                        }
                         com.ultratv.tv.nativeapp.RemoteLog.flushNow()
                     }
                 } catch (c: kotlinx.coroutines.CancellationException) {
@@ -872,6 +879,7 @@ class ProviderRepository @Inject constructor(
         val due = if (SyncPart.EPG in due0 && !SyncPolicy.epgNeedsRefresh(p.lastEpgSyncAt, epgLastEnd(p), now)) due0 - SyncPart.EPG else due0
         com.ultratv.tv.nativeapp.UtvLog.i(com.ultratv.tv.nativeapp.UtvLog.SYNC, "parties dues ${p.kind}: ${due.joinToString(",").ifEmpty { "aucune" }} (heavyOk=$heavyOk)")
         com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "sync start kind=${p.kind} force=$force due=${due.joinToString(",").ifEmpty { "none" }}")
+        com.ultratv.tv.nativeapp.RemoteLog.flushNow()
         if (due.isEmpty()) return 0
 
         val m3uT0 = System.currentTimeMillis()

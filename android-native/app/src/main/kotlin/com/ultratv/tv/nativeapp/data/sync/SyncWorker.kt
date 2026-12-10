@@ -52,6 +52,7 @@ class SyncWorker @AssistedInject constructor(
         val id = inputData.getLong(KEY_PROVIDER, ALL)
         val force = inputData.getBoolean(KEY_FORCE, false)
         val catKind = inputData.getString(KEY_CAT_KIND)
+        com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "worker start provider=${if (id >= 0) "one" else "all"} force=$force attempt=$runAttemptCount")
         // Foreground best-effort : sur certaines box le démarrage d'un service de premier plan
         // depuis l'arrière-plan est refusé ; la synchro continue alors en tâche normale.
         runCatching { setForeground(foregroundInfo(appContext)) }
@@ -123,12 +124,27 @@ class SyncCoordinator @Inject constructor(@ApplicationContext private val ctx: C
      * qu'elle tourne ne duplique rien. [force] ignore les TTL (« Actualiser »).
      */
     fun request(providerId: Long, force: Boolean = false) {
-        val req = OneTimeWorkRequestBuilder<SyncWorker>()
+        val b = OneTimeWorkRequestBuilder<SyncWorker>()
             .setInputData(workDataOf(SyncWorker.KEY_PROVIDER to providerId, SyncWorker.KEY_FORCE to force))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .build()
-        WorkManager.getInstance(ctx).enqueueUniqueWork("sync-$providerId", ExistingWorkPolicy.KEEP, req)
+        if (!force) {
+            WorkManager.getInstance(ctx).enqueueUniqueWork("sync-$providerId", ExistingWorkPolicy.KEEP, b.build())
+            return
+        }
+        // « Mettre à jour » à la main : avec KEEP, un ancien travail resté EN ATTENTE (synchro interrompue par une
+        // installation, nouvelle tentative différée, travail retardé par le système) faisait ignorer l'appui — la synchro
+        // « ne se faisait plus ». Seul un travail qui TOURNE est gardé ; sinon il est remplacé, en travail accéléré.
+        Thread {
+            val wm = WorkManager.getInstance(ctx)
+            val name = "sync-$providerId"
+            val states = runCatching { wm.getWorkInfosForUniqueWork(name).get(3, TimeUnit.SECONDS).map { it.state } }.getOrDefault(emptyList())
+            val running = states.any { it == androidx.work.WorkInfo.State.RUNNING }
+            val req = b.setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build()
+            if (!running) wm.enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, req)
+            com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "sync requested force=true previous=${states.joinToString(",").ifEmpty { "none" }} ${if (running) "kept (running)" else "replaced"}")
+            com.ultratv.tv.nativeapp.RemoteLog.flushNow()
+        }.apply { isDaemon = true }.start()
     }
 
     /**

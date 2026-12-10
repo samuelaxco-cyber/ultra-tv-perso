@@ -81,6 +81,9 @@ fun ProgramActionsDialog(
     var choosingRecord by remember { mutableStateOf(false) }
     // Le choix « ce programme / série » remplace les 4 boutons : sans focus explicite, il filerait dans la barre latérale.
     val recordFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // Focus de départ sur « Regarder la chaîne » (en direct) : c'est le choix habituel pour changer de chaîne ; avant, il
+    // tombait sur « Revoir depuis le début », en haut à gauche.
+    val watchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     ModalFocusScope(onBack = { if (choosingRecord) choosingRecord = false else onDismiss() }, modifier = Modifier.background(Ux.Scrim)) {
         Column(Modifier.width(1040.design).clip(RoundedCornerShape(32.design)).background(Ux.SurfaceDeep).padding(52.design), verticalArrangement = Arrangement.spacedBy(22.design)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
@@ -91,10 +94,13 @@ fun ProgramActionsDialog(
             prog.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = Ux.Text2, fontFamily = Manrope, fontSize = 24.spx, lineHeight = 36.spx, maxLines = 3, overflow = TextOverflow.Ellipsis) }
             if (recordingRunning) Text(D.recConnectionBusy, color = Ux.Text3, fontFamily = Manrope, fontSize = 24.spx, maxLines = 2)
             if (!choosingRecord) {
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    repeat(20) { if (runCatching { watchFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; kotlinx.coroutines.delay(50) }
+                }
                 Column(Modifier.padding(top = 8.design), verticalArrangement = Arrangement.spacedBy(14.design)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.design)) {
                         ActionButton(D.actReplay, if (state.replayEnabled) D.actReplayHint else D.actReplayNone, Icons.Play, state.replayEnabled, Modifier.weight(1f), onReplay)
-                        ActionButton(D.actWatchChannel, D.actWatchChannelHint, Icons.Live, true, Modifier.weight(1f), onWatch)
+                        ActionButton(D.actWatchChannel, D.actWatchChannelHint, Icons.Live, true, Modifier.weight(1f).focusRequester(watchFocus), onWatch)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(14.design)) {
                         ActionButton(D.actRemind, D.actRemindHint, BELL, state.remindEnabled, Modifier.weight(1f), onRemind)

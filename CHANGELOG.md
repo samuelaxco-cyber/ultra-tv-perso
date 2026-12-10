@@ -4,6 +4,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.16] — 2026-12-09 (Android)
+
+### Corrigé
+- « Mettre à jour » sans effet (1.5.15 : aucune synchro démarrée) : la demande manuelle était ignorée (politique KEEP) dès qu'un ancien travail restait en attente — synchro interrompue par l'installation, nouvelle tentative différée. Un travail qui tourne est gardé ; sinon il est remplacé, en travail accéléré. Demande, démarrage du travail et début de synchro journalisés et envoyés aussitôt.
+
+### Amélioré
+- Guide : la fenêtre d'un programme met le focus sur « Regarder la chaîne » (en direct) au lieu de « Revoir depuis le début ».
+- Relevé ponctuel des noms des chaînes RDS / TVA Sports en fin de synchro (qualité annoncée dans le nom ; aucune adresse).
+
 ## [1.5.15] — 2026-12-09 (Android) — corrections de l'audit complet
 
 ### Corrigé
