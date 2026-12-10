@@ -380,10 +380,14 @@ class MainActivity : ComponentActivity() {
             val player = com.ultratv.tv.nativeapp.ui.design.Ux.playerActive
             val viewFocused = currentFocus != null
             if (com.ultratv.tv.nativeapp.ui.common.FocusRescue.needed(event.keyCode, false, viewFocused, player)) {
-                if (!viewFocused) findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0)?.requestFocus()
+                // Plus AUCUNE vue focalisée dans la fenêtre (après le lecteur VLC) : la vue Compose elle-même reprend le focus
+                // (Compose place alors le focus sur le premier élément), puis l'écran / le lecteur le précise.
+                val composeView = if (viewFocused) null else findComposeView(window.decorView)
+                val viewOk = composeView?.let { it.isFocusable = true; it.isFocusableInTouchMode = true; it.requestFocus() } ?: false
                 val ok = com.ultratv.tv.nativeapp.ui.common.FocusRescue.rescue(player)
-                RemoteLog.warn("keys", "focus rescue code=${event.keyCode} player=$player view=$viewFocused ok=$ok")
-                if (ok && event.repeatCount == 0) handled = super.dispatchKeyEvent(event)
+                com.ultratv.tv.nativeapp.perf.KeyTrace.rearm("rescue")
+                RemoteLog.warn("keys", "focus rescue code=${event.keyCode} player=$player view=$viewFocused viewOk=$viewOk ok=$ok now=${currentFocus?.javaClass?.simpleName ?: "none"}")
+                if ((ok || viewOk) && event.repeatCount == 0) handled = super.dispatchKeyEvent(event)
             }
         }
         if (event.repeatCount == 0 && (event.action == android.view.KeyEvent.ACTION_DOWN || event.keyCode == android.view.KeyEvent.KEYCODE_BACK)) runCatching {
@@ -393,6 +397,13 @@ class MainActivity : ComponentActivity() {
             )
         }
         return handled
+    }
+
+    /** Vue racine de Compose (AndroidComposeView) dans l'arbre de la fenêtre ; null si absente. */
+    private fun findComposeView(v: android.view.View): android.view.View? {
+        if (v.javaClass.simpleName == "AndroidComposeView") return v
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) findComposeView(v.getChildAt(i))?.let { return it }
+        return null
     }
 
     private fun reclaimFocusFromVideo() {

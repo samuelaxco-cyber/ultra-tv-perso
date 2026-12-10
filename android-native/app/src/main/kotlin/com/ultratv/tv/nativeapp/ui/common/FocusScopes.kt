@@ -169,7 +169,7 @@ object FocusRescue {
 
     /** Cible : la racine du lecteur s'il est affiché, sinon l'écran courant. Vrai si la demande a abouti. */
     fun rescue(playerShown: Boolean): Boolean {
-        val target = (if (playerShown) player else null) ?: CurrentScreenFocus.requester ?: return false
+        val target = (if (playerShown) player else CurrentScreenFocus.requester) ?: player ?: CurrentScreenFocus.requester ?: return false
         return runCatching { target.requestFocus() }.getOrDefault(false)
     }
 }

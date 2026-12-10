@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.14] — 2026-12-09 (Android)
+
+### Corrigé
+- Lecteur VLC : télécommande sans effet. Journaux 1.5.12 : après la sortie du plein écran (vidéo déplacée vers l'aperçu), plus AUCUNE vue n'avait le focus et le filet échouait (ok=false). La vue Compose reprend maintenant le focus dès qu'il est perdu (écouteur global), et le filet la refocalise avant l'écran / le lecteur.
+
 ## [1.5.13] — 2026-12-09 (Android)
 
 ### Amélioré
