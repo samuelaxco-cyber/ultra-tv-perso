@@ -41,9 +41,19 @@ object LiveCaptions {
     )
 
     /** Fabrique d'extracteurs : celle de Media3, avec la déclaration ci-dessus pour le MPEG-TS (direct comme VOD). */
-    fun extractorsFactory(probe: CcProbe = CcProbe()): ExtractorsFactory = ProbingFactory(
-        DefaultExtractorsFactory().setTsExtractorFlags(TS_FLAGS).setTsSubtitleFormats(CLOSED_CAPTION_FORMATS), probe,
+    fun extractorsFactory(probe: CcProbe = CcProbe(), tsFlags: Int = TS_FLAGS): ExtractorsFactory = ProbingFactory(
+        DefaultExtractorsFactory().setTsExtractorFlags(tsFlags).setTsSubtitleFormats(CLOSED_CAPTION_FORMATS), probe,
     )
+
+    /**
+     * Drapeaux MPEG-TS selon le décodeur. Décodeur MATÉRIEL d'un Fire TV / MediaTek : découpage par défaut de Media3
+     * (sans [DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS]) — avec le découpage par en-têtes de tranche, le
+     * décodeur OMX.MTK.VIDEO.DECODER.AVC du Fire TV Stick 4K sortait 3 images puis plus rien sur le direct (1.5.7), alors
+     * que le logiciel lisait bien et que les films (sans ce découpage) passaient en matériel. Les sous-titres codés d'un
+     * flux sans délimiteur d'unité peuvent alors être moins bien calés.
+     */
+    fun tsFlagsFor(decoder: DecoderMode, model: String?, hardware: String?): Int =
+        if (decoder != DecoderMode.SOFTWARE && (model.orEmpty().startsWith("AFT") || hardware.orEmpty().startsWith("mt", ignoreCase = true))) 0 else TS_FLAGS
 
     private fun isCc(mime: String?) = mime == MimeTypes.APPLICATION_CEA608 || mime == MimeTypes.APPLICATION_CEA708
 

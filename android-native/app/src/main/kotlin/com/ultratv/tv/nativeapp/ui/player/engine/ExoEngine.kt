@@ -119,6 +119,9 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         if (bottom - top != oldBottom - oldTop) liftSubtitles(v)
     }
 
+    /** Drapeaux MPEG-TS de ce moteur (voir [LiveCaptions.tsFlagsFor]), au journal de santé du direct. */
+    private val tsFlags = LiveCaptions.tsFlagsFor(config.decoder, android.os.Build.MODEL, android.os.Build.HARDWARE)
+
     init {
         val b = config.buffer
         val loadControl = DefaultLoadControl.Builder()
@@ -150,7 +153,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         ) { spec -> val h = streamHeaders; if (h.isEmpty()) spec else spec.withAdditionalHeaders(h) }
         val defaultDrm = androidx.media3.exoplayer.drm.DefaultDrmSessionManagerProvider()
         // Extracteurs : MPEG-TS avec sous-titres codés (CEA-608) déclarés et sondés — voir [LiveCaptions].
-        val mediaSources = DefaultMediaSourceFactory(ctx, LiveCaptions.extractorsFactory(ccProbe)).setDataSourceFactory(dataSources)
+        val mediaSources = DefaultMediaSourceFactory(ctx, LiveCaptions.extractorsFactory(ccProbe, tsFlags)).setDataSourceFactory(dataSources)
             .setDrmSessionManagerProvider { item ->
                 // ClearKey à clés locales : réponse de licence construite sur l'appareil, aucune requête réseau de licence.
                 val local = item.localConfiguration?.tag as? LocalClearKey
@@ -424,7 +427,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         val ci = v.colorInfo
         val c = player.videoDecoderCounters?.also { it.ensureUpdated() }
         "mime=${v.sampleMimeType} codecs=${v.codecs} transfer=${ci?.colorTransfer} space=${ci?.colorSpace} range=${ci?.colorRange} static=${ci?.hdrStaticInfo != null}" +
-            " dec=${videoDecoderName ?: "-"} size=${v.width}x${v.height} fr=${v.frameRate}" +
+            " ts=$tsFlags dec=${videoDecoderName ?: "-"} size=${v.width}x${v.height} fr=${v.frameRate}" +
             (c?.let { " rendered=${it.renderedOutputBufferCount} skipped=${it.skippedOutputBufferCount} dropped=${it.droppedBufferCount} maxDropRun=${it.maxConsecutiveDroppedBufferCount} inits=${it.decoderInitCount}" } ?: "")
     }.getOrNull()
 

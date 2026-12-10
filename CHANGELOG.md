@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.8] — 2026-12-09 (Android)
+
+### Corrigé
+- Direct en décodage matériel sur Fire TV / MediaTek : découpage MPEG-TS par défaut de Media3 (sans détection des unités d'accès par en-têtes de tranche) ; le décodeur OMX.MTK.VIDEO.DECODER.AVC sortait 3 images puis s'arrêtait, même sans changement de surface. Le passage au logiciel reste en filet de sécurité.
+- Journal de santé du direct : drapeaux MPEG-TS (`ts=`).
+
 ## [1.5.7] — 2026-12-09 (Android)
 
 ### Amélioré
