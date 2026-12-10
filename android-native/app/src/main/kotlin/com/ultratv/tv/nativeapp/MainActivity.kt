@@ -207,6 +207,21 @@ class MainActivity : ComponentActivity() {
             }
         })
         setContent { Root() }
+        // Focus perdu par toute la fenêtre (constaté en lecteur VLC : vue vidéo déplacée vers l'aperçu, plus rien de
+        // focalisé, télécommande sans effet) : la vue Compose le reprend aussitôt, sans attendre une touche.
+        runCatching {
+            window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
+                if (new != null) return@addOnGlobalFocusChangeListener
+                window.decorView.post {
+                    if (currentFocus != null || !hasWindowFocus()) return@post
+                    val cv = findComposeView(window.decorView) ?: return@post
+                    cv.isFocusable = true
+                    val ok = cv.requestFocus()
+                    if (ok) runCatching { com.ultratv.tv.nativeapp.ui.common.FocusRescue.rescue(com.ultratv.tv.nativeapp.ui.design.Ux.playerActive) }
+                    RemoteLog.warn("keys", "focus lost (was ${old?.javaClass?.simpleName}) -> restored=$ok player=${com.ultratv.tv.nativeapp.ui.design.Ux.playerActive}")
+                }
+            }
+        }
         com.ultratv.tv.nativeapp.ui.startup.StartupTraceLog.mark("content")
         // Télécommande sur le téléphone : flèches / OK / Retour injectés DANS l'appli (aucune permission système).
         lifecycleScope.launch {
@@ -409,7 +424,7 @@ class MainActivity : ComponentActivity() {
     private fun reclaimFocusFromVideo() {
         val f = currentFocus ?: return
         if (!com.ultratv.tv.nativeapp.perf.KeyTrace.isVideoView(f)) return
-        val root = (findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0)) ?: return
+        val root = findComposeView(window.decorView) ?: return
         RemoteLog.warn("keys", "focus reclaimed from ${f.javaClass.simpleName}")
         f.clearFocus()
         root.requestFocus()

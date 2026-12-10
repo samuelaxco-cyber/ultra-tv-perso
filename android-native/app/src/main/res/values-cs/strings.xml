@@ -1926,4 +1926,5 @@
     <string name="ds_source_disabled_hint">Tento zdroj je vypnutý: nesynchronizuje se a jeho obsah je skrytý. Pro použití jej znovu zapněte.</string>
     <string name="ds_source_disable_last">Alespoň jeden zdroj musí zůstat zapnutý</string>
     <string name="ds_hide_alert">Skrýt</string>
+    <string name="ds_flat_chip">Všechny tituly</string>
 </resources>

@@ -1937,4 +1937,5 @@
     <string name="ds_source_disabled_hint">Esta fonte está desativada: não é sincronizada e seu conteúdo fica oculto. Reative-a para usá-la.</string>
     <string name="ds_source_disable_last">Pelo menos uma fonte precisa continuar ativa</string>
     <string name="ds_hide_alert">Ocultar</string>
+    <string name="ds_flat_chip">Todos os títulos</string>
 </resources>

@@ -19,7 +19,7 @@ class VlcCommandQueue(name: String) {
     /** Envoie [block] au fil du moteur ; ignoré après [close]. Une exception native ne tue pas le fil. */
     fun post(block: () -> Unit) {
         if (closed) return
-        try { executor.execute { runCatching(block) } } catch (_: RejectedExecutionException) { }
+        try { executor.execute { runCatching(block).onFailure { android.util.Log.w("UltraPlay", "vlc cmd failed", it); runCatching { com.ultratv.tv.nativeapp.RemoteLog.warn("vlc", "cmd failed: ${it.javaClass.simpleName}") } } } } catch (_: RejectedExecutionException) { }
     }
 
     /** Seule la dernière demande de média encore pertinente démarre après une opération native lente. */

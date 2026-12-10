@@ -1628,7 +1628,8 @@ class ProviderRepository @Inject constructor(
         // Liste complète IDENTIQUE à la dernière écrite (même empreinte) avec les mêmes réglages : rien à relire ni à écrire.
         val action = when (spec.kind) { "LIVE" -> "get_live_streams"; "MOVIE" -> "get_vod_streams"; "SERIES" -> "get_series"; else -> null }
         val sameKey = "xt|${p.id}|$action"
-        val settingsKey = listSettingsKey(p.id, spec.kind, all, enabledSet, langByCat)
+        // Adresse et identifiants dans la clé : les lignes portent l'URL complète du flux (fournisseur modifié = réécrites).
+        val settingsKey = listSettingsKey(p.id, spec.kind, all, enabledSet, langByCat, "${p.baseUrl}|${p.username}|${p.password}")
         var skipped = false
         fun unchanged(): String? {
             if (p.kind != "XTREAM" || action == null) return null
@@ -1692,7 +1693,8 @@ class ProviderRepository @Inject constructor(
                     }
                 // Liste vide ou effondrée : rien n'est touché (voir CatalogGuard).
                 guard(p, spec.kind, itemsBefore, n)
-                val incoming = liveRanks.stamp(withoutHidden(rows))
+                // Chaînes masquées GARDÉES (sans numéro, voir ChannelSeq) comme avant : favoris et historique conservent leur id.
+                val incoming = liveRanks.stamp(rows)
                 var writes = 0; var deletes = 0
                 db.withTransaction {
                     val plan = CatalogDiff.plan(db.channelDiffDao().allForProvider(p.id), incoming)
@@ -1700,6 +1702,9 @@ class ProviderRepository @Inject constructor(
                     val bulk = plan.writes > FTS_REBUILD_THRESHOLD
                     if (bulk) FtsTriggers.drop(db.openHelper.writableDatabase, CHANNEL_TABLE)
                     plan.toDelete.chunked(500).forEach { db.channelDiffDao().deleteByIds(it) }
+                    // Chaînes modifiées (id gardé) : supprimées puis réinsérées, pour que l'index de recherche retire l'ancien
+                    // nom (un REPLACE ne déclenche pas la suppression dans l'index).
+                    if (!bulk) plan.toWrite.mapNotNull { r -> r.id.takeIf { it != 0L } }.chunked(500).forEach { db.channelDiffDao().deleteByIds(it) }
                     insertChunked(plan.toWrite) { channelDao.upsertAll(it) }
                     if (bulk) FtsTriggers.restoreAndRebuild(db.openHelper.writableDatabase, CHANNEL_TABLE)
                 }
@@ -1739,9 +1744,11 @@ class ProviderRepository @Inject constructor(
     /** Format des lignes écrites : à augmenter quand la conversion d'une liste change (la liste suivante est alors réécrite). */
     private val LIST_FORMAT = 1
 
-    private fun listSettingsKey(pid: Long, kind: String, all: Boolean, enabled: Set<String>, langByCat: Map<String, String>): String =
+    private fun listSettingsKey(pid: Long, kind: String, all: Boolean, enabled: Set<String>, langByCat: Map<String, String>, access: String): String =
         listOf(
-            LIST_FORMAT.toString(), kind, all.toString(),
+            LIST_FORMAT.toString(), kind, all.toString(), access,
+            // Direct : ordre des catégories (rang posé sur chaque chaîne) — un ordre changé réécrit la liste.
+            if (kind == "LIVE") liveRanks.byCategory.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" } + "#" + liveRanks.orphan else "",
             enabled.sorted().joinToString(","),
             langByCat.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" },
             if (kind == "LIVE") hiddenChannels.ids(pid).sorted().joinToString(",") else "",

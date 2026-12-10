@@ -231,8 +231,16 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
         // FIT_SCREEN ne rogne que les différences de format. Un flux 16:9 peut contenir ses propres bandes noires :
         // agrandir également la vue permet au mode Zoom de les rogner, même sur un écran lui aussi en 16:9.
         applyVlcViewZoom(layout, mode)
-        commands.post {
+        // FIL PRINCIPAL : videoScale passe par VideoHelper.updateVideoSurfaces de LibVLC, qui modifie des View
+        // (setLayoutParams, invalidate). Appelé depuis le fil du moteur, la mise en page de Compose était corrompue hors du
+        // fil principal (exception avalée) : l'écran ne se redessinait plus, la télécommande « ne faisait plus rien ».
+        mainHandler.post {
             if (released) return@post
+            runCatching { applyScale(mode) }.onFailure { com.ultratv.tv.nativeapp.RemoteLog.warn("vlc", "aspect failed: ${it.javaClass.simpleName}") }
+        }
+    }
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private fun applyScale(mode: AspectMode) {
             mp.setAspectRatio(null)
             when (mode) {
                 AspectMode.FIT -> mp.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT
@@ -241,7 +249,6 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
                 AspectMode.R16_9 -> { mp.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT; mp.setAspectRatio("16:9") }
                 AspectMode.R4_3 -> { mp.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT; mp.setAspectRatio("4:3") }
             }
-        }
     }
     override fun setSpeed(speed: Float) { commands.post { if (!released) mp.rate = speed } }
     override fun setMuted(muted: Boolean) { commands.post { if (!released) mp.setVolume(if (muted) 0 else 100) } }
@@ -268,7 +275,8 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
             if (released) return@post
             if (cutFirst) runCatching { mp.setVideoTrackEnabled(false) }
             runCatching { mp.setVideoTrackEnabled(true) }
-            runCatching { mp.updateVideoSurfaces() }
+            // updateVideoSurfaces modifie des View : fil principal (voir setAspect).
+            mainHandler.post { if (!released) runCatching { mp.updateVideoSurfaces() } }
         }
     }
     // Piste vidéo annoncée (relue sur le fil du moteur) ou sortie vidéo ouverte ; tant que non, relue à la demande.

@@ -67,6 +67,9 @@ class SyncWorker @AssistedInject constructor(
             val f = failure
             when {
                 f == null -> Result.success()
+                // Liste refusée par la garde (vide ou effondrée chez le fournisseur) : le catalogue est gardé. Réessayer
+                // relançait TOUTE la synchro, forcée, jusqu'à 3 fois de plus (plusieurs minutes pour rien).
+                generateSequence(f) { it.cause }.any { it is com.ultratv.tv.nativeapp.data.net.EmptyCatalogException } -> Result.success()
                 // Mauvais identifiants / abonnement expiré / serveur introuvable : réessayer ne sert à rien, la bannière
                 // « Corriger la source » est déjà affichée.
                 NetErrors.classify(f).let {

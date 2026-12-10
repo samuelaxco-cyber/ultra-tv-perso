@@ -4,6 +4,16 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.15] — 2026-12-09 (Android) — corrections de l'audit complet
+
+### Corrigé
+- **Lecteur VLC, télécommande « morte »** : le format d'image (videoScale) et la remise à jour des surfaces de LibVLC modifiaient des View Android depuis le fil du moteur VLC ; la mise en page de Compose était corrompue hors du fil principal (exception avalée), l'écran ne se redessinait plus. Ces appels passent au fil principal ; les échecs des commandes VLC sont journalisés.
+- Focus : l'écouteur global annoncé en 1.5.14 n'avait pas été ajouté (commande refusée sans que ce soit vu) — ajouté ; la reprise vise la vue Compose. Le filet de 1.5.12 n'agit plus que si AUCUNE vue n'a le focus (il volait le focus au menu latéral).
+- **Direct figé en décodage matériel (Fire Stick 4K)** : en mode Auto, l'audio passait au décodeur du système (OMX.MTK) qui bloquait l'horloge — même audio FFmpeg que les autres modes ; décodeur audio et compteurs ajoutés au relevé.
+- Mise à jour : une liste refusée par la garde (vide chez le fournisseur) relançait toute la synchro forcée jusqu'à 3 fois ; les fils de synchro ne sont plus placés dans le groupe CPU d'arrière-plan d'Android 9 (part de processeur minime).
+- Liste identique sautée : adresse / identifiants du fournisseur et ordre des catégories du direct dans la clé ; chaînes masquées gardées (sans numéro) ; place choisie par l'utilisateur gardée ; index de recherche à jour pour une chaîne renommée.
+- « Tous les titres » traduit dans les 12 autres langues.
+
 ## [1.5.14] — 2026-12-09 (Android)
 
 ### Corrigé

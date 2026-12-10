@@ -35,7 +35,9 @@ object CatalogDiff {
             if (!seen.add(c.remoteId)) continue // doublon dans la playlist : la première gagne (comme l'index unique)
             val e = byRemote[c.remoteId]
             if (e == null) { toWrite += c.copy(id = 0); continue }
-            val row = c.copy(id = e.id)
+            // Place choisie par l'utilisateur gardée (absente de la liste du fournisseur) : sinon la chaîne déplacée était
+            // réécrite à chaque synchro et revenait à sa place d'origine.
+            val row = c.copy(id = e.id, userPosition = e.userPosition)
             if (row == e) unchanged++ else toWrite += row
         }
         val toDelete = byRemote.values.filter { it.remoteId !in seen }.map { it.id }

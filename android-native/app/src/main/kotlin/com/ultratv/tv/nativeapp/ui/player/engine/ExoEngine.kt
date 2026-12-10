@@ -50,6 +50,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     private val frameProgress = VideoFrameProgress()
     private val displayedProgress = VideoFrameProgress()
     @Volatile private var videoDecoderName: String? = null
+    @Volatile private var audioDecoderName: String? = null
     private val transferCounter = object : androidx.media3.datasource.TransferListener {
         override fun onTransferInitializing(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
         override fun onTransferStart(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
@@ -170,7 +171,10 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
                 // une seconde d'image puis gel, alors que le mode Logiciel jouait.
                 DecoderMode.HARDWARE -> { setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER); setMediaCodecSelector(hardwareFirst) }
                 DecoderMode.SOFTWARE -> { setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER); setMediaCodecSelector(softwareFirst) }
-                DecoderMode.AUTO -> setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                // Auto : même audio que Matériel / Logiciel (FFmpeg d'abord). Avec MODE_ON, l'audio du système passait en premier
+                // (OMX.MTK sur Fire Stick 4K) : horloge bloquée, 3 images puis gel du direct ; le logiciel « marchait » parce
+                // qu'il changeait AUSSI l'audio. Seul le choix du décodeur VIDÉO diffère désormais entre les modes.
+                DecoderMode.AUTO -> setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             }
         }
         // Débit initial : ExoPlayer démarre à ~1-2 Mb/s sans mesure (donc la variante la plus basse, 240p-360p) ; voir [TrackPolicy].
@@ -200,6 +204,10 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
                     eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String,
                     initializedTimestampMs: Long, initializationDurationMs: Long,
                 ) { videoDecoderName = decoderName }
+                override fun onAudioDecoderInitialized(
+                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String,
+                    initializedTimestampMs: Long, initializationDurationMs: Long,
+                ) { audioDecoderName = decoderName }
                 override fun onVideoDecoderReleased(
                     eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String,
                 ) { if (videoDecoderName == decoderName) videoDecoderName = null }
@@ -428,7 +436,9 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         val c = player.videoDecoderCounters?.also { it.ensureUpdated() }
         "mime=${v.sampleMimeType} codecs=${v.codecs} transfer=${ci?.colorTransfer} space=${ci?.colorSpace} range=${ci?.colorRange} static=${ci?.hdrStaticInfo != null}" +
             " ts=$tsFlags dec=${videoDecoderName ?: "-"} size=${v.width}x${v.height} fr=${v.frameRate}" +
-            (c?.let { " rendered=${it.renderedOutputBufferCount} skipped=${it.skippedOutputBufferCount} dropped=${it.droppedBufferCount} maxDropRun=${it.maxConsecutiveDroppedBufferCount} inits=${it.decoderInitCount}" } ?: "")
+            (c?.let { " rendered=${it.renderedOutputBufferCount} skipped=${it.skippedOutputBufferCount} dropped=${it.droppedBufferCount} maxDropRun=${it.maxConsecutiveDroppedBufferCount} inits=${it.decoderInitCount}" } ?: "") +
+            " adec=${audioDecoderName ?: "-"} amime=${player.audioFormat?.sampleMimeType ?: "-"} pos=${player.currentPosition}" +
+            (player.audioDecoderCounters?.also { it.ensureUpdated() }?.let { " arendered=${it.renderedOutputBufferCount} askipped=${it.skippedOutputBufferCount}" } ?: "")
     }.getOrNull()
 
     private fun tracks(type: Int): List<TrackInfo> = player.currentTracks.groups.withIndex().filter { it.value.type == type }.flatMap { (gi, g) ->

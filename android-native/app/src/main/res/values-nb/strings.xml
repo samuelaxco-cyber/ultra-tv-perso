@@ -1918,4 +1918,5 @@
     <string name="ds_source_disabled_hint">Denne kilden er deaktivert: den synkroniseres ikke, og innholdet er skjult. Aktiver den igjen for å bruke den.</string>
     <string name="ds_source_disable_last">Minst én kilde må forbli aktiv</string>
     <string name="ds_hide_alert">Skjul</string>
+    <string name="ds_flat_chip">Alle titler</string>
 </resources>

@@ -1888,4 +1888,5 @@
     <string name="ds_source_disabled_hint">Bu kaynak devre dışı: eşitlenmiyor ve içeriği gizli. Kullanmak için yeniden etkinleştirin.</string>
     <string name="ds_source_disable_last">En az bir kaynak etkin kalmalıdır</string>
     <string name="ds_hide_alert">Gizle</string>
+    <string name="ds_flat_chip">Tüm başlıklar</string>
 </resources>

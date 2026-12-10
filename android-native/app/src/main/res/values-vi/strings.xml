@@ -1899,4 +1899,5 @@
     <string name="ds_source_disabled_hint">Nguồn này đã tắt: không được đồng bộ và nội dung bị ẩn. Bật lại để sử dụng.</string>
     <string name="ds_source_disable_last">Phải giữ ít nhất một nguồn đang bật</string>
     <string name="ds_hide_alert">Ẩn</string>
+    <string name="ds_flat_chip">Tất cả tiêu đề</string>
 </resources>

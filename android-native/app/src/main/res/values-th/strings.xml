@@ -1899,4 +1899,5 @@
     <string name="ds_source_disabled_hint">แหล่งนี้ถูกปิดใช้งาน: ไม่มีการซิงค์และเนื้อหาถูกซ่อน เปิดใช้งานอีกครั้งเพื่อใช้งาน</string>
     <string name="ds_source_disable_last">ต้องมีอย่างน้อยหนึ่งแหล่งที่เปิดใช้งาน</string>
     <string name="ds_hide_alert">ซ่อน</string>
+    <string name="ds_flat_chip">ทุกรายการ</string>
 </resources>

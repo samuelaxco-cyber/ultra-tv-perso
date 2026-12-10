@@ -1918,4 +1918,5 @@
     <string name="ds_source_disabled_hint">Αυτή η πηγή είναι απενεργοποιημένη: δεν συγχρονίζεται και το περιεχόμενό της είναι κρυφό. Ενεργοποιήστε τη ξανά για να τη χρησιμοποιήσετε.</string>
     <string name="ds_source_disable_last">Τουλάχιστον μία πηγή πρέπει να μείνει ενεργή</string>
     <string name="ds_hide_alert">Απόκρυψη</string>
+    <string name="ds_flat_chip">Όλοι οι τίτλοι</string>
 </resources>

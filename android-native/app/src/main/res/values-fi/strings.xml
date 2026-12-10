@@ -1888,4 +1888,5 @@
     <string name="ds_source_disabled_hint">Tämä lähde on pois käytöstä: sitä ei synkronoida ja sen sisältö on piilotettu. Ota se uudelleen käyttöön käyttääksesi sitä.</string>
     <string name="ds_source_disable_last">Vähintään yhden lähteen on oltava käytössä</string>
     <string name="ds_hide_alert">Piilota</string>
+    <string name="ds_flat_chip">Kaikki nimikkeet</string>
 </resources>

@@ -162,9 +162,10 @@ object FocusRescue {
 
     /** Faut-il reprendre le focus ? [viewFocused] : une vue Android a le focus ; [playerShown] : écran du lecteur. */
     fun needed(keyCode: Int, handled: Boolean, viewFocused: Boolean, playerShown: Boolean): Boolean {
+        // Seulement quand PLUS AUCUNE vue n'a le focus : un focus dans le menu latéral ou la barre du haut (hors de l'écran)
+        // est normal, une touche sans effet au bord d'une liste aussi — y toucher volait le focus au menu.
         if (handled || keyCode !in navKeys || modalOpen) return false
-        if (!viewFocused) return true
-        return if (playerShown) !playerHasFocus else !CurrentScreenFocus.hasFocus
+        return !viewFocused
     }
 
     /** Cible : la racine du lecteur s'il est affiché, sinon l'écran courant. Vrai si la demande a abouti. */
