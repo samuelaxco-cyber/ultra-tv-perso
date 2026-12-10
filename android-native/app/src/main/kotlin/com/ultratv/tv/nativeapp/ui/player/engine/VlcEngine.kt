@@ -172,6 +172,14 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
                         DecoderMode.SOFTWARE -> media.setHWDecoderEnabled(false, false)
                         DecoderMode.AUTO -> media.setHWDecoderEnabled(true, false)
                     }
+                    // Direct entrelacé (1080i) : avec le rendu direct, MediaCodec livre des images opaques marquées
+                    // « progressives » (VLC 3, mediacodec.c) et rien n'est désentrelacé. Sans rendu direct, les images
+                    // décodées par la puce passent par le filtre de VLC : yadif2x (une image par trame, 60 i/s, net en mouvement).
+                    if (config.deinterlace) {
+                        if (config.decoder != DecoderMode.SOFTWARE) { media.addOption(":no-mediacodec-dr"); media.addOption(":no-omxil-dr") }
+                        media.addOption(":deinterlace=1")
+                        media.addOption(":deinterlace-mode=yadif2x")
+                    }
                     media.addOption(":network-caching=$networkCachingMs")
                     media.addOption(":live-caching=${config.buffer.vlcLiveCachingMs}")
                     media.addOption(":file-caching=${config.buffer.vlcFileCachingMs}")
@@ -304,6 +312,13 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
         requestRefresh()
         return cache.stats
     }
+
+    /** Relevé du direct (journal) : images décodées, affichées, perdues ; désentrelacement demandé. Jamais d'adresse. */
+    override fun colorDebug(): String? = runCatching {
+        val s = mp.media?.stats
+        val v = mp.currentVideoTrack
+        "vlc size=${v?.width}x${v?.height} deint=${config.deinterlace} decoded=${s?.decodedVideo} displayed=${s?.displayedPictures} lost=${s?.lostPictures}"
+    }.getOrNull()
 
     private fun readStats(): EngineStats {
         val v = mp.currentVideoTrack

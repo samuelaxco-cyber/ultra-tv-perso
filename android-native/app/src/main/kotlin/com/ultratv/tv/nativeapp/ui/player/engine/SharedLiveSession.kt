@@ -167,6 +167,7 @@ class SharedLiveSession(
         s.previewMode = false
         s.waitForSurface = false
         _channelKey.value = key
+        if (playing) s.onFullscreen()
         return LiveAdoption(s, playing)
     }
 

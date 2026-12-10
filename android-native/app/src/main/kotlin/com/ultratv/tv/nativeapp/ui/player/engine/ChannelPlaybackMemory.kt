@@ -13,6 +13,9 @@ interface ChannelPlaybackMemory {
     /** Langue audio (ISO 639-1) choisie à la main pour ce titre / cette chaîne. */
     fun audioLang(channelKey: String): String? = null
     fun rememberAudioLang(channelKey: String, lang: String) {}
+    /** Chaîne dont l'image est entrelacée (1080i) : ouverte directement sur VLC, qui la désentrelace. */
+    fun interlaced(channelKey: String): Boolean = false
+    fun rememberInterlaced(channelKey: String) {}
 }
 
 /** Version en mémoire (tests). */
@@ -20,6 +23,9 @@ class InMemoryChannelPlaybackMemory : ChannelPlaybackMemory {
     private val combos = mutableMapOf<String, Combo>()
     private val presets = mutableMapOf<String, BufferPreset>()
     private val audio = mutableMapOf<String, String>()
+    private val interlacedKeys = mutableSetOf<String>()
+    override fun interlaced(channelKey: String) = channelKey in interlacedKeys
+    override fun rememberInterlaced(channelKey: String) { interlacedKeys += channelKey }
     override fun audioLang(channelKey: String) = audio[channelKey]
     override fun rememberAudioLang(channelKey: String, lang: String) { audio[channelKey] = lang }
     override fun combo(channelKey: String) = combos[channelKey]
@@ -53,6 +59,13 @@ class PrefsChannelPlaybackMemory @Inject constructor(@ApplicationContext ctx: Co
 
     override fun audioLang(channelKey: String) = sp.getString("a:$channelKey", null)
 
+    override fun interlaced(channelKey: String) = sp.getBoolean("i:$channelKey", false)
+
+    @Synchronized
+    override fun rememberInterlaced(channelKey: String) {
+        if (!interlaced(channelKey)) sp.edit().putBoolean("i:$channelKey", true).putLong("t:$channelKey", System.currentTimeMillis()).apply()
+    }
+
     @Synchronized
     override fun rememberAudioLang(channelKey: String, lang: String) {
         sp.edit().putString("a:$channelKey", lang).putLong("t:$channelKey", System.currentTimeMillis()).apply()
@@ -68,7 +81,7 @@ class PrefsChannelPlaybackMemory @Inject constructor(@ApplicationContext ctx: Co
         val stamps = sp.all.filterKeys { it.startsWith("t:") }.mapValues { (it.value as? Long) ?: 0L }
         if (stamps.size >= MAX) {
             stamps.entries.sortedBy { it.value }.take(stamps.size - MAX + 1).forEach { (k, _) ->
-                val id = k.removePrefix("t:"); e.remove("t:$id").remove("c:$id").remove("b:$id").remove("a:$id")
+                val id = k.removePrefix("t:"); e.remove("t:$id").remove("c:$id").remove("b:$id").remove("a:$id").remove("i:$id")
             }
         }
         e.apply()

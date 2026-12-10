@@ -4,6 +4,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.20] — 2026-12-09 (Android) — sport net en mouvement
+
+### Amélioré
+- Direct ENTRELACÉ (1080i, fréquent en sport) : repéré dès la première image (en-tête H.264) ; ExoPlayer ne désentrelace pas, la chaîne passe donc sur VLC (moteur « Automatique » seulement), qui la désentrelace comme l'application VLC. La chaîne est retenue : elle s'ouvre ensuite directement sur VLC en plein écran ; un aperçu du Direct garde ExoPlayer et passe à VLC à l'entrée en plein écran.
+- VLC intégré désentrelace vraiment ces chaînes : avec le rendu direct, MediaCodec livre des images opaques marquées « progressives » (VLC 3, mediacodec.c) et rien n'était désentrelacé. Pour une chaîne entrelacée : décodage par la puce SANS rendu direct, puis filtre yadif2x de VLC (une image par trame, 60 i/s).
+- Journal : « live scan interlaced=… » et « il= » dans le relevé de santé du direct ; relevé VLC : images décodées, affichées, perdues et désentrelacement.
+
 ## [1.5.19] — 2026-12-09 (Android) — choix des épisodes en pause
 
 ### Ajouté

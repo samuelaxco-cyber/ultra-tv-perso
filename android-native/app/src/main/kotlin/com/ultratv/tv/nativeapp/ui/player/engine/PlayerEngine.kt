@@ -89,6 +89,8 @@ data class EngineConfig(
     val maxVideoBitrateBps: Int? = null,
     /** Lecture tunnelisée demandée (Media3 seulement ; voir [TrackPolicy.tunnelingEffective]). */
     val tunneling: Boolean = false,
+    /** Image entrelacée (1080i) : VLC la désentrelace lui-même (décodage matériel sans rendu direct + yadif2x). */
+    val deinterlace: Boolean = false,
 )
 
 /**
@@ -163,6 +165,8 @@ interface PlayerEngine {
     fun timestampJumps(): Long = 0L
     /** Signalisation couleur brute de la vidéo (type, codecs, transfert, espace, plage) pour le journal ; jamais d'adresse. */
     fun colorDebug(): String? = null
+    /** Image entrelacée (H.264 dont le SPS n'est pas « image seulement ») ; null si inconnu ou si le moteur ne l'expose pas. */
+    fun interlaced(): Boolean? = null
 
     /** Applique le style de sous-titres. Vrai = pris en compte tout de suite ; faux = au prochain démarrage du moteur. */
     fun applySubtitleStyle(style: com.ultratv.tv.nativeapp.data.subtitles.SubtitleStyle): Boolean = false

@@ -406,10 +406,15 @@ class PlaybackSession(
         // N'applique pas une ancienne mémoire VLC si ce moteur n'est plus admis automatiquement pour cet appareil ou ce flux.
         val next1 = if (next0.engine == EngineKind.VLC && !vlcAllowedFor(s.engine, protectedNow)) Combo(EngineKind.EXO, next0.decoder) else next0
         // Chaîne passée sur VLC plus tôt dans cette session après des pannes ExoPlayer répétées : on y reste.
-        val next = if (isLive && next1.engine == EngineKind.EXO && channelKey != null && liveEngineMemo.prefersVlc(channelKey) && vlcAllowedFor(s.engine, protectedNow)) {
+        val next2 = if (isLive && next1.engine == EngineKind.EXO && channelKey != null && liveEngineMemo.prefersVlc(channelKey) && vlcAllowedFor(s.engine, protectedNow)) {
             android.util.Log.i("UltraPlay", "live engine memo -> VLC (session)")
             vlcBySession = true; Combo(EngineKind.VLC, next1.decoder)
         } else next1
+        // Chaîne entrelacée déjà repérée : VLC d'emblée (une seule ouverture du flux), en plein écran seulement.
+        val next = if (isLive && next2.engine == EngineKind.EXO && channelKey != null && memory.interlaced(channelKey) && !previewMode && !waitForSurface && interlacedToVlcAllowed()) {
+            com.ultratv.tv.nativeapp.RemoteLog.info("play", "live interlaced memo -> VLC")
+            vlcBySession = true; Combo(EngineKind.VLC, next2.decoder)
+        } else next2
         props?.let(drmPrecheck)?.let { bad ->
             // Appareil sans le système demandé ou propriétés incomplètes : erreur claire, AUCUN moteur (et jamais VLC).
             watchdog?.cancel(); blackJob?.cancel(); rememberJob?.cancel(); eventsJob?.cancel(); adaptJob?.cancel(); startupJob?.cancel()
@@ -590,7 +595,8 @@ class PlaybackSession(
         val audioPref = tc.effectivePreferred(sub.languages.audio, key?.let { memory.audioLang(it) }, ui)
         val textPref = if (sub.autoOn) tc.effectivePreferred(sub.languages.text, null, ui) else emptyList()
         val cfg = EngineConfig(c.decoder, buffer, isLive, autoFrameRate, launchedUa, sub.style, audioPref, textPref, textOff = !sub.autoOn, uiLanguage = ui, textureView = textureNow, headers = o.headers,
-            maxQuality = s.maxQuality, maxVideoHeight = s.maxVideoHeight, maxVideoBitrateBps = PlaybackAdapter.scaleBitrate(s.maxVideoBitrateBps, adapter.level), tunneling = s.tunneling)
+            maxQuality = s.maxQuality, maxVideoHeight = s.maxVideoHeight, maxVideoBitrateBps = PlaybackAdapter.scaleBitrate(s.maxVideoBitrateBps, adapter.level), tunneling = s.tunneling,
+            deinterlace = isLive && key?.let { memory.interlaced(it) } == true)
         val e = runCatching { engineFactory(c.engine, cfg) }.getOrElse { onError(PlayErrorKind.UNKNOWN); return }
         if (isProtected && !e.supportsProtected) {
             runCatching { e.release() }
@@ -662,6 +668,7 @@ class PlaybackSession(
                 if (diagFirstFrameMs == null) diagFirstFrameMs = System.currentTimeMillis() - diagStartMs
                 firstFrame = true; audioOnlyJob?.cancel(); watchdog?.cancel(); blackJob?.cancel(); stallJob?.cancel(); bufferingWatchJob?.cancel(); startupJob?.cancel()
                 everPlayed = true
+                if (!again) checkInterlaced(e)
                 if (playedSinceMs == 0L) playedSinceMs = System.currentTimeMillis()
                 // Le compteur de reconnexions n'est plus remis à zéro après 30 s : il compte sur une fenêtre glissante
                 // (voir [LiveRecoveryPolicy]), sinon un flux qui gèle toutes les 35 s se reconnecte sans fin.
@@ -986,6 +993,42 @@ class PlaybackSession(
     }
 
     /** VLC permis pour cette lecture : ni flux protégé, ni ExoPlayer imposé, ni portail Stalker / serveur à jeton (sauf VLC choisi). */
+    /**
+     * Direct ENTRELACÉ (1080i, courant en sport : RDS, TVA Sports…) : ExoPlayer ne désentrelace pas (contours qui tremblent
+     * et bavent en mouvement), VLC oui — comme l'application VLC. Moteur « Automatique » seulement (un choix explicite
+     * d'ExoPlayer est respecté), jamais en flux protégé ni à ouvreur (Stalker, serveur média).
+     */
+    private fun interlacedToVlcAllowed(): Boolean = isLive && !isProtected && !needsOpener && settings().engine == EngineChoice.AUTO
+    private var interlaceJob: Job? = null
+
+    private fun checkInterlaced(e: PlayerEngine) {
+        if (!isLive || e.kind != EngineKind.EXO) return
+        interlaceJob?.cancel()
+        interlaceJob = scope.launch {
+            delay(800)
+            if (engine !== e) return@launch
+            val il = e.interlaced() ?: return@launch
+            com.ultratv.tv.nativeapp.RemoteLog.info("play", "live scan interlaced=$il preview=$previewMode ${e.colorDebug()?.substringAfter("dec=")?.substringBefore(" fr=") ?: ""}")
+            if (!il) return@launch
+            key?.let { memory.rememberInterlaced(it) }
+            if (!previewMode && !waitForSurface && interlacedToVlcAllowed()) toVlcForInterlace()
+        }
+    }
+
+    private fun toVlcForInterlace() {
+        android.util.Log.i("UltraPlay", "live interlaced -> VLC")
+        com.ultratv.tv.nativeapp.RemoteLog.info("play", "live interlaced -> VLC (deinterlace)")
+        vlcBySession = true
+        combo = Combo(EngineKind.VLC, settings().decoder)
+        armOpenDeadline(); launch(combo)
+    }
+
+    /** Aperçu devenu plein écran sans rechargement : une chaîne entrelacée repérée passe sur VLC (une reconnexion). */
+    fun onFullscreen() {
+        val e = engine ?: return
+        if (isLive && e.kind == EngineKind.EXO && key?.let { memory.interlaced(it) } == true && interlacedToVlcAllowed()) toVlcForInterlace()
+    }
+
     private fun vlcAllowedFor(choice: EngineChoice, protectedNow: Boolean): Boolean =
         !protectedNow && PlaybackPlanner.allowVlcFallback(choice, android.os.Build.MODEL.orEmpty()) && !(needsOpener && choice != EngineChoice.VLC)
 

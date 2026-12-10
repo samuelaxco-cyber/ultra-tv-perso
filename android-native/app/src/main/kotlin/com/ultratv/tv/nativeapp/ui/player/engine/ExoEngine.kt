@@ -430,12 +430,23 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         c.ensureUpdated(); c.renderedOutputBufferCount.toLong()
     })
     override val durationMs get() = if (player.duration == C.TIME_UNSET) -1L else player.duration
+    override fun interlaced(): Boolean? = runCatching {
+        val f = player.videoFormat ?: return@runCatching null
+        if (f.sampleMimeType != androidx.media3.common.MimeTypes.VIDEO_H264) return@runCatching null
+        val sps = f.initializationData.firstOrNull() ?: return@runCatching null
+        // Données d'initialisation : NAL précédé d'un code de départ (00 00 01 / 00 00 00 01) ; on vise l'octet d'en-tête.
+        var i = 0
+        while (i + 2 < sps.size && !(sps[i] == 0.toByte() && sps[i + 1] == 0.toByte() && sps[i + 2] == 1.toByte())) i++
+        val header = if (i + 3 < sps.size) i + 3 else 0
+        !androidx.media3.container.NalUnitUtil.parseSpsNalUnit(sps, header, sps.size).frameMbsOnlyFlag
+    }.getOrNull()
+
     override fun colorDebug(): String? = runCatching {
         val v = player.videoFormat ?: return@runCatching null
         val ci = v.colorInfo
         val c = player.videoDecoderCounters?.also { it.ensureUpdated() }
         "mime=${v.sampleMimeType} codecs=${v.codecs} transfer=${ci?.colorTransfer} space=${ci?.colorSpace} range=${ci?.colorRange} static=${ci?.hdrStaticInfo != null}" +
-            " ts=$tsFlags dec=${videoDecoderName ?: "-"} size=${v.width}x${v.height} fr=${v.frameRate}" +
+            " ts=$tsFlags il=${interlaced()} dec=${videoDecoderName ?: "-"} size=${v.width}x${v.height} fr=${v.frameRate}" +
             (c?.let { " rendered=${it.renderedOutputBufferCount} skipped=${it.skippedOutputBufferCount} dropped=${it.droppedBufferCount} maxDropRun=${it.maxConsecutiveDroppedBufferCount} inits=${it.decoderInitCount}" } ?: "") +
             " adec=${audioDecoderName ?: "-"} amime=${player.audioFormat?.sampleMimeType ?: "-"} pos=${player.currentPosition}" +
             (player.audioDecoderCounters?.also { it.ensureUpdated() }?.let { " arendered=${it.renderedOutputBufferCount} askipped=${it.skippedOutputBufferCount}" } ?: "")
