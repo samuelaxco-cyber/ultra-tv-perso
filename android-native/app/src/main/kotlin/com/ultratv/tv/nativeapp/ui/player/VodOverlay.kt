@@ -175,23 +175,30 @@ internal fun VodOverlay(
                     ClockText({ if (dur() > 0) VodOverlayLogic.clock(dur()) else "" }, P.text, FontWeight.Bold)
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.design)) {
-                RoundButton(
-                    if (playing) PAUSE else PLAY, if (playing) labels.pause else labels.play, fill = !playing,
-                    modifier = Modifier.focusRequester(pauseFocus), onClick = onToggle,
-                )
-                RoundButton(BACK10, labels.back10) { seek(-10_000) }
-                RoundButton(FWD10, labels.fwd10) { seek(10_000) }
-                if (episode) {
-                    if (hasPrev) RoundButton(PREV, labels.previousEpisode, onClick = onPrev)
-                    if (hasNext) RoundButton(NEXT, labels.nextEpisode, onClick = onNext)
-                } else RoundButton(RESTART, labels.restart, onClick = onRestart)
-                Spacer(Modifier.weight(1f))
-                DockPill(TRACKS, labels.tracks, onClick = onAudio)
-                DockPill(SUBS, labels.subtitles, onClick = onSubs)
-                DockPill(SPEED, labels.speed, onClick = onDisplay)
-                if (!episode) DockPill(FIT, labels.format, onClick = onDisplay)
-                DockPill(MOON, labels.sleep, active = sleepActive, onClick = onSleep)
+            // Lecture au centre (−10 s · ▶ · +10 s, plus gros) ; à gauche Sous-titres et Audio ; à droite Recommencer /
+            // épisodes, Vitesse, Format, Veille. Le focus arrive sur ▶.
+            Box(Modifier.fillMaxWidth().height(80.design)) {
+                Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.design)) {
+                    DockPill(SUBS, labels.subtitles, onClick = onSubs)
+                    DockPill(TRACKS, labels.tracks, onClick = onAudio)
+                }
+                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.design)) {
+                    RoundButton(BACK10, labels.back10) { seek(-10_000) }
+                    RoundButton(
+                        if (playing) PAUSE else PLAY, if (playing) labels.pause else labels.play, fill = !playing, big = true,
+                        modifier = Modifier.focusRequester(pauseFocus), onClick = onToggle,
+                    )
+                    RoundButton(FWD10, labels.fwd10) { seek(10_000) }
+                }
+                Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.design)) {
+                    if (episode) {
+                        if (hasPrev) RoundButton(PREV, labels.previousEpisode, onClick = onPrev)
+                        if (hasNext) RoundButton(NEXT, labels.nextEpisode, onClick = onNext)
+                    } else RoundButton(RESTART, labels.restart, onClick = onRestart)
+                    DockPill(SPEED, labels.speed, onClick = onDisplay)
+                    if (!episode) DockPill(FIT, labels.format, onClick = onDisplay)
+                    DockPill(MOON, labels.sleep, active = sleepActive, onClick = onSleep)
+                }
             }
         }
     }
@@ -299,20 +306,21 @@ private fun BoxScope.ScrubBubble(dur: () -> Long, scrubTarget: () -> Long, scrub
 
 /** Bouton rond ; seul celui qui a le focus montre son libellé (fond accent). */
 @Composable
-private fun RoundButton(icon: String, label: String, modifier: Modifier = Modifier, fill: Boolean = false, onClick: () -> Unit) {
+private fun RoundButton(icon: String, label: String, modifier: Modifier = Modifier, fill: Boolean = false, big: Boolean = false, onClick: () -> Unit) {
+    val h = if (big) 80.design else 64.design
     FocusSurface(
-        onClick = onClick, shape = RoundedCornerShape(32.design), bg = DOCK_BG, focusedBg = Ux.Accent, focusedScale = 1f, ringWidth = 0.dp,
-        modifier = modifier.height(64.design),
+        onClick = onClick, shape = RoundedCornerShape(h / 2), bg = DOCK_BG, focusedBg = Ux.Accent, focusedScale = 1f, ringWidth = 0.dp,
+        modifier = modifier.height(h),
     ) { f ->
         val ink = if (f) Color.White else P.text
         Row(
             // Libellé lu par l'accessibilité même quand il n'est pas affiché (au focus, le texte visible le porte).
-            Modifier.semantics { if (!f) contentDescription = label }.height(64.design)
-                .then(if (f) Modifier.padding(start = 22.design, end = 26.design) else Modifier.width(64.design)),
+            Modifier.semantics { if (!f) contentDescription = label }.height(h)
+                .then(if (f) Modifier.padding(start = 22.design, end = 26.design) else Modifier.width(h)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (f) Arrangement.spacedBy(10.design) else Arrangement.Center,
         ) {
-            DIcon(icon, 26.design, ink, strokeWidth = 2f, fill = fill)
+            DIcon(icon, if (big) 34.design else 26.design, ink, strokeWidth = 2f, fill = fill)
             if (f) Text(label, color = ink, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.spx, maxLines = 1, softWrap = false)
         }
     }

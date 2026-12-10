@@ -690,7 +690,9 @@ private fun PosterGridScrollSpec(margin: androidx.compose.ui.unit.Dp, content: @
     val spec = remember(base, marginPx) {
         object : androidx.compose.foundation.gestures.BringIntoViewSpec {
             @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-            override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> = base.scrollAnimationSpec
+            // Défilement court et linéaire : flèche tenue = pas d'animations empilées (saccades sur Fire Stick).
+            override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> =
+                androidx.compose.animation.core.tween(140, easing = androidx.compose.animation.core.LinearEasing)
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) =
                 CatalogLayoutRules.scrollWithMargin(offset, size, containerSize, marginPx)
         }

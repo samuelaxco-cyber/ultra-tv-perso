@@ -4,6 +4,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.18] — 2026-12-09 (Android) — petites retouches
+
+### Amélioré
+- Film terminé : retour automatique à sa fiche (l'écran restait figé sur la dernière image).
+- Pause d'un film ou d'un épisode : la barre (temps, position, boutons) reste affichée.
+- Reprise 5 s avant l'endroit quitté.
+- Barre de lecture (films, épisodes) réorganisée : −10 s · ▶ · +10 s au centre (▶ plus gros, focus dessus) ; Sous-titres et Audio à gauche ; Recommencer / épisodes, Vitesse, Format, Veille à droite.
+- Accueil : « À la une » ne tourne plus quand il est sorti de l'écran (moins de saccades) ; grilles : défilement court et linéaire quand une flèche est tenue.
+
 ## [1.5.17] — 2026-12-09 (Android)
 
 ### Amélioré

@@ -158,9 +158,12 @@ fun HomeScreen(
     // ⏪ ⏩, balayage, pastille) relance le minuteur à zéro ([heroManual] change la clé de l'effet).
     var heroHeld by remember { mutableStateOf(false) }
     var heroManual by remember { mutableStateOf(0) }
+    val listState = rememberLazyListState()
     LaunchedEffect(heroes.size, heroAnim.rotateHero, heroHeld, heroManual) {
         if (heroes.size < 2 || !heroAnim.rotateHero || heroHeld) return@LaunchedEffect
-        while (true) { kotlinx.coroutines.delay(HERO_ROTATE_MS); heroIdx = heroStep(heroIdx, heroes.size, 1) }
+        // Bloc « À la une » sorti de l'écran (défilement vers les rangées) : il ne tourne plus — chaque changement
+        // recomposait tout l'accueil et décodait une grande image (saccades sur Fire Stick).
+        while (true) { kotlinx.coroutines.delay(HERO_ROTATE_MS); if (listState.firstVisibleItemIndex == 0) heroIdx = heroStep(heroIdx, heroes.size, 1) }
     }
     val heroCountNow = heroes.size
     val stepHero: (Int) -> Unit = remember(heroCountNow) { { d -> if (heroCountNow > 1) { heroIdx = heroStep(heroIdx, heroCountNow, d); heroManual++ } } }
@@ -238,7 +241,7 @@ fun HomeScreen(
         heroFocusDone = heroFocusDone, onHeroFocused = onHeroFocused,
         playHistory = playHistory, openPoster = openPoster, playChannel = playChannel, onShortcut = onShortcut, onGoSport = onGoSport,
         onWatchHero = watchHero, onInfoHero = openHero, onHeroStep = stepHero, onHeroBlockFocus = holdHero,
-        homeLayout = homeLayout, onHomeLayout = saveLayout,
+        homeLayout = homeLayout, onHomeLayout = saveLayout, listState = listState,
         emptyTop = {
             when (slot) {
                 HomeTopSlot.NO_SOURCE -> EmptyCard(D.homeNoSource, D.syncCloudHint, D.addSource, onGoSettings, D.cardCloud, onGoCloud, action3 = D.cardPhone, onAction3 = onGoPhone)
@@ -278,12 +281,13 @@ internal fun HomeTvContent(
     /** Disposition des rangées ; null = pas de menu de rangée (rendus de test). */
     homeLayout: HomeLayout? = null,
     onHomeLayout: (HomeLayout) -> Unit = {},
+    /** État de défilement de l'accueil (hissé : la rotation de « À la une » s'arrête quand le bloc est sorti de l'écran). */
+    listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
 ) {
     val D = LocalDs.current
     // Pivot VERTICAL seulement (haut de l'élément focalisé à 30 % de l'écran, comme le pivot TV de Compose) ; les
     // rangées horizontales gardent le comportement hérité, rétabli dans chaque entrée.
     val inheritedSpec = LocalBringIntoViewSpec.current
-    val listState = rememberLazyListState()
     // Retour sur « Regarder » / « Plus d'infos » depuis une rangée : la liste remonte en haut (le hero est le premier élément).
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val animsOff = com.ultratv.tv.nativeapp.ui.design.LocalAnimations.current.off

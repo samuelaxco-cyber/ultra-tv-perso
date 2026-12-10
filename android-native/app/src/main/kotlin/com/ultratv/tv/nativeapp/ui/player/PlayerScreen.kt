@@ -620,7 +620,8 @@ class PlayerViewModel @Inject constructor(
         if (c.kind == "LIVE") return 0L
         // Reprise venue d'un autre appareil (« Reprendre sur cet appareil ? ») : sa position prime sur l'historique local.
         playback.pendingStartMs?.let { playback.pendingStartMs = null; return it }
-        val local = history.resumePositionMs(c.providerId, c.kind, c.remoteId)
+        // Reprise 5 s avant l'endroit quitté (la phrase interrompue n'est pas manquée).
+        val local = history.resumePositionMs(c.providerId, c.kind, c.remoteId).let { if (it > 30_000) it - 5_000 else it }
         // Serveur Jellyfin / Emby : la position enregistrée sur le serveur prime (elle suit l'utilisateur d'un appareil à l'autre).
         if (com.ultratv.tv.nativeapp.data.mediaserver.MediaLink.isMedia(c.streamUrl)) {
             val p = provider.byId(c.providerId)?.takeIf { com.ultratv.tv.nativeapp.data.mediaserver.MediaServer.isMediaKind(it.kind) }
@@ -894,6 +895,10 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
             ts.deactivate()
         }
     }
+    // Film terminé : retour à sa fiche (avant, l'écran restait figé sur la dernière image).
+    LaunchedEffect(state.phase) {
+        if (state.phase == Phase.ENDED && !isLive && item?.kind == "MOVIE") leave()
+    }
     // Épisode terminé : marqué vu, puis l'épisode suivant démarre (Réglages › Lecture › Épisode suivant automatique).
     LaunchedEffect(state.phase) {
         if (state.phase != Phase.ENDED || isLive || item?.kind != "EPISODE" || !latestPrefs.autoPlayNextEpisode) return@LaunchedEffect
@@ -1086,7 +1091,8 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                     tsSnap = ts.dvrSnapshot(w)
                 }
             } else if (tsActive) tsSnap = ts.snapshot()
-            if (overlayVisible && panel == Panel.None && !drawerOpen && System.currentTimeMillis() - lastInteraction > hideAfterMs) overlayVisible = false
+            // Film / épisode en PAUSE : la barre (temps, position) reste affichée ; le direct garde son masquage.
+            if (overlayVisible && panel == Panel.None && !drawerOpen && (playing || isLive) && System.currentTimeMillis() - lastInteraction > hideAfterMs) overlayVisible = false
             delay(500)
         }
     }
