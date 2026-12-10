@@ -368,8 +368,9 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
             (categoryId?.let { "&category_id=${it.urlEnc()}" } ?: "")
 
     /** Télécharge la réponse d'une action dans un fichier temporaire (le thread appelant est bloqué : à appeler sur IO). */
-    private fun downloadToFile(url: String): java.io.File {
+    private fun downloadToFile(url: String, action: String = "?"): java.io.File {
         val f = java.io.File.createTempFile("xtream-", ".json")
+        val t0 = System.currentTimeMillis()
         try {
             com.ultratv.tv.nativeapp.data.sync.SyncThread.background { ok.newCall(Request.Builder().url(url).build()).execute().use { resp ->
                 if (!resp.isSuccessful) throw HttpStatusException(resp.code)
@@ -377,6 +378,8 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
                 // Tampon de 64 Ko : le copyTo par défaut (8 Ko) multiplie les appels système sur une box lente.
                 if (body != null) f.outputStream().use { out -> body.copyTo(out, 64 * 1024) }
             } }
+            // Mesure de la mise à jour (jamais d'adresse) : temps et taille de chaque grosse liste.
+            com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "download $action bytes=${f.length()} ms=${System.currentTimeMillis() - t0}")
             return f
         } catch (t: Throwable) { f.delete(); throw t }
     }
@@ -405,7 +408,7 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
      */
     fun prefetch(scope: kotlinx.coroutines.CoroutineScope, p: ProviderEntity, action: String) {
         prefetched.computeIfAbsent(prefetchKey(p, action)) {
-            scope.async(Dispatchers.IO) { downloadToFile(urlOf(p, action)) }
+            scope.async(Dispatchers.IO) { downloadToFile(urlOf(p, action), action) }
         }
     }
 
@@ -438,7 +441,7 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
             // Fichier pré-téléchargé (voir [prefetch]) sinon téléchargement maintenant ; dans tous les cas la connexion
             // a abouti AVANT que [block] ne touche aux données locales.
             val pre = prefetched.remove(prefetchKey(p, action))
-            val file = (if (pre != null) runCatching { pre.await() }.getOrNull() else null) ?: downloadToFile(url)
+            val file = (if (pre != null) runCatching { pre.await() }.getOrNull() else null) ?: downloadToFile(url, action)
             val hk = prefetchKey(p, action)
             runCatching { sha256(file) }.onSuccess { listHashes[hk] = it }.onFailure { listHashes.remove(hk) }
             try {

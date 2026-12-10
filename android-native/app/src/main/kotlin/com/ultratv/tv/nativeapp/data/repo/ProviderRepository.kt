@@ -803,6 +803,8 @@ class ProviderRepository @Inject constructor(
                             com.ultratv.tv.nativeapp.UtvLog.i(com.ultratv.tv.nativeapp.UtvLog.MEDIA, "indexé '$name': ${perLib.joinToString(", ").ifEmpty { "aucune bibliothèque" }}")
                         }
                         com.ultratv.tv.nativeapp.UtvLog.i(com.ultratv.tv.nativeapp.UtvLog.SYNC, "fin $kind0 '$name': compte=$it$lib ${com.ultratv.tv.nativeapp.UtvLog.ms(t0)} ms")
+                        com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "sync total kind=$kind0 force=$force items=$it ms=${com.ultratv.tv.nativeapp.UtvLog.ms(t0)}")
+                        com.ultratv.tv.nativeapp.RemoteLog.flushNow()
                     }
                 } catch (c: kotlinx.coroutines.CancellationException) {
                     throw c
@@ -833,7 +835,7 @@ class ProviderRepository @Inject constructor(
 
     /** Télémétrie : fin d'une partie réussie (type de source, partie, éléments, durée) ; ni nom de source ni adresse. */
     private fun logSyncDone(kind: String, part: SyncPart, items: Int, ms: Long) {
-        com.ultratv.tv.nativeapp.RemoteLog.info(com.ultratv.tv.nativeapp.UtvLog.SYNC, "sync done kind=$kind part=$part items=$items ms=$ms")
+        com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "part done kind=$kind part=$part items=$items ms=$ms")
     }
 
     private suspend fun syncAllInternal(providerId: Long, onProgress: (String) -> Unit, force: Boolean): Int {
@@ -864,8 +866,12 @@ class ProviderRepository @Inject constructor(
         val ttl = SyncPolicy.ttl(if (u.syncMode == "launch") 1 else u.syncIntervalHours)
         val enabledParts = buildSet { if (u.syncLive) add(SyncPart.LIVE); if (u.syncEpg) add(SyncPart.EPG); if (u.syncVod) add(SyncPart.VOD); if (u.syncSeries) add(SyncPart.SERIES) }
         val heavyOk = !(u.syncUnmeteredOnly && a.net.metered)
-        val due = SyncPolicy.dueParts(p, now, ttl, channelDao.count(p.id), force || u.syncMode == "launch", enabledParts, heavyOk)
+        val due0 = SyncPolicy.dueParts(p, now, ttl, channelDao.count(p.id), force || u.syncMode == "launch", enabledParts, heavyOk)
+        // « Mettre à jour » à la main : le guide (souvent 100 Mo et plus, plusieurs minutes sur une box) n'est relu que s'il
+        // est périmé (plus de 12 h, ou ne couvre plus les 6 prochaines heures) ; chaînes, films et séries le sont toujours.
+        val due = if (SyncPart.EPG in due0 && !SyncPolicy.epgNeedsRefresh(p.lastEpgSyncAt, epgLastEnd(p), now)) due0 - SyncPart.EPG else due0
         com.ultratv.tv.nativeapp.UtvLog.i(com.ultratv.tv.nativeapp.UtvLog.SYNC, "parties dues ${p.kind}: ${due.joinToString(",").ifEmpty { "aucune" }} (heavyOk=$heavyOk)")
+        com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "sync start kind=${p.kind} force=$force due=${due.joinToString(",").ifEmpty { "none" }}")
         if (due.isEmpty()) return 0
 
         val m3uT0 = System.currentTimeMillis()
@@ -972,7 +978,8 @@ class ProviderRepository @Inject constructor(
                     SyncPart.EPG -> {
                         // Le guide ne doit jamais faire échouer le reste : erreur isolée, réessayée au TTL suivant.
                         val ok = runCatching { syncXmltvInternal(p) { pr -> step(part, "EPG: ${pr.programmes}", pr.programmes, pr.percent?.div(100f) ?: (pr.programmes / 400_000f)) } }
-                        if (ok.isFailure) { doneBefore += weights.getValue(part); continue }
+                        if (ok.isFailure) { com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "part failed EPG ms=${System.currentTimeMillis() - partT0}"); doneBefore += weights.getValue(part); continue }
+                        partItems = ok.getOrNull() ?: 0
                     }
                 }
                 providerDao.markSynced(p.id, part, System.currentTimeMillis())
@@ -1627,7 +1634,7 @@ class ProviderRepository @Inject constructor(
             // Le nombre de lignes en base doit aussi être celui laissé par la dernière écriture : une purge locale (langue ou
             // catégorie masquée puis réactivée) a retiré des lignes que la liste identique doit remettre.
             if (itemsBefore > 0 && prev != null && prev.etag == h && prev.filterKey == "$settingsKey#$itemsBefore") {
-                android.util.Log.i("UltraSync", "${spec.kind}: liste inchangée, $itemsBefore gardés sans réécriture")
+                com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "${spec.kind}: list unchanged, $itemsBefore kept, no write")
                 n = itemsBefore; progress(0.95f, n); return null.also { skipped = true }
             }
             return h
@@ -1655,7 +1662,7 @@ class ProviderRepository @Inject constructor(
                     guard(p, spec.kind, itemsBefore, n)
                     pass.keepCategories(spec.keepCats(p.id))
                     val removed = pass.finish()
-                    android.util.Log.i("UltraSync", "${spec.kind}: ${pass.inserted} new, ${pass.updated} changed, $removed removed, ${n - pass.inserted - pass.updated} unchanged")
+                    com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "${spec.kind}: ${pass.inserted} new, ${pass.updated} changed, $removed removed, ${n - pass.inserted - pass.updated} unchanged")
                   }
                 }
                 remember(hash)

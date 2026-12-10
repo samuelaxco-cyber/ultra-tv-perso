@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.11] — 2026-12-09 (Android)
+
+### Amélioré
+- « Mettre à jour » à la main : le guide des programmes n'est plus retéléchargé s'il est à jour (moins de 12 h et couvre les 6 prochaines heures) ; chaînes, films et séries sont toujours relus.
+
+### Ajouté
+- Mesure de la mise à jour au journal (`synctime`) : parties dues, téléchargement de chaque grosse liste (taille, durée), écriture (nouveaux / modifiés / inchangés / liste inchangée), durée de chaque partie et totale.
+
 ## [1.5.10] — 2026-12-09 (Android)
 
 ### Modifié
