@@ -4,6 +4,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.13] — 2026-12-09 (Android)
+
+### Amélioré
+- Mise à jour du direct (liste complète Xtream) : écriture des seules différences au lieu de tout supprimer et réinsérer (mesuré en 1.5.11 : 23 s pour 4 760 chaînes, dont 2,4 s de téléchargement).
+- Liste identique : l'empreinte ne dépend plus de la version de l'appli (chaque mise à jour de l'appli réécrivait toute la liste une fois).
+- Mesures `synctime` : catégories et purge, éléments, stratégie, par partie.
+
 ## [1.5.12] — 2026-12-09 (Android)
 
 ### Corrigé

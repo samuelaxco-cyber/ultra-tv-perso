@@ -1438,6 +1438,7 @@ class ProviderRepository @Inject constructor(
         catsAhead: kotlinx.coroutines.Deferred<List<CategoryEntity>>?,
         onDownloaded: () -> Unit,
     ): Int {
+        val tStep0 = System.currentTimeMillis()
         val u = prefs.flow.first()
         val langs = u.languages.split(',').filter { it.isNotBlank() }.toSet()
         if (spec.kind == "LIVE") liveIds = channelDao.idsByRemote(p.id).associate { it.remoteId to it.id }
@@ -1468,6 +1469,8 @@ class ProviderRepository @Inject constructor(
         spec.deleteCats(p.id, disabledIds)
         // Les catégories viennent d'être réécrites (nouveaux id) : rangs du Direct relus avant d'insérer les chaînes.
         if (spec.kind == LiveOrder.KIND) liveRanks = LiveOrder.ranks(categoryDao.forProviderKind(p.id, spec.kind))
+        val tItems0 = System.currentTimeMillis()
+        com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "${spec.kind}: categories+purge ms=${tItems0 - tStep0} cats=${merged.size} enabled=${enabledIds.size} disabled=${disabledIds.size}")
         val n = try {
             syncPartItems(p, spec, merged, enabledIds, enabledSet, langByCat, progress, onDownloaded)
         } catch (e: EmptyCatalogException) {
@@ -1484,6 +1487,7 @@ class ProviderRepository @Inject constructor(
         newCategories?.add(p.id, spec.kind, md.newMasked)
         val gone = absent.filter { it.remoteId != ManualChannels.CUSTOM_CAT && spec.countIn(p.id, it.remoteId) == 0 }.map { it.remoteId }
         if (gone.isNotEmpty()) db.withTransaction { gone.chunked(500).forEach { categoryDao.deleteRemoteIds(p.id, spec.kind, it) } }
+        com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "${spec.kind}: items ms=${System.currentTimeMillis() - tItems0} n=$n strategy=${CatalogPlan.strategy(merged.size, enabledIds.size, p.categoryFilter)}")
         return n
     }
 
@@ -1674,6 +1678,35 @@ class ProviderRepository @Inject constructor(
             skipped = false
             val hash = unchanged()
             if (skipped) return@streamAll
+            if (spec.kind == LiveOrder.KIND) {
+                // Direct (liste complète) : écriture des seules DIFFÉRENCES, comme la playlist M3U (voir CatalogDiff) — avant,
+                // tout était supprimé puis réinséré (23 s pour 4 760 chaînes sur Fire Stick 4K, 1.5.11). Id gardés (guide, favoris).
+                val seqState = ChannelSeq(hiddenChannels.ids(p.id))   // masquées : aucun numéro
+                val rows = ArrayList<com.ultratv.tv.nativeapp.data.db.ChannelEntity>()
+                seq.filter { all || spec.catOf(it) == null || spec.catOf(it) in enabledSet }
+                    .map { spec.withLang(it, langByCat[spec.catOf(it)].orEmpty()) }
+                    .forEachBatchAhead(adaptive.state.value.auto.insertBatch) { batch ->
+                        @Suppress("UNCHECKED_CAST") rows += seqState.assign(batch as List<com.ultratv.tv.nativeapp.data.db.ChannelEntity>)
+                        n = rows.size
+                        progress((n / 60_000f).coerceAtMost(0.95f), n)
+                    }
+                // Liste vide ou effondrée : rien n'est touché (voir CatalogGuard).
+                guard(p, spec.kind, itemsBefore, n)
+                val incoming = liveRanks.stamp(withoutHidden(rows))
+                var writes = 0; var deletes = 0
+                db.withTransaction {
+                    val plan = CatalogDiff.plan(db.channelDiffDao().allForProvider(p.id), incoming)
+                    writes = plan.toWrite.size; deletes = plan.toDelete.size
+                    val bulk = plan.writes > FTS_REBUILD_THRESHOLD
+                    if (bulk) FtsTriggers.drop(db.openHelper.writableDatabase, CHANNEL_TABLE)
+                    plan.toDelete.chunked(500).forEach { db.channelDiffDao().deleteByIds(it) }
+                    insertChunked(plan.toWrite) { channelDao.upsertAll(it) }
+                    if (bulk) FtsTriggers.restoreAndRebuild(db.openHelper.writableDatabase, CHANNEL_TABLE)
+                }
+                com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "LIVE: $writes written, $deletes removed, ${incoming.size - writes} unchanged")
+                remember(hash)
+                return@streamAll
+            }
             db.withTransaction {
                 // Direct (liste complète) : tout est supprimé puis réécrit. L'index de recherche n'est plus tenu à jour ligne
                 // par ligne (une suppression + une insertion FTS par chaîne) : déclencheurs retirés, puis index reconstruit une
@@ -1700,12 +1733,15 @@ class ProviderRepository @Inject constructor(
     }
 
     /**
-     * Réglages qui filtrent l'écriture d'une liste complète Xtream : version de l'appli (une nouvelle version réécrit une
-     * fois), catégories actives et leurs langues, chaînes masquées (direct). Changés → la liste est réécrite même identique.
+     * Réglages qui filtrent l'écriture d'une liste complète Xtream : format des lignes ([LIST_FORMAT] ; avant, chaque
+     * nouvelle version réécrivait tout une fois), catégories actives et leurs langues, chaînes masquées (direct). Changés → la liste est réécrite même identique.
      */
+    /** Format des lignes écrites : à augmenter quand la conversion d'une liste change (la liste suivante est alors réécrite). */
+    private val LIST_FORMAT = 1
+
     private fun listSettingsKey(pid: Long, kind: String, all: Boolean, enabled: Set<String>, langByCat: Map<String, String>): String =
         listOf(
-            com.ultratv.tv.nativeapp.BuildConfig.VERSION_CODE.toString(), kind, all.toString(),
+            LIST_FORMAT.toString(), kind, all.toString(),
             enabled.sorted().joinToString(","),
             langByCat.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" },
             if (kind == "LIVE") hiddenChannels.ids(pid).sorted().joinToString(",") else "",
