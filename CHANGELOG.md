@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.17] — 2026-12-09 (Android)
+
+### Amélioré
+- Films et séries : la cote (★) s'affiche en pastille sur l'affiche choisie (focus).
+
+### Corrigé
+- « Tous les titres » : en affichage liste + grille, la première catégorie restait imposée ; le filtre montre maintenant tous les titres, sans catégorie, quel que soit l'affichage.
+
 ## [1.5.16] — 2026-12-09 (Android)
 
 ### Corrigé

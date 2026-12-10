@@ -268,8 +268,10 @@ class CatalogGridViewModel @Inject constructor(
      * Catégorie réellement affichée. Liste + grille : toujours une catégorie (la sélection, sinon la première) ; rangées :
      * la sélection, null = « Tous ». null (Target) tant que les catégories ne sont pas chargées.
      */
-    private val target: Flow<Target?> = combine(chipsFull, _selected, layoutPrefs, splitCapable) { cf, sel, lp, cap ->
+    private val target: Flow<Target?> = combine(chipsFull, _selected, layoutPrefs, splitCapable, _filter) { cf, sel, lp, cap, flt ->
         if (cf == null || lp == null) null
+        // « Tous les titres » : aucune catégorie, quel que soit l'affichage (la vue liste + grille imposait la première).
+        else if (flt.flat) Target(null, CategorySource.PROVIDER)
         else if (cap && lp.layout == CatalogLayout.SPLIT) Target(sel?.takeIf { s -> cf.second.any { it.remoteId == s } } ?: cf.second.firstOrNull()?.remoteId, cf.first)
         else Target(sel, cf.first)
     }.distinctUntilChanged()

@@ -249,6 +249,14 @@ internal fun PosterCellTv(
                     )
                     com.ultratv.tv.nativeapp.ui.common.LangBadge(item.lang, modifier = Modifier.align(Alignment.TopStart).padding(10.design))
                     if (item.watched) WatchedBadge(Modifier.align(Alignment.BottomEnd).padding(8.design))
+                    // Cote sur l'affiche choisie (focus), en haut à droite.
+                    val r = item.rating
+                    if (f && r != null && r > 0.0) Text(
+                        "★ " + "%.1f".format(java.util.Locale.ROOT, r), color = Color(0xFFFFD54F), fontFamily = Manrope, fontWeight = FontWeight.ExtraBold,
+                        fontSize = 20.spx, maxLines = 1,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(10.design).clip(RoundedCornerShape(8.design))
+                            .background(Color(0xD90A0A0C)).padding(horizontal = 10.design, vertical = 4.design),
+                    )
                     if (item.progress > 0f) Box(
                         Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 14.design, vertical = 12.design).height(5.design)
                             .clip(RoundedCornerShape(3.design)).background(Color(0x80000000)),
