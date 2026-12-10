@@ -90,14 +90,14 @@ internal class VodLabels(
     val pause: String, val play: String, val back10: String, val fwd10: String, val restart: String,
     val nextEpisode: String, val previousEpisode: String,
     val tracks: String, val subtitles: String, val speed: String, val format: String, val sleep: String,
-    val loading: String, val endsAt: (String) -> String, val seekBar: String = "",
+    val loading: String, val endsAt: (String) -> String, val seekBar: String = "", val episodes: String = "",
 )
 
 internal fun vodLabels(X: PlayerExtraStrings, S: Strings, D: DesignStrings) = VodLabels(
     pause = X.statusPaused, play = X.statusPlaying, back10 = "−10 s", fwd10 = "+10 s", restart = X.fromStart,
     nextEpisode = X.nextEpisode, previousEpisode = X.previousEpisode,
     tracks = S.playerTracks, subtitles = X.subsPill, speed = D.speed, format = S.playerAspect, sleep = X.sleepPill,
-    loading = X.statusLoading, endsAt = { t -> X.endsAt(t) }, seekBar = X.seekBar,
+    loading = X.statusLoading, endsAt = { t -> X.endsAt(t) }, seekBar = X.seekBar, episodes = S.seriesDetailEpisodes,
 )
 
 @Composable
@@ -112,6 +112,8 @@ internal fun VodOverlay(
     // Défilement à la télécommande (SeekScrubLogic) : focus de la barre, position visée (ms, < 0 = aucune) et écart affiché.
     barFocus: FocusRequester = remember { FocusRequester() }, onBarFocus: (Boolean) -> Unit = {},
     scrubTarget: () -> Long = { -1L }, scrubDelta: () -> String = { "" },
+    // Série : volet de choix de la saison et de l'épisode (null = pas de bouton).
+    onEpisodes: (() -> Unit)? = null,
 ) {
     // Bulle de temps : visible un court instant après un saut, à l'endroit où l'on arrive.
     var preview by remember { mutableStateOf<Long?>(null) }
@@ -194,6 +196,7 @@ internal fun VodOverlay(
                     if (episode) {
                         if (hasPrev) RoundButton(PREV, labels.previousEpisode, onClick = onPrev)
                         if (hasNext) RoundButton(NEXT, labels.nextEpisode, onClick = onNext)
+                        if (onEpisodes != null) DockPill(EPISODES, labels.episodes, onClick = onEpisodes)
                     } else RoundButton(RESTART, labels.restart, onClick = onRestart)
                     DockPill(SPEED, labels.speed, onClick = onDisplay)
                     if (!episode) DockPill(FIT, labels.format, onClick = onDisplay)
@@ -379,4 +382,5 @@ private const val TRACKS = "M4 6h16M4 12h10M4 18h6"
 private const val SUBS = "M4 6h16v12H4zM8 14h3M13 14h3"
 private const val SPEED = "M12 12l4-4M4 18a9 9 0 1 1 16 0"
 private const val FIT = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
+private const val EPISODES = "M4 5h16v4H4zM4 11h16v4H4zM4 17h10v2H4z"
 private const val MOON = "M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"

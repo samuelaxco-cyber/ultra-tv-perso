@@ -571,6 +571,23 @@ class PlayerViewModel @Inject constructor(
         return (i > 0) to (i >= 0 && i + 1 < all.size)
     }
 
+    /** Épisodes de la série en cours (toutes saisons, dans l'ordre) et l'id de celui qui joue ; vide hors épisode. */
+    suspend fun seriesEpisodes(): Pair<List<com.ultratv.tv.nativeapp.data.db.EpisodeEntity>, Long> {
+        val c = playback.current.value ?: return emptyList<com.ultratv.tv.nativeapp.data.db.EpisodeEntity>() to -1L
+        if (c.kind != "EPISODE") return emptyList<com.ultratv.tv.nativeapp.data.db.EpisodeEntity>() to -1L
+        val cur = episodeDao.byRemoteId(c.providerId, c.remoteId) ?: return emptyList<com.ultratv.tv.nativeapp.data.db.EpisodeEntity>() to -1L
+        return episodeDao.observeForSeries(cur.seriesId).first() to cur.id
+    }
+
+    /** Épisode choisi dans le volet « Épisodes » (n'importe quelle saison) devenu l'élément courant. */
+    suspend fun jumpToEpisode(episodeId: Long): PlaybackContext.Item? {
+        val c = playback.current.value ?: return null
+        if (c.kind != "EPISODE") return null
+        val cur = episodeDao.byRemoteId(c.providerId, c.remoteId) ?: return null
+        val nx = episodeDao.observeForSeries(cur.seriesId).first().firstOrNull { it.id == episodeId } ?: return null
+        return becomeEpisode(c, nx)
+    }
+
     private suspend fun stepEpisode(delta: Int): PlaybackContext.Item? {
         val c = playback.current.value ?: return null
         if (c.kind != "EPISODE") return null
@@ -579,6 +596,10 @@ class PlayerViewModel @Inject constructor(
         val at = all.indexOfFirst { it.id == cur.id }
         if (at < 0) return null
         val nx = all.getOrNull(at + delta) ?: return null
+        return becomeEpisode(c, nx)
+    }
+
+    private fun becomeEpisode(c: PlaybackContext.Item, nx: com.ultratv.tv.nativeapp.data.db.EpisodeEntity): PlaybackContext.Item {
         val tag = "S${"%02d".format(java.util.Locale.ROOT, nx.season)}E${"%02d".format(java.util.Locale.ROOT, nx.episode)}"
         val series = c.title.substringBefore(" · ")
         val epTitle = com.ultratv.tv.nativeapp.ui.series.cleanEpisodeTitle(nx.title, series, series)
@@ -662,7 +683,7 @@ class PlayerViewModel @Inject constructor(
     fun setDecoder(v: String) { viewModelScope.launch { prefs.setDecoderMode(v) } }
 }
 
-private enum class Panel { None, Options, Tracks, Subtitles, Display }
+private enum class Panel { None, Options, Tracks, Subtitles, Display, Episodes }
 
 /** Onglets du panneau de réglages (maquette LecteurReglages). */
 private enum class SideTab { TRACKS, DISPLAY, PLAYER, STATS }
@@ -1173,6 +1194,14 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
         scope.launch {
             session.engine?.let { e -> vm.recordProgress(e.positionMs, e.durationMs.coerceAtLeast(0)); vm.scrobbleStop(e.positionMs, e.durationMs.coerceAtLeast(0)) }
             (if (delta > 0) vm.nextEpisode() else vm.previousEpisode())?.let { currentUrl = it.streamUrl }
+            touch()
+        }
+    }
+    // Épisode choisi dans le volet « Épisodes » : même enregistrement de la position que précédent / suivant.
+    fun pickEpisode(episodeId: Long) {
+        scope.launch {
+            session.engine?.let { e -> vm.recordProgress(e.positionMs, e.durationMs.coerceAtLeast(0)); vm.scrobbleStop(e.positionMs, e.durationMs.coerceAtLeast(0)) }
+            vm.jumpToEpisode(episodeId)?.let { currentUrl = it.streamUrl }
             touch()
         }
     }
@@ -1721,6 +1750,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                 onToggle = { session.engine?.let { if (it.isPlaying) it.pause() else it.play() }; touch() },
                 onNext = { stepEpisode(1) },
                 onSubs = { panel = Panel.Subtitles }, onSleep = { sleepMenu = true }, onOptions = { panel = Panel.Options }, onAudio = { panel = Panel.Tracks },
+                onEpisodes = { panel = Panel.Episodes },
             ) else if (osdState != null) LiveOsd(
                 state = osdState, focus = osdFocus, onAction = onOsdAction, onRecent = onOsdRecent, onNextAction = onOsdNext,
                 initialStage = OsdStage.CONTROLS, onStage = { osdStage = it }, moreLabel = M.moreInfo,
@@ -1788,6 +1818,10 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
         )
         if (statsOpen) StatsCard(session, D, Modifier.align(Alignment.TopEnd).padding(top = 220.design, end = 96.design))
         if (drawerOpen && isLive) LiveDrawer(vm = vm, onPick = { ch -> scope.launch { vm.zapTo(ch)?.let { currentUrl = it }; drawerOpen = false } }, onDismiss = { drawerOpen = false })
+        if (panel == Panel.Episodes) EpisodePickerPanel(
+            vm = vm, seasonLabel = { n -> D.seasonLabel(n) }, title = S.seriesDetailEpisodes, seriesName = (item?.title ?: title).substringBefore(" · "),
+            onPick = { id -> panel = Panel.None; pickEpisode(id) }, onClose = { panel = Panel.None },
+        )
         if (panel == Panel.Subtitles) {
             val eng = session.engine
             var subTracks by remember { mutableStateOf(eng?.subtitleTracks().orEmpty()) }
@@ -1947,6 +1981,73 @@ private fun Int.sp() = androidx.compose.ui.unit.TextUnit(this.toFloat(), android
 @Composable
 private fun OptionRow(label: String, hint: String?, selected: Boolean, onClick: () -> Unit) =
     com.ultratv.tv.nativeapp.ui.design.ChoiceRow(label, selected, onClick, hint = hint)
+
+/**
+ * Volet « Épisodes » (pause d'une série) : saisons en onglets (la saison suit le focus), épisodes de la saison en liste.
+ * Le focus arrive sur l'épisode qui joue ; OK lance l'épisode choisi, RETOUR ferme.
+ */
+@Composable
+private fun EpisodePickerPanel(
+    vm: PlayerViewModel, seasonLabel: (Int) -> String, title: String, seriesName: String,
+    onPick: (Long) -> Unit, onClose: () -> Unit,
+) {
+    var all by remember { mutableStateOf<List<com.ultratv.tv.nativeapp.data.db.EpisodeEntity>>(emptyList()) }
+    var currentId by remember { mutableStateOf(-1L) }
+    var season by remember { mutableStateOf<Int?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val (eps, id) = vm.seriesEpisodes()
+        all = eps; currentId = id
+        season = eps.firstOrNull { it.id == id }?.season ?: eps.firstOrNull()?.season
+    }
+    val seasons = remember(all) { all.map { it.season }.distinct().sorted() }
+    val shown = remember(all, season) { all.filter { it.season == season } }
+    val currentFocus = remember { FocusRequester() }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var placed by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(shown) {
+        if (placed || shown.isEmpty()) return@LaunchedEffect
+        val i = shown.indexOfFirst { it.id == currentId }
+        if (i >= 0) {
+            listState.scrollToItem(i)
+            repeat(20) { if (runCatching { currentFocus.requestFocus() }.isSuccess) { placed = true; return@LaunchedEffect }; kotlinx.coroutines.delay(30) }
+        }
+        placed = true
+    }
+    ModalFocusScope(onBack = onClose, modifier = Modifier.background(androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.CenterEnd) {
+        Column(
+            Modifier.fillMaxHeight().width(760.design).background(Ux.Rail).border(1.design, Ux.Surface2).padding(horizontal = 48.design, vertical = 48.design),
+            verticalArrangement = Arrangement.spacedBy(22.design),
+        ) {
+            Text(title, color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 30.spx, maxLines = 1)
+            if (seasons.size > 1) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.design)) {
+                items(seasons.size) { k ->
+                    val s = seasons[k]
+                    val sel = s == season
+                    FocusSurface(
+                        onClick = { season = s }, shape = RoundedCornerShape(26.design), bg = if (sel) Ux.Surface2 else Ux.Surface, ringWidth = 4.design, focusedScale = 1f,
+                        modifier = Modifier.height(52.design).onFocusChanged { if (it.isFocused) season = s },
+                    ) { f ->
+                        Box(Modifier.height(52.design).padding(horizontal = 20.design), contentAlignment = Alignment.Center) {
+                            Text(seasonLabel(s), color = if (f) Ux.TextOnLight else if (sel) Ux.AccentInk else Ux.Text2, fontFamily = Manrope, fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 22.spx, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            androidx.compose.foundation.lazy.LazyColumn(state = listState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.design)) {
+                items(shown.size, key = { shown[it].id }) { k ->
+                    val e = shown[k]
+                    val name = com.ultratv.tv.nativeapp.ui.series.cleanEpisodeTitle(e.title, seriesName, seriesName)
+                    val label = "${e.episode}. " + name.ifBlank { "E${"%02d".format(java.util.Locale.ROOT, e.episode)}" }
+                    com.ultratv.tv.nativeapp.ui.design.ChoiceRow(
+                        label = label, selected = e.id == currentId, onClick = { onPick(e.id) },
+                        hint = e.duration?.takeIf { it.isNotBlank() },
+                        modifier = if (e.id == currentId) Modifier.focusRequester(currentFocus) else Modifier,
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun OptionGroup(title: String, content: @Composable () -> Unit) {
