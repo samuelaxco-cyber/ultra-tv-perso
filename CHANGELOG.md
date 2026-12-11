@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.25] — 2026-12-10 (Android) — catégorie choisie bien surlignée
+
+### Corrigé
+- Films et Séries, bande de catégories : la catégorie choisie reste SURLIGNÉE (fond clair comme les autres puces choisies, ex. « Toutes notes »). Avant, son fond se distinguait à peine des autres et on ne voyait plus dans laquelle on était. Quand le curseur est dessus, elle prend la couleur d'accent.
+
 ## [1.5.24] — 2026-12-10 (Android) — titres inchangés sautés à la mise à jour
 
 ### Amélioré

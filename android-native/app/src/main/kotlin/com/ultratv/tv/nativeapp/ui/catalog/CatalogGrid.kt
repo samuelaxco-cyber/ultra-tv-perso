@@ -746,18 +746,21 @@ internal fun CategoryStrip(
     }
 }
 
-/** Puce de la bande : nom puis nombre de titres ; la catégorie choisie est surlignée (le focus ajoute la couleur de focus). */
+/**
+ * Puce de la bande : nom puis nombre de titres. La catégorie choisie reste SURLIGNÉE comme les autres puces choisies (fond clair,
+ * comme « Toutes notes ») : avant, son fond (Surface2) se distinguait à peine des autres et on ne voyait plus dans laquelle on était.
+ */
 @Composable
 private fun CategoryPill(label: String, count: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     FocusSurface(
-        onClick = onClick, shape = RoundedCornerShape(24.design), bg = if (selected) Ux.Surface2 else Ux.Surface,
-        focusedScale = 1.04f, ringWidth = 0.dp, focusedBg = Ux.Cta,
+        onClick = onClick, shape = RoundedCornerShape(24.design), bg = if (selected) Ux.Cta else Ux.Surface,
+        focusedScale = 1.04f, ringWidth = 0.dp, focusedBg = if (selected) Ux.Accent else Ux.Cta,
         // Largeur plafonnée : un nom de catégorie très long (« |FR| FILMS … 4K MULTI ») finit par « … » au lieu de déborder.
         modifier = modifier.height(56.design).widthIn(max = 560.design),
     ) { f ->
         Row(Modifier.height(56.design).padding(horizontal = 22.design), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.design)) {
-            Text(label, color = if (f) Ux.TextOnLight else Ux.Text, fontFamily = Manrope, fontWeight = if (selected || f) FontWeight.Bold else FontWeight.SemiBold, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(count.toString(), color = if (f) Ux.TextOnLight else Ux.Text3, fontFamily = Manrope, fontSize = 20.spx, maxLines = 1)
+            Text(label, color = if (selected && f) Ux.OnAccent else if (f || selected) Ux.TextOnLight else Ux.Text, fontFamily = Manrope, fontWeight = if (selected || f) FontWeight.Bold else FontWeight.SemiBold, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(count.toString(), color = if (selected && f) Ux.OnAccent else if (f || selected) Ux.TextOnLight else Ux.Text3, fontFamily = Manrope, fontSize = 20.spx, maxLines = 1)
         }
     }
 }
