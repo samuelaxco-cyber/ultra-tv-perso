@@ -267,6 +267,7 @@ class PlaybackSession(
      */
     var waitForSurface: Boolean = false
     private var hdrDiagJob: Job? = null
+    private var vodDiagJob: Job? = null
     private val reconnectAllowed get() = isLive && liveReconnect
 
     /** Son coupé (aperçu du Direct) : appliqué au moteur en place ET à chaque moteur recréé (repli, nouvelle tentative). */
@@ -392,7 +393,7 @@ class PlaybackSession(
         armOpenDeadline()
         this.props = found?.takeIf { it.isProtected }
         tried = mutableSetOf(); sameRetries = 0; manualSwitch = false; vlcBySession = false
-        hdrKind = null; hdrSwitched = false; hdrSurfaceTrial = false; hdrDiagJob?.cancel()
+        hdrKind = null; hdrSwitched = false; hdrSurfaceTrial = false; hdrDiagJob?.cancel(); vodDiagJob?.cancel()
         val hintSurface = hdrHint && videoSurfacePref() == "auto" && textureView && HdrOutput.displayHdrCapable(ctx) && !HdrOutput.surfaceKnownBad(ctx)
         val wantTexture = if (hintSurface) false else textureView
         syncPresence(); lastHttp = null; playedSinceMs = 0L
@@ -686,6 +687,20 @@ class PlaybackSession(
                 lastHttp = null
                 _state.value = _state.value.copy(phase = Phase.PLAYING, error = null, errorHttp = null, hasPicture = true, buffering = false)
                 armBlackPictureCheck(e)
+                // Film / épisode : relevé de l'image (codec, HDR / Dolby Vision, décodeur, images rendues) à 5 s puis 15 s, envoyé
+                // aussitôt. Jusqu'ici seul le direct écrivait un relevé : un film noir sous Exo ne laissait AUCUNE trace.
+                if (!isLive && !again) {
+                    vodDiagJob?.cancel()
+                    vodDiagJob = scope.launch {
+                        for (wait in longArrayOf(5_000, 10_000)) {
+                            delay(wait)
+                            if (engine !== e) return@launch
+                            val shown = e.hasVideo && e.view.isShown
+                            com.ultratv.tv.nativeapp.RemoteLog.warn("play", "vod health engine=${combo.engine} decoder=${combo.decoder} mode=${settings().engine} surface=${if (textureNow) "texture" else "surface"} hdrKind=$hdrKind displayHdr=${HdrOutput.displayHdrCapable(ctx)} shown=$shown playing=${e.isPlaying} displayed=${e.displayedFrames()} out=${e.renderedFrames()} ${runCatching { e.colorDebug() }.getOrNull() ?: ""}")
+                            com.ultratv.tv.nativeapp.RemoteLog.flushNow()
+                        }
+                    }
+                }
                 // Un direct qui gèle après 10–12 s ne doit pas être retenu comme combinaison fonctionnelle.
                 rememberJob?.cancel()
                 // Jamais depuis un aperçu (Direct, Guide) : vidéo dans un petit encadré, surface tardive ou partagée — un repli
@@ -714,7 +729,7 @@ class PlaybackSession(
         val texture = e.config.textureView
         val line = HdrOutput.describe(kind, displayHdr, texture, e.kind)
         android.util.Log.i("UltraPlay", line)
-        com.ultratv.tv.nativeapp.RemoteLog.info("play", line)
+        com.ultratv.tv.nativeapp.RemoteLog.warn("play", line)
         val switch = HdrOutput.shouldSwitchToSurface(
             contentHdr = true, displayHdr = displayHdr, currentlyTexture = texture, userPref = videoSurfacePref(),
             alreadySwitched = hdrSwitched, surfaceKnownBad = HdrOutput.surfaceKnownBad(ctx),

@@ -317,7 +317,7 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
     override fun colorDebug(): String? = runCatching {
         val s = mp.media?.stats
         val v = mp.currentVideoTrack
-        "vlc size=${v?.width}x${v?.height} deint=${config.deinterlace} decoded=${s?.decodedVideo} displayed=${s?.displayedPictures} lost=${s?.lostPictures}"
+        "vlc codec=${v?.codec} orig=${v?.originalCodec} size=${v?.width}x${v?.height} deint=${config.deinterlace} decoded=${s?.decodedVideo} displayed=${s?.displayedPictures} lost=${s?.lostPictures}"
     }.getOrNull()
 
     private fun readStats(): EngineStats {

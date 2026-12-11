@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.26] — 2026-12-10 (Android) — relevé des films (image noire sous Exo)
+
+### Diagnostic
+- Film ou épisode : relevé « vod health » à 5 s puis 15 s après la première image (moteur, décodeur, surface, HDR / Dolby Vision, codec, couleurs, taille, images rendues), envoyé tout de suite. Avant, seul le direct écrivait un relevé : un film noir sous Exo ne laissait aucune trace. Détection HDR (« hdr … ») aussi envoyée. VLC : codec ajouté au relevé.
+
 ## [1.5.25] — 2026-12-10 (Android) — catégorie choisie bien surlignée
 
 ### Corrigé
