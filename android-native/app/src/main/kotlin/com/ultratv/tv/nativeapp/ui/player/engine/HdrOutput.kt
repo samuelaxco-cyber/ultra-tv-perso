@@ -72,6 +72,21 @@ object HdrOutput {
         displayHdrCapable(types, if (android.os.Build.VERSION.SDK_INT >= 26) d.isHdr else null)
     }.getOrDefault(false)
 
+    /**
+     * Fenêtre en mode couleur HDR pendant la lecture d'un contenu HDR par LibVLC (Android 8+, écran HDR) : LibVLC ne transmet pas les
+     * métadonnées HDR10 au décodeur, l'affichage restait en SDR (couleurs ternes / bizarres, 10 déc.) ; Exo n'en a pas besoin.
+     * Remis par défaut à la sortie du lecteur ([FrameRatePolicy]).
+     */
+    fun setWindowHdr(ctx: Context, on: Boolean): Boolean = runCatching {
+        if (android.os.Build.VERSION.SDK_INT < 26) return@runCatching false
+        var c: Context? = ctx
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        val w = (c as? android.app.Activity)?.window ?: return@runCatching false
+        val want = if (on) android.content.pm.ActivityInfo.COLOR_MODE_HDR else android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
+        if (w.colorMode != want) w.colorMode = want
+        true
+    }.getOrDefault(false)
+
     private const val PREFS = "ultra_hdr_output"
     private const val KEY_SURFACE_BAD = "surface_bad"
 

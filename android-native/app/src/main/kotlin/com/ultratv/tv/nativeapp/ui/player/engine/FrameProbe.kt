@@ -59,8 +59,11 @@ object FrameProbe {
 
     fun shown(attached: Boolean, visible: Boolean, width: Int, height: Int): Boolean = attached && visible && width > 0 && height > 0
 
-    /** Vignette de l'image vidéo (pixels ARGB), ou null si la copie n'est pas possible (surface pas prête, Android < 7). */
-    suspend fun sample(root: View): IntArray? {
+    /**
+     * Vignette de l'image vidéo (pixels ARGB), ou null si la copie n'est pas possible ou pas fiable (surface pas prête, Android < 7).
+     * [hdr] : contenu HDR / Dolby Vision (confiance en la copie jugée à part de celle du SDR, voir [FrameCopyTrust]).
+     */
+    suspend fun sample(root: View, ctx: android.content.Context? = null, hdr: Boolean = false): IntArray? {
         val v = videoView(root) ?: return null
         if (v.width == 0 || v.height == 0) return null
         if (v is TextureView) {
@@ -70,8 +73,26 @@ object FrameProbe {
         // SurfaceView (TV, box, Fire TV) : la vidéo matérielle passe souvent par un plan d'affichage séparé (overlay
         // Amlogic / Fire TV, HDR, 4K) que PixelCopy ne voit pas : la copie revient NOIRE alors que l'image s'affiche.
         // Conclure « pas d'image » faisait basculer en décodage logiciel (flash au démarrage), puis en boucle entre
-        // moteurs en 4K (le logiciel ne suit pas). Copie jugée non fiable : on ne conclut rien.
-        return null
+        // moteurs en 4K (le logiciel ne suit pas). Une copie noire ne compte donc QUE sur un appareil où la copie a déjà
+        // montré une vraie image du même genre (SDR / HDR) : voir [FrameCopyTrust]. Sinon on ne conclut rien.
+        if (v !is SurfaceView || ctx == null) return null
+        val px = copySurface(v) ?: return null
+        val kind = if (hdr) FrameCopyTrust.HDR else FrameCopyTrust.SDR
+        if (!isBlack(px)) { FrameCopyTrust.proved(ctx, kind); return px }
+        return if (FrameCopyTrust.trusted(ctx, kind)) px else { FrameCopyTrust.blackUntrusted(kind); null }
+    }
+
+    /** PixelCopy de la SurfaceView (Android 7+) : vignette, ou null (surface invalide, échec, copie refusée). */
+    private suspend fun copySurface(v: SurfaceView): IntArray? {
+        if (android.os.Build.VERSION.SDK_INT < 24 || v.holder.surface?.isValid != true) return null
+        val bmp = runCatching { Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        return kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            try {
+                android.view.PixelCopy.request(v, bmp, { r ->
+                    if (cont.isActive) cont.resume(if (r == android.view.PixelCopy.SUCCESS) pixels(bmp) else null) { }
+                }, android.os.Handler(android.os.Looper.getMainLooper()))
+            } catch (t: Throwable) { if (cont.isActive) cont.resume(null) { } }
+        }
     }
 
     /** La vignette n'est fiable que sur une TextureView (rendue par le GPU de l'appli). Pur, testé. */

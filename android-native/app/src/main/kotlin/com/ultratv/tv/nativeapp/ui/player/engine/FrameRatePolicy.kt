@@ -125,5 +125,6 @@ object DisplayModeGate {
         val w = (c as? android.app.Activity)?.window ?: return
         val lp = w.attributes
         if (lp.preferredDisplayModeId != 0) { lp.preferredDisplayModeId = 0; w.attributes = lp }
+        HdrOutput.setWindowHdr(ctx, false)
     }
 }

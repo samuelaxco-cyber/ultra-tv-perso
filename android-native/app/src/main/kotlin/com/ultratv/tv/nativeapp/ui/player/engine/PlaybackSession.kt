@@ -687,6 +687,11 @@ class PlaybackSession(
                 lastHttp = null
                 _state.value = _state.value.copy(phase = Phase.PLAYING, error = null, errorHttp = null, hasPicture = true, buffering = false)
                 armBlackPictureCheck(e)
+                // LibVLC + contenu HDR : fenêtre en mode couleur HDR (voir HdrOutput.setWindowHdr) ; autre moteur : remise par défaut.
+                if (!again) {
+                    val vlcHdr = combo.engine == EngineKind.VLC && (hdrKind != null || hdrHint) && HdrOutput.displayHdrCapable(ctx)
+                    if (HdrOutput.setWindowHdr(ctx, vlcHdr) && vlcHdr) com.ultratv.tv.nativeapp.RemoteLog.warn("play", "vlc hdr window colormode on kind=$hdrKind hint=$hdrHint")
+                }
                 // Film / épisode : relevé de l'image (codec, HDR / Dolby Vision, décodeur, images rendues) à 5 s puis 15 s, envoyé
                 // aussitôt. Jusqu'ici seul le direct écrivait un relevé : un film noir sous Exo ne laissait AUCUNE trace.
                 if (!isLive && !again) {
@@ -924,11 +929,14 @@ class PlaybackSession(
             // Bascule de fréquence de l'écran en cours (HDMI noir 1 à 3 s) : on attend qu'elle soit finie avant de juger.
             var waits = 0
             while (DisplayModeGate.settling() && waits++ < 3) delay(DisplayModeGate.SETTLE_MS / 2)
-            repeat(3) { i ->
-                val px = FrameProbe.sample(e.view) ?: return@launch
+            // Film : introductions noires fréquentes (fondu, logos) → 5 relevés sur ~11 s avant de conclure ; direct : 3 sur ~6 s.
+            val samples = if (isLive) 3 else 5
+            val gap = if (isLive) 1_500L else 2_000L
+            repeat(samples) { i ->
+                val px = FrameProbe.sample(e.view, ctx, hdr = hdrKind != null) ?: return@launch
                 if (!FrameProbe.isBlack(px)) return@launch
                 if (DisplayModeGate.settling()) return@launch   // noir dû à une bascule survenue pendant la mesure : pas une panne
-                if (i < 2) delay(1_500)
+                if (i < samples - 1) delay(gap)
             }
             if (engine === e && e.hasVideo) {
                 android.util.Log.i("UltraPlay", "black picture engine=${combo.engine} decoder=${combo.decoder}")

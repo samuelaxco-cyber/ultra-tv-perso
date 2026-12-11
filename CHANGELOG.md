@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.28] — 2026-12-10 (Android) — détecteur d'écran noir sur SurfaceView, VLC en HDR
+
+### Corrigé
+- Détecteur d'image noire : sur Fire Stick (SurfaceView) il ne regardait JAMAIS l'image (copie jugée non fiable), donc un film noir avec son normal ne déclenchait aucun repli en Auto. Maintenant : copie d'écran (PixelCopy) de la SurfaceView, crue seulement si, sur CET appareil, la copie a déjà montré une vraie image du même genre (SDR ou HDR, jugés à part, mémorisé). Sinon une copie noire est seulement journalisée (« framecopy black but untrusted »). Film : 5 relevés sur ~11 s avant de conclure (introductions noires) ; direct : 3 sur ~6 s.
+- VLC interne et HDR : la fenêtre passe en mode couleur HDR pendant un contenu HDR / Dolby Vision lu par VLC (Android 8+, écran HDR) — LibVLC n'envoie pas les métadonnées HDR10 au décodeur, l'affichage restait en SDR. Remise par défaut à la sortie du lecteur. Journal : « vlc hdr window colormode on ».
+
 ## [1.5.27] — 2026-12-10 (Android) — Dolby Vision : plus d'image noire sous Exo
 
 ### Corrigé
