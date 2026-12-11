@@ -52,8 +52,20 @@ object VideoOutputPolicy {
  * recréation) répond vrai tant qu'aucune vraie surface n'a été vue.
  */
 @UnstableApi
-internal class HostSurfaceVideoRenderer(builder: Builder) : MediaCodecVideoRenderer(builder) {
+internal class HostSurfaceVideoRenderer(builder: Builder, private val preferDvBaseLayer: (String?) -> Boolean = { false }) : MediaCodecVideoRenderer(builder) {
     private val outputs = VideoOutputPolicy.Tracker()
+
+    /**
+     * Dolby Vision profil 8 sur un écran sans Dolby Vision : le décodeur HEVC ordinaire passe AVANT le décodeur Dolby (Media3 le
+     * garde en repli, mais après). Sinon l'image sortait noire sur Fire Stick 4K + Samsung, le son jouant.
+     */
+    override fun getDecoderInfos(
+        mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector, format: androidx.media3.common.Format, requiresSecureDecoder: Boolean,
+    ): List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> {
+        val all = super.getDecoderInfos(mediaCodecSelector, format, requiresSecureDecoder)
+        if (format.sampleMimeType != HdrOutput.MIME_DOLBY_VISION || !preferDvBaseLayer(format.codecs)) return all
+        return all.sortedBy { if (it.mimeType == HdrOutput.MIME_DOLBY_VISION) 1 else 0 }
+    }
 
     override fun handleMessage(messageType: Int, message: Any?) {
         if (messageType == Renderer.MSG_SET_VIDEO_OUTPUT) outputs.onOutput((message as? Surface)?.isValid == true)

@@ -15,6 +15,17 @@ class HdrOutputTest {
         assertEquals("dv", HdrOutput.contentKind(HdrOutput.TRANSFER_ST2084, "VIDEO/DOLBY-VISION"))
     }
 
+    @Test fun dolbyVision_profil8_base_lisible_sur_ecran_sans_dolby() {
+        // Film « Mongoose » (Fire Stick 4K + Samsung, 10 déc.) : dvhe.08.06, décodeur Dolby = image noire.
+        assertTrue(HdrOutput.preferDvBaseLayer("dvhe.08.06", displayDolbyVision = false))
+        assertTrue(HdrOutput.preferDvBaseLayer("dvh1.08.04", displayDolbyVision = false))
+        assertTrue(HdrOutput.preferDvBaseLayer("dav1.10.09", displayDolbyVision = false))
+        // Écran Dolby Vision : le décodeur Dolby reste le premier choix.
+        assertFalse(HdrOutput.preferDvBaseLayer("dvhe.08.06", displayDolbyVision = true))
+        // Profils 4, 5, 7 : pas de base lisible seule, décodeur Dolby obligatoire.
+        for (c in listOf("dvhe.05.06", "dvhe.07.06", "dvhe.04.09", "dvav.09.03", null, "")) assertFalse(c, HdrOutput.preferDvBaseLayer(c, displayDolbyVision = false))
+    }
+
     @Test fun contenu_sdr_ou_inconnu() {
         assertNull(HdrOutput.contentKind(3, "video/avc"))
         assertNull(HdrOutput.contentKind(null, null))

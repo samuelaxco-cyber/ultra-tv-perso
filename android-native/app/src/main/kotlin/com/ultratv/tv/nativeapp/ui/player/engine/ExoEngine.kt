@@ -655,6 +655,7 @@ private class AudioOnlyFfmpegRenderersFactory(ctx: android.content.Context) : De
                 .setEventHandler(eventHandler)
                 .setEventListener(eventListener)
                 .setMaxDroppedFramesToNotify(MAX_DROPPED_FRAMES_TO_NOTIFY),
+            preferDvBaseLayer = { codecs -> HdrOutput.preferDvBaseLayer(codecs, HdrOutput.displayDolbyVision(context)) },
         )
     }
 }

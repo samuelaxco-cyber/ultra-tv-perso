@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.27] — 2026-12-10 (Android) — Dolby Vision : plus d'image noire sous Exo
+
+### Corrigé
+- Film « Mongoose » (Dolby Vision 8.1, `dvhe.08.06`, 3840×2080) noir sous Exo, son normal, sans repli en Auto : relevé 1.5.26 = décodeur `OMX.MTK.VIDEO.DECODER.DVHE.STH`, 353 images « rendues », sur une télé Samsung qui ne sait pas afficher le Dolby Vision. Profil 8 = couche de base HDR10 lisible seule : sur un écran sans Dolby Vision, Exo prend maintenant le décodeur HEVC ordinaire en premier (Dolby en repli). Profils 4, 5, 7 inchangés (décodeur Dolby obligatoire), écran Dolby Vision inchangé.
+- Limite connue : sur Fire Stick, l'image noire ne peut pas être détectée par l'app (SurfaceView) : le repli automatique vers VLC ne se déclenche pas pour ce défaut.
+
 ## [1.5.26] — 2026-12-10 (Android) — relevé des films (image noire sous Exo)
 
 ### Diagnostic

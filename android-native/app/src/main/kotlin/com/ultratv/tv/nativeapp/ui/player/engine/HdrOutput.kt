@@ -40,6 +40,30 @@ object HdrOutput {
     fun describe(kind: String, displayHdr: Boolean, texture: Boolean, engine: EngineKind): String =
         "hdr content=$kind display=${if (displayHdr) "hdr" else "sdr"} surface=${if (texture) "texture" else "surface"} engine=${engine.name}"
 
+    /**
+     * Dolby Vision profil 8 (`dvhe.08`, `dvh1.08`) ou AV1 profil 10 (`dav1.10`) : couche de base COMPATIBLE (HDR10, HLG ou SDR), donc
+     * lisible par le décodeur HEVC / AV1 ordinaire. Les profils 4, 5 et 7 n'ont pas de base lisible seule : décodeur Dolby obligatoire.
+     */
+    fun dvBaseLayerCompatible(codecs: String?): Boolean {
+        val c = codecs?.trim()?.lowercase() ?: return false
+        return c.startsWith("dvhe.08") || c.startsWith("dvh1.08") || c.startsWith("dav1.10")
+    }
+
+    /**
+     * Faut-il décoder la couche de base d'un flux Dolby Vision au lieu de passer par le décodeur Dolby ? Oui si la base est lisible ET
+     * que l'écran ne sait pas afficher le Dolby Vision : sinon le décodeur Dolby sort une image que l'écran ne comprend pas
+     * (Fire Stick 4K + télé Samsung : image NOIRE sous Exo, son normal, 10 déc.).
+     */
+    fun preferDvBaseLayer(codecs: String?, displayDolbyVision: Boolean): Boolean = !displayDolbyVision && dvBaseLayerCompatible(codecs)
+
+    /** L'écran par défaut annonce le Dolby Vision (Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION = 1). Faux en cas d'échec. */
+    fun displayDolbyVision(ctx: Context): Boolean = runCatching {
+        val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+        val d = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return@runCatching false
+        @Suppress("DEPRECATION") val types = d.hdrCapabilities?.supportedHdrTypes
+        types?.contains(android.view.Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) == true
+    }.getOrDefault(false)
+
     /** Lecture de l'écran par défaut. Faux en cas d'échec. */
     fun displayHdrCapable(ctx: Context): Boolean = runCatching {
         val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
