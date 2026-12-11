@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.21] — 2026-12-10 (Android) — catégories de nouveau cliquables
+
+### Corrigé
+- Films et Séries : choisir une catégorie ne faisait plus rien quand « Tous les titres » était actif (réglage mémorisé, 1.5.17) — la vue sans catégorie l'emportait. Choisir une catégorie (ou « Tous ») quitte maintenant « Tous les titres ».
+
 ## [1.5.20] — 2026-12-09 (Android) — sport net en mouvement
 
 ### Amélioré

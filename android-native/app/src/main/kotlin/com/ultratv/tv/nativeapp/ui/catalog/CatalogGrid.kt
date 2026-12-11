@@ -182,7 +182,12 @@ class CatalogGridViewModel @Inject constructor(
 
     private val _selected = MutableStateFlow<String?>(null)
     val selected: StateFlow<String?> = _selected
-    fun select(remoteId: String?) { previewJob?.cancel(); _selected.value = remoteId }
+    fun select(remoteId: String?) {
+        previewJob?.cancel(); _selected.value = remoteId
+        // Une catégorie (ou « Tous ») choisie quitte « Tous les titres » : sinon la vue sans catégorie l'emportait et le clic
+        // ne changeait rien (1.5.17). La pastille « Tous les titres » appelle select(null) PUIS rétablit son propre état.
+        if (_filter.value.flat) setFilter(_filter.value.copy(flat = false))
+    }
 
     private var previewJob: Job? = null
     /** Sélection qui suit le focus de la liste (avec une courte pause, voir [PREVIEW_DELAY_MS]). */
