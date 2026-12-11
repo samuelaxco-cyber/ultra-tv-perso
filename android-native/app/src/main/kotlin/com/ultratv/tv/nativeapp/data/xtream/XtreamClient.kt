@@ -126,6 +126,10 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
     suspend fun <R> withVodStreams(p: ProviderEntity, block: suspend (Sequence<MovieEntity>) -> R): R =
         withStream(p, "get_vod_streams", ::vodOf, null, spool = true, block = block)
 
+    /** Comme [withVodStreams], en sautant les films inchangés depuis la dernière synchro (voir [RowSkip]). */
+    suspend fun <R> withVodStreams(p: ProviderEntity, skip: RowSkip, block: suspend (Sequence<MovieEntity>) -> R): R =
+        withStream(p, "get_vod_streams", ::vodOf, null, spool = true, skip = skip, block = block)
+
     suspend fun vodOfCategory(p: ProviderEntity, categoryId: String): List<MovieEntity> =
         withStream(p, "get_vod_streams", ::vodOf, categoryId) { it.toList() }
 
@@ -206,6 +210,10 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
 
     suspend fun <R> withSeries(p: ProviderEntity, block: suspend (Sequence<SeriesEntity>) -> R): R =
         withStream(p, "get_series", ::seriesOf, null, spool = true, block = block)
+
+    /** Comme [withSeries], en sautant les séries inchangées depuis la dernière synchro (voir [RowSkip]). */
+    suspend fun <R> withSeries(p: ProviderEntity, skip: RowSkip, block: suspend (Sequence<SeriesEntity>) -> R): R =
+        withStream(p, "get_series", ::seriesOf, null, spool = true, skip = skip, block = block)
 
     suspend fun seriesOfCategory(p: ProviderEntity, categoryId: String): List<SeriesEntity> =
         withStream(p, "get_series", ::seriesOf, categoryId) { it.toList() }
@@ -434,6 +442,8 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
          * tout le téléchargement (des minutes sur une box lente) et bloquait les autres écritures (reprise, favoris).
          */
         spool: Boolean = false,
+        /** Grosse liste seulement : titres inchangés sautés avant analyse (voir [RowSkip]). */
+        skip: RowSkip? = null,
         block: suspend (Sequence<T>) -> R,
     ): R = withContext(Dispatchers.IO) {
         val url = urlOf(p, action, categoryId)
@@ -446,6 +456,8 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
             runCatching { sha256(file) }.onSuccess { listHashes[hk] = it }.onFailure { listHashes.remove(hk) }
             try {
                 if (file.length() == 0L) block(emptySequence())
+                else if (skip != null && file.inputStream().use { RowSkip.startsWithArray(it.buffered()) })
+                    file.inputStream().use { stream -> consumeSkipping(stream, p, transform, skip, block) }
                 else file.inputStream().use { stream -> consume(stream, p, transform, block) }
             } finally { file.delete() }
         } else {
@@ -455,6 +467,28 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
                 consume(body, p, transform, block)
             }
         }
+    }
+
+    /**
+     * Lecture d'une grosse liste en sautant les titres inchangés : chaque objet est repéré dans les octets bruts, son
+     * empreinte comparée à celles de la dernière synchro ; seuls les objets nouveaux ou modifiés sont analysés et convertis.
+     * Le premier objet est toujours analysé (vérification du compte, [XtreamAuth]).
+     */
+    private suspend fun <T : Any, R> consumeSkipping(
+        stream: java.io.InputStream, p: ProviderEntity, transform: (ProviderEntity, JsonObject) -> T?, skip: RowSkip, block: suspend (Sequence<T>) -> R,
+    ): R {
+        val items = RowSkip.rawObjects(ControlCharFilter(stream))
+            .mapIndexedNotNull { i, bytes ->
+                val h = RowSkip.hash(bytes)
+                val known = if (i > 0) skip.knownId(h) else null
+                if (known != null) { skip.skip(h, known); return@mapIndexedNotNull null }
+                val o = json.decodeFromString(JsonObject.serializer(), String(bytes, Charsets.UTF_8))
+                if (i == 0) XtreamAuth.check(o)
+                val t = transform(p, o) ?: return@mapIndexedNotNull null
+                o[skip.idKey]?.str()?.let { skip.parsed(it, h) }
+                t
+            }
+        return block(items)
     }
 
     @OptIn(ExperimentalSerializationApi::class)

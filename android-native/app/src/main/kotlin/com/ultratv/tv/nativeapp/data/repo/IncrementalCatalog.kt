@@ -100,6 +100,16 @@ class IncrementalTable<T>(
             }
         }
 
+        /**
+         * Titres INCHANGÉS sautés à la lecture (voir [com.ultratv.tv.nativeapp.data.xtream.RowSkip]) : seulement marqués « vus »,
+         * donc gardés tels quels par [finish]. Retourne leur nombre.
+         */
+        fun markSeen(ids: List<String>): Int {
+            if (bulk || progressive) return 0
+            for (id in ids) { seen.clearBindings(); seen.bindString(1, id); seen.executeInsert() }
+            return ids.size
+        }
+
         /** Libère les requêtes d'une passe progressive. */
         fun close() { runCatching { ins.close() }; runCatching { upd.close() } }
 
@@ -122,6 +132,12 @@ class IncrementalTable<T>(
 
     /** Identifiant distant d'une ligne. */
     fun idOf(r: T): String = remoteIdOf(r)
+
+    /** Tous les identifiants actuellement en base pour la source. */
+    fun allIds(db: SupportSQLiteDatabase, providerId: Long): HashSet<String> =
+        db.query("SELECT `remoteId` FROM `$table` WHERE `providerId` = ?", arrayOf<Any>(providerId)).use { c ->
+            val s = HashSet<String>(c.count * 2); while (c.moveToNext()) s += c.getString(0); s
+        }
 
     /** Identifiants actuellement en base pour une catégorie (voir [beginProgressive]). */
     fun idsInCategory(db: SupportSQLiteDatabase, providerId: Long, categoryId: String): Set<String> =

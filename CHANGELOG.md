@@ -4,6 +4,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.24] — 2026-12-10 (Android) — titres inchangés sautés à la mise à jour
+
+### Amélioré
+- Liste de films / séries modifiée chez le fournisseur : chaque titre de la liste est résumé par une empreinte (octets bruts, 64 bits). Un titre identique à celui écrit à la dernière synchro réussie n'est plus ni analysé, ni nettoyé, ni réécrit : seul son identifiant est marqué « vu ». 1.5.23 sur Fire Stick : 1 min 52 s pour 30 384 films dont 115 changés, presque tout en lecture.
+- La table des empreintes (≈ 500 Ko) est gardée par source et par liste ; ignorée si les réglages (catégories, langues, accès) ou le format de conversion changent, limitée aux titres encore en base, oubliée dès sa lecture (un échec ne laisse jamais de table périmée). Première mise à jour avec liste modifiée après installation : voie complète, qui construit la table.
+- Test : liste modifiée (renommé, retiré, ajouté, catégorie changée, série renommée) = base identique à une synchro complète de la même liste.
+
 ## [1.5.23] — 2026-12-10 (Android) — mise à jour rapide même quand la liste change
 
 ### Corrigé

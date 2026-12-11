@@ -63,6 +63,8 @@ class ProviderRepository @Inject constructor(
     private val newCategories: com.ultratv.tv.nativeapp.data.prefs.NewCategoriesStore? = null,
     /** Sources désactivées et alertes masquées (réglages propres à l'appareil). */
     private val local: SourceLocalPrefs = SourceLocalPrefs.inMemory(),
+    /** Empreintes des films / séries écrits à la dernière synchro : titres inchangés sautés (voir RowSkip). */
+    private val rowSkips: RowSkipStore = RowSkipStore(),
 ) {
     /**
      * Garde anti-effacement d'une partie de la source [p] (voir [CatalogGuard]) : liste acceptée, ou refus qui lève
@@ -1032,6 +1034,9 @@ class ProviderRepository @Inject constructor(
         val count: suspend (Long) -> Int = { 0 },
         /** Éléments encore rattachés à une catégorie : une catégorie absente de la liste reçue n'est retirée qu'à 0. */
         val countIn: suspend (Long, String) -> Int = { _, _ -> 0 },
+        /** Xtream films / séries : lecture qui saute les titres inchangés (voir [com.ultratv.tv.nativeapp.data.xtream.RowSkip]). */
+        val skipIdKey: String? = null,
+        val streamAllSkipping: (suspend (ProviderEntity, com.ultratv.tv.nativeapp.data.xtream.RowSkip, suspend (Sequence<T>) -> Unit) -> Unit)? = null,
     )
 
     private fun livePart(kind: String = "XTREAM") = PartSpec<com.ultratv.tv.nativeapp.data.db.ChannelEntity>(
@@ -1067,6 +1072,8 @@ class ProviderRepository @Inject constructor(
         keepCats = { pid -> stalkerFailedCats(pid, "MOVIE") },
         count = { movieDao.observeCount(it).first() },
         countIn = { pid, c -> movieDao.countInCategory(pid, c) },
+        skipIdKey = "stream_id".takeIf { kind == "XTREAM" },
+        streamAllSkipping = if (kind == "XTREAM") { p, sk, blk -> xtream.withVodStreams(p, sk, blk) } else null,
     )
 
     private fun seriesPart(kind: String = "XTREAM") = PartSpec<com.ultratv.tv.nativeapp.data.db.SeriesEntity>(
@@ -1081,6 +1088,8 @@ class ProviderRepository @Inject constructor(
         keepCats = { pid -> stalkerFailedCats(pid, "SERIES") },
         count = { seriesDao.observeCount(it).first() },
         countIn = { pid, c -> seriesDao.countInCategory(pid, c) },
+        skipIdKey = "series_id".takeIf { kind == "XTREAM" },
+        streamAllSkipping = if (kind == "XTREAM") { p, sk, blk -> xtream.withSeries(p, sk, blk) } else null,
     )
 
     // ───────────── Serveurs Jellyfin / Emby : bibliothèques = catégories ─────────────
@@ -1654,11 +1663,26 @@ class ProviderRepository @Inject constructor(
         }
         suspend fun remember(h: String?) { if (h != null) etagStore.put(sameKey, com.ultratv.tv.nativeapp.data.m3u.EtagStore.Entry(h, "", "$settingsKey#${spec.count(p.id)}")) }
         if (inc != null) {
-            spec.streamAll(p) { seq ->
+            // Titres inchangés sautés avant analyse (Xtream films / séries) : table des empreintes de la dernière synchro réussie,
+            // valable pour les mêmes réglages et le même format ([LIST_FORMAT], à augmenter quand la conversion change) ;
+            // limitée aux titres encore en base.
+            val skipKey = "rowskip|$sameKey"
+            val skipStamp = "$settingsKey|$LIST_FORMAT"
+            val rowSkip = if (p.kind == "XTREAM" && spec.skipIdKey != null && spec.streamAllSkipping != null) {
+                val loaded = if (itemsBefore > 0) rowSkips.load(skipKey, skipStamp) else null
+                val present = if (loaded.isNullOrEmpty()) null else inc.allIds(db.openHelper.readableDatabase, p.id)
+                com.ultratv.tv.nativeapp.data.xtream.RowSkip(if (present == null) emptyMap() else loaded!!.filterValues { it in present }, spec.skipIdKey)
+            } else null
+            val reader: suspend (suspend (Sequence<T>) -> Unit) -> Unit =
+                if (rowSkip != null) { blk -> spec.streamAllSkipping!!(p, rowSkip, blk) } else { blk -> spec.streamAll(p, blk) }
+            reader { seq ->
                 onDownloaded()
                 skipped = false
                 val hash = unchanged()
-                if (skipped) return@streamAll
+                if (skipped) return@reader
+                // Lue, la table est oubliée : si son enregistrement de fin échoue, aucune table périmée ne resservira.
+                if (rowSkip != null) rowSkips.clear(skipKey)
+                var kept = 0
                 db.withTransaction {
                   com.ultratv.tv.nativeapp.data.sync.SyncThread.backgroundSuspend {
                     val pass = inc.begin(db.openHelper.writableDatabase, p.id)
@@ -1673,6 +1697,7 @@ class ProviderRepository @Inject constructor(
                         .forEachBatchAhead(adaptive.state.value.auto.insertBatch) { batch ->
                             val w0 = android.os.SystemClock.elapsedRealtime()
                             pass.write(batch)
+                            if (rowSkip != null) { for (r in batch) rowSkip.accept(inc.idOf(r)); val k = pass.markSeen(rowSkip.drainSkipped()); kept += k; n += k }
                             writeMs += android.os.SystemClock.elapsedRealtime() - w0
                             n += batch.size
                             progress((n / 60_000f).coerceAtMost(0.95f), n)
@@ -1685,14 +1710,17 @@ class ProviderRepository @Inject constructor(
                                 if (n == 5_000) com.ultratv.tv.nativeapp.RemoteLog.flushNow()
                             }
                         }
+                    // Titres sautés (inchangés) : reçus, donc comptés pour la garde et le total.
+                    if (rowSkip != null) { val k = pass.markSeen(rowSkip.drainSkipped()); kept += k; n += k }
                     // Liste vide ou effondrée : exception DANS la transaction, rien n'est retiré (voir CatalogGuard).
                     guard(p, spec.kind, itemsBefore, n)
                     pass.keepCategories(spec.keepCats(p.id))
                     val removed = pass.finish()
-                    com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "${spec.kind}: ${pass.inserted} new, ${pass.updated} changed, $removed removed, ${n - pass.inserted - pass.updated} unchanged")
+                    com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "${spec.kind}: ${pass.inserted} new, ${pass.updated} changed, $removed removed, ${n - pass.inserted - pass.updated} unchanged (skipped=$kept)")
                   }
                 }
                 remember(hash)
+                if (rowSkip != null) rowSkips.save(skipKey, skipStamp, rowSkip.next)
             }
             return n
         }
