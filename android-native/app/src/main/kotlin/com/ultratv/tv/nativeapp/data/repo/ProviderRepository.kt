@@ -1662,14 +1662,28 @@ class ProviderRepository @Inject constructor(
                 db.withTransaction {
                   com.ultratv.tv.nativeapp.data.sync.SyncThread.backgroundSuspend {
                     val pass = inc.begin(db.openHelper.writableDatabase, p.id)
+                    // Mesure de la voie complète (liste modifiée) : attente des lots (analyse + conversion) contre écriture SQL,
+                    // et mémoire, toutes les 5 000 lignes — 12 min sur Fire Stick contre 3 s au banc (10 déc.) : où passe le temps ?
+                    val t0 = android.os.SystemClock.elapsedRealtime()
+                    var writeMs = 0L; var lastMark = t0; var nextLog = 5_000
                     // Catégories désactivées (langue masquée ou choix de l'utilisateur) : titres sautés ICI, avant toute
                     // écriture (ni base, ni index plein texte, ni guide). Une catégorie active est chargée EN ENTIER.
                     seq.filter { all || spec.catOf(it) == null || spec.catOf(it) in enabledSet }
                         .map { spec.withLang(it, langByCat[spec.catOf(it)].orEmpty()) }
                         .forEachBatchAhead(adaptive.state.value.auto.insertBatch) { batch ->
+                            val w0 = android.os.SystemClock.elapsedRealtime()
                             pass.write(batch)
+                            writeMs += android.os.SystemClock.elapsedRealtime() - w0
                             n += batch.size
                             progress((n / 60_000f).coerceAtMost(0.95f), n)
+                            if (n >= nextLog) {
+                                nextLog += 5_000
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                val rt = Runtime.getRuntime()
+                                com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "${spec.kind}: pass n=$n total=${now - t0}ms write=${writeMs}ms wait=${now - t0 - writeMs}ms last5k=${now - lastMark}ms batch=${batch.size} heapMb=${(rt.totalMemory() - rt.freeMemory()) / 1_048_576}/${rt.maxMemory() / 1_048_576}")
+                                lastMark = now
+                                if (n == 5_000) com.ultratv.tv.nativeapp.RemoteLog.flushNow()
+                            }
                         }
                     // Liste vide ou effondrée : exception DANS la transaction, rien n'est retiré (voir CatalogGuard).
                     guard(p, spec.kind, itemsBefore, n)

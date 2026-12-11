@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.22] — 2026-12-10 (Android) — mesure de la mise à jour lente
+
+### Diagnostic
+- Liste de films ou de séries MODIFIÉE chez le fournisseur : la voie complète a pris plus de 12 min sur le Fire Stick (3 s au banc pour 40 000 films). Relevé toutes les 5 000 lignes : temps total, temps d'écriture SQL, attente de l'analyse, mémoire utilisée (envoyé tout de suite au premier relevé).
+- Banc : 3e synchro « liste modifiée, aucun titre changé » ajoutée.
+
 ## [1.5.21] — 2026-12-10 (Android) — catégories de nouveau cliquables
 
 ### Corrigé

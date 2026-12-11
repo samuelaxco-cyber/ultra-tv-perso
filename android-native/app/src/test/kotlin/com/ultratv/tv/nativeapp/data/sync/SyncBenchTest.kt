@@ -171,6 +171,14 @@ class SyncBenchTest {
                 val t1 = System.currentTimeMillis()
                 r.repo.syncAll(r.providerId, force = true)
                 say("  %-52s %8d ms".format("2e synchro forcée (incrémentale, rien ne change)", System.currentTimeMillis() - t1))
+                // Liste modifiée sans titre changé (empreinte différente) : voie incrémentale complète, comme chez le fournisseur.
+                for (k in listOf("get_vod_streams", "get_series")) File(server.dir, "$k.json").let { f -> f.writeText(f.readText().removeSuffix("]") + " ]") }
+                val t2 = System.currentTimeMillis()
+                r.repo.syncAll(r.providerId, force = true)
+                val p2 = r.db.providerDao().byId(r.providerId)!!
+                say("  %-52s %8d ms".format("3e synchro forcée (liste modifiée, 0 titre changé)", System.currentTimeMillis() - t2))
+                say("  %-52s %8d ms".format("  dont films écrits", p2.lastVodSyncAt - t2))
+                say("  %-52s %8d ms".format("  dont séries écrites", p2.lastSeriesSyncAt - t2))
             }
         }
         File("build").also { it.mkdirs() }; File("build/sync-bench.txt").writeText(report.toString())
