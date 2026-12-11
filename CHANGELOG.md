@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.23] — 2026-12-10 (Android) — mise à jour rapide même quand la liste change
+
+### Corrigé
+- Liste de films / séries modifiée chez le fournisseur : 12 min et plus sur Fire Stick. Mesuré (1.5.22) : pour 5 000 films, écriture 3 s, LECTURE 86 s. Cause : le découpage des titres en mots (clé de tri, clé de regroupement, 3 fois par titre) COMPILAIT deux expressions régulières Unicode à chaque appel — gratuit sur la JVM du banc, ~17 ms par titre sur Fire Stick. Découpage réécrit sans expression régulière, résultat identique (test comparatif sur titres français, arabes, accentués, asiatiques).
+
 ## [1.5.22] — 2026-12-10 (Android) — mesure de la mise à jour lente
 
 ### Diagnostic

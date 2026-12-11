@@ -19,11 +19,30 @@ object FuzzySearch {
     }
 
     /** Minuscules, sans accents ni ponctuation, mots séparés ; arabe plié comme la recherche ([ArabicFold]). */
-    fun tokens(s: String): List<String> =
-        Normalizer.normalize(ArabicFold.fold(s), Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.isNotEmpty() }
+    fun tokens(s: String): List<String> {
+        // Appelé 3 fois par titre à la synchro (clé de tri, clé de regroupement) : AUCUNE expression régulière ici. Avant,
+        // deux Regex (\p{Mn}, [^\p{L}\p{N}]) étaient COMPILÉES à chaque appel : quasi gratuit sur la JVM du banc, mais
+        // ~17 ms par titre sur Fire Stick (ICU) — 30 000 films = 8 à 12 min de synchro quand la liste du fournisseur change.
+        // Même résultat : marques combinantes (Mn) retirées après NFD, mots = suites de lettres (L) et de chiffres (N).
+        val folded = ArabicFold.fold(s)
+        val text = if (folded.all { it.code < 128 }) folded else Normalizer.normalize(folded, Normalizer.Form.NFD)
+        val out = ArrayList<String>(8)
+        val sb = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            when (Character.getType(cp)) {
+                Character.NON_SPACING_MARK.toInt() -> Unit
+                Character.UPPERCASE_LETTER.toInt(), Character.LOWERCASE_LETTER.toInt(), Character.TITLECASE_LETTER.toInt(),
+                Character.MODIFIER_LETTER.toInt(), Character.OTHER_LETTER.toInt(),
+                Character.DECIMAL_DIGIT_NUMBER.toInt(), Character.LETTER_NUMBER.toInt(), Character.OTHER_NUMBER.toInt() -> sb.appendCodePoint(cp)
+                else -> if (sb.isNotEmpty()) { out += sb.toString(); sb.setLength(0) }
+            }
+        }
+        if (sb.isNotEmpty()) out += sb.toString()
+        return out
+    }
 
     /**
      * Ressemblance (0..1) entre la saisie et un titre : pour chaque mot saisi, le mot du titre le plus proche
