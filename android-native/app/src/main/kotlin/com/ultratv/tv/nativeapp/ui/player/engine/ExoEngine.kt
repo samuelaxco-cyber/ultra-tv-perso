@@ -632,7 +632,14 @@ private const val MAX_DROPPED_FRAMES_TO_NOTIFY = 50
 private class AudioOnlyFfmpegRenderersFactory(ctx: android.content.Context) : DefaultRenderersFactory(ctx) {
     /** Sortie audio de Media3, avec le recul de position des flux aux horodatages qui repartent en arrière (voir [JumpTolerantAudioSink]). */
     override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? =
-        super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)?.let { JumpTolerantAudioSink(it) }
+        // Comme Media3 (DefaultRenderersFactory.buildAudioSink), plus la réduction 5.1 / 7.1 → stéréo de l'app (voir StereoDownmixProcessor).
+        JumpTolerantAudioSink(
+            androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                .setAudioProcessors(arrayOf(StereoDownmixProcessor()))
+                .build(),
+        )
 
     override fun buildVideoRenderers(
         context: android.content.Context,

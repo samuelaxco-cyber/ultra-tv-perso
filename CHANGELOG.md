@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.30] — 2026-12-12 (Android) — son 5.1 ramené en stéréo par l'app
+
+### Corrigé (à confirmer sur l'appareil)
+- Son « dans une boîte de conserve, et moins fort » (A Frozen Christmas 2, Fire Stick 4K + Samsung + barre de son) : le son 5.1 / 7.1 décodé par l'app (FFmpeg : AAC, AC-3, E-AC-3…) était remis tel quel au système, qui le réduisait en stéréo en perdant la voix du centre (hypothèse, le relevé de 1.5.27 ne donnait pas les canaux). Exo réduit maintenant lui-même 6 et 8 canaux en stéréo (ITU-R BS.775 : centre et arrières à 0,707, caisson omis, gain 0,7, écrêtage). Mono et stéréo inchangés. Journal : « audio downmix 6ch -> stereo ».
+
 ## [1.5.29] — 2026-12-12 (Android) — relevé du son
 
 ### Diagnostic
