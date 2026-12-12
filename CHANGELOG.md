@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.31] — 2026-12-12 (Android) — « Ajuster » sur les films 2,39:1
+
+### Corrigé (à confirmer sur l'appareil)
+- Film « Sonnet » (3840x1608 HEVC HDR10, Exo) : « Ajuster » et « Remplir » donnaient la même image plein écran. Hypothèse : le conteneur déclare un format 16:9 (rapport de pixel non carré) que Media3 applique, étirant l'image 2,39:1 à tout l'écran. Une image d'au moins 1920 de large est maintenant affichée en pixels carrés (bandes noires en « Ajuster ») ; l'anamorphose réelle (DVD 720, HDV 1440) reste appliquée. Journal : rapport de pixel dans le relevé (« par= ») et ligne « aspect source … » quand il n'est pas carré.
+
 ## [1.5.30] — 2026-12-12 (Android) — son 5.1 ramené en stéréo par l'app
 
 ### Corrigé (à confirmer sur l'appareil)

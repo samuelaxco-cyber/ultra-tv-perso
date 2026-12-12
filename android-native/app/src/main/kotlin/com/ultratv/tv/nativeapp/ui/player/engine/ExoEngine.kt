@@ -446,7 +446,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         val ci = v.colorInfo
         val c = player.videoDecoderCounters?.also { it.ensureUpdated() }
         "mime=${v.sampleMimeType} codecs=${v.codecs} transfer=${ci?.colorTransfer} space=${ci?.colorSpace} range=${ci?.colorRange} static=${ci?.hdrStaticInfo != null}" +
-            " ts=$tsFlags il=${interlaced()} dec=${videoDecoderName ?: "-"} size=${v.width}x${v.height} fr=${v.frameRate}" +
+            " ts=$tsFlags il=${interlaced()} dec=${videoDecoderName ?: "-"} size=${v.width}x${v.height} par=${v.pixelWidthHeightRatio} fr=${v.frameRate}" +
             (c?.let { " rendered=${it.renderedOutputBufferCount} skipped=${it.skippedOutputBufferCount} dropped=${it.droppedBufferCount} maxDropRun=${it.maxConsecutiveDroppedBufferCount} inits=${it.decoderInitCount}" } ?: "") +
             " adec=${audioDecoderName ?: "-"} amime=${player.audioFormat?.sampleMimeType ?: "-"}" +
             // Son : canaux, fréquence, débit, langue de la piste jouée, nombre de pistes (diagnostic « le son sort mal », 12 déc.).

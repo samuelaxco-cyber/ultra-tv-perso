@@ -59,4 +59,13 @@ class AspectPlayerViewTest {
         assertEquals(1f, surface.scaleX, 0.001f)
         assertEquals(1f, surface.scaleY, 0.001f)
     }
+
+    /** « Sonnet » : 3840x1608 déclaré 16:9 par le conteneur -> 2,39:1 gardé ; l'anamorphose SD / HDV reste appliquée. */
+    @Test fun declaredPixelRatioIgnoredOnWideFrames() {
+        assertEquals(3840f / 1608f, AspectPolicy.sourceRatio(3840, 1608, (16f / 9f) / (3840f / 1608f)), 1e-4f)
+        assertEquals(1920f / 1080f, AspectPolicy.sourceRatio(1920, 1080, 1f), 1e-4f)
+        assertEquals(16f / 9f, AspectPolicy.sourceRatio(720, 576, (16f / 9f) / (720f / 576f)), 1e-3f)
+        assertEquals(16f / 9f, AspectPolicy.sourceRatio(1440, 1080, 4f / 3f), 1e-3f)
+        assertEquals(0f, AspectPolicy.sourceRatio(0, 0, 1f), 0f)
+    }
 }
