@@ -317,7 +317,11 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
     override fun colorDebug(): String? = runCatching {
         val s = mp.media?.stats
         val v = mp.currentVideoTrack
-        "vlc codec=${v?.codec} orig=${v?.originalCodec} size=${v?.width}x${v?.height} deint=${config.deinterlace} decoded=${s?.decodedVideo} displayed=${s?.displayedPictures} lost=${s?.lostPictures}"
+        "vlc codec=${v?.codec} orig=${v?.originalCodec} size=${v?.width}x${v?.height} deint=${config.deinterlace} decoded=${s?.decodedVideo} displayed=${s?.displayedPictures} lost=${s?.lostPictures}" +
+            // Son : pistes audio (codec, canaux, fréquence), tampons joués / perdus (diagnostic « le son sort mal », 12 déc.).
+            (mp.media?.let { m -> (0 until m.trackCount).mapNotNull { m.getTrack(it) as? org.videolan.libvlc.interfaces.IMedia.AudioTrack }
+                .joinToString(prefix = " audio=[", postfix = "]") { a -> "${a.codec}/${a.channels}ch/${a.rate}Hz/${a.language}" } } ?: "") +
+            " adecoded=${s?.decodedAudio} aplayed=${s?.playedAbuffers} alost=${s?.lostAbuffers} atrack=${cache.audio.selected}"
     }.getOrNull()
 
     private fun readStats(): EngineStats {

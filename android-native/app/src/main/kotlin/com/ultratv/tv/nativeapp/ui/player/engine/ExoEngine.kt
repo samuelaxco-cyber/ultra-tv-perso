@@ -448,7 +448,10 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         "mime=${v.sampleMimeType} codecs=${v.codecs} transfer=${ci?.colorTransfer} space=${ci?.colorSpace} range=${ci?.colorRange} static=${ci?.hdrStaticInfo != null}" +
             " ts=$tsFlags il=${interlaced()} dec=${videoDecoderName ?: "-"} size=${v.width}x${v.height} fr=${v.frameRate}" +
             (c?.let { " rendered=${it.renderedOutputBufferCount} skipped=${it.skippedOutputBufferCount} dropped=${it.droppedBufferCount} maxDropRun=${it.maxConsecutiveDroppedBufferCount} inits=${it.decoderInitCount}" } ?: "") +
-            " adec=${audioDecoderName ?: "-"} amime=${player.audioFormat?.sampleMimeType ?: "-"} pos=${player.currentPosition}" +
+            " adec=${audioDecoderName ?: "-"} amime=${player.audioFormat?.sampleMimeType ?: "-"}" +
+            // Son : canaux, fréquence, débit, langue de la piste jouée, nombre de pistes (diagnostic « le son sort mal », 12 déc.).
+            (player.audioFormat?.let { a -> " acodecs=${a.codecs} ach=${a.channelCount} arate=${a.sampleRate} abr=${a.bitrate} apcm=${a.pcmEncoding} alang=${a.language}" } ?: "") +
+            " atracks=${runCatching { tracks(C.TRACK_TYPE_AUDIO).size }.getOrDefault(-1)} vol=${player.volume} speed=${player.playbackParameters.speed} pos=${player.currentPosition}" +
             (player.audioDecoderCounters?.also { it.ensureUpdated() }?.let { " arendered=${it.renderedOutputBufferCount} askipped=${it.skippedOutputBufferCount}" } ?: "")
     }.getOrNull()
 

@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.29] — 2026-12-12 (Android) — relevé du son
+
+### Diagnostic
+- « Le son sort mal » (A Frozen Christmas 2, 12 déc.) : relevé 1.5.27 = vidéo H.264 High 10 4K, son AAC décodé par FFmpeg à cadence normale, mais rien sur les canaux, la fréquence ni le débit. Relevé des films et du direct : canaux, fréquence, débit, langue, nombre de pistes audio, volume et vitesse (Exo) ; pistes audio et tampons joués / perdus (VLC).
+
 ## [1.5.28] — 2026-12-10 (Android) — détecteur d'écran noir sur SurfaceView, VLC en HDR
 
 ### Corrigé
