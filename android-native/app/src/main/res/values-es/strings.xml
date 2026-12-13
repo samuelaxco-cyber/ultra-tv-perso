@@ -2111,9 +2111,11 @@
     <string name="ds_all_movies_chip">Todas las películas</string>
     <string name="ds_all_series_chip">Todas las series</string>
     <string name="tvbtn_label">Botón «En directo»: abre la guía</string>
-    <string name="tvbtn_hint">El botón de TV del mando abre la guía de Ultra TV. Active «Ultra TV — botón TV» en los ajustes de Accesibilidad del sistema (OK los abre).</string>
+    <string name="tvbtn_hint">El botón de TV del mando abre la guía de Ultra TV. OK lo activa (la depuración ADB debe estar activada en Opciones de desarrollador; elija «Permitir» en la TV).</string>
     <string name="tvbtn_on">Activado</string>
     <string name="tvbtn_off">Desactivado — OK para activar</string>
     <string name="tvbtn_service_label">Ultra TV — botón TV</string>
     <string name="tvbtn_service_desc">Abre la guía de Ultra TV al pulsar el botón «En directo» (TV) del mando. No lee nada de la pantalla; las demás teclas pasan normalmente.</string>
+    <string name="tvbtn_working">Activando… elija «Permitir» en la TV</string>
+    <string name="tvbtn_failed">Error — active la depuración ADB (Opciones de desarrollador) y pulse OK</string>
 </resources>

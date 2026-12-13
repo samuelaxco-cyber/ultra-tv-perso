@@ -32,6 +32,8 @@ mediarouter = "1.9.0"
 play-cast = "23.0.0"
 
 [libraries]
+# ADB vers l'appareil lui-même (activation du bouton « Direct » sur Fire TV, 1.5.43).
+dadb = { module = "dev.mobile:dadb", version = "1.2.10" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar-jdk-libs" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
 compose-ui = { module = "androidx.compose.ui:ui" }

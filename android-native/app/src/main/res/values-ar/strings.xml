@@ -2180,9 +2180,11 @@
     <string name="ds_all_movies_chip">كل الأفلام</string>
     <string name="ds_all_series_chip">كل المسلسلات</string>
     <string name="tvbtn_label">زر «مباشر»: يفتح الدليل</string>
-    <string name="tvbtn_hint">زر التلفاز في جهاز التحكم يفتح دليل Ultra TV. فعّل «Ultra TV — زر التلفاز» في إعدادات إمكانية الوصول في النظام (OK يفتحها).</string>
+    <string name="tvbtn_hint">زر التلفاز في جهاز التحكم يفتح دليل Ultra TV. OK يفعّله (يجب تفعيل تصحيح ADB في خيارات المطوّر؛ اختر «السماح» على التلفاز).</string>
     <string name="tvbtn_on">مفعّل</string>
     <string name="tvbtn_off">متوقف — OK للتفعيل</string>
     <string name="tvbtn_service_label">Ultra TV — زر التلفاز</string>
     <string name="tvbtn_service_desc">يفتح دليل Ultra TV عند الضغط على زر «مباشر» (التلفاز) في جهاز التحكم. لا يقرأ أي محتوى من الشاشة؛ تمرّ باقي الأزرار كالمعتاد.</string>
+    <string name="tvbtn_working">جارٍ التفعيل… اختر «السماح» على التلفاز</string>
+    <string name="tvbtn_failed">فشل — فعّل تصحيح ADB (خيارات المطوّر) ثم OK</string>
 </resources>

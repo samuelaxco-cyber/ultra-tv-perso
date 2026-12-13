@@ -311,6 +311,7 @@ dependencies {
     if (ffmpegLgpl.exists()) implementation(files(ffmpegLgpl)) else implementation(libs.media3.ffmpeg.decoder)
 
     implementation(libs.okhttp)
+    implementation(libs.dadb)
     // DNS personnalisé (Réglages › Lecture › DNS) : DNS-over-HTTPS, Apache-2.0 comme OkHttp.
     implementation(libs.okhttp.dnsoverhttps)
     // VPN WireGuard de l'appli (Réglages › Réseau › VPN) : tunnel limité à Ultra TV.

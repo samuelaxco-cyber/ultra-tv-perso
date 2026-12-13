@@ -2119,9 +2119,11 @@
     <string name="ds_all_movies_chip">Tous les films</string>
     <string name="ds_all_series_chip">Toutes les séries</string>
     <string name="tvbtn_label">Bouton « Direct » : ouvre le guide</string>
-    <string name="tvbtn_hint">Le bouton télé de la télécommande ouvre le guide d’Ultra TV. Activez « Ultra TV — bouton télé » dans les réglages Accessibilité du système (OK les ouvre).</string>
+    <string name="tvbtn_hint">Le bouton télé de la télécommande ouvre le guide d’Ultra TV. OK l’active (le Débogage ADB doit être activé dans Options pour les développeurs ; choisissez « Autoriser » sur la télé).</string>
     <string name="tvbtn_on">Activé</string>
     <string name="tvbtn_off">Désactivé — OK pour l’activer</string>
     <string name="tvbtn_service_label">Ultra TV — bouton télé</string>
     <string name="tvbtn_service_desc">Ouvre le guide d’Ultra TV quand vous appuyez sur le bouton « Direct » (télé) de la télécommande. Ne lit rien à l’écran ; toutes les autres touches passent normalement.</string>
+    <string name="tvbtn_working">Activation… choisissez « Autoriser » sur la télé</string>
+    <string name="tvbtn_failed">Échec — activez le Débogage ADB (Options pour les développeurs), puis OK</string>
 </resources>

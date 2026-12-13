@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.43] — 2026-12-12 (Android) — bouton « Direct » activable depuis l'appli
+
+### Corrigé
+- Réglages › Personnalisation › « Bouton « Direct » : ouvre le guide » : OK active le service directement, sans ordinateur. Fire OS 6 ne montre pas ce service dans Accessibilité (appli installée hors Appstore) ; l'appli passe par l'ADB de l'appareil lui-même (Débogage ADB activé dans Options pour les développeurs) et la télé demande une fois « Autoriser le débogage ? ». En cas d'échec, la ligne le dit.
+
 ## [1.5.42] — 2026-12-12 (Android) — ▼ reste dans la colonne de la grille des films et séries
 
 ### Corrigé

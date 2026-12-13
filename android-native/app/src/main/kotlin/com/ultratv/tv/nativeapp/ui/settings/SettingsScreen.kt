@@ -117,6 +117,8 @@ import com.ultratv.tv.nativeapp.i18n.tvButtonLabel
 import com.ultratv.tv.nativeapp.i18n.tvButtonHint
 import com.ultratv.tv.nativeapp.i18n.tvButtonOn
 import com.ultratv.tv.nativeapp.i18n.tvButtonOff
+import com.ultratv.tv.nativeapp.i18n.tvButtonWorking
+import com.ultratv.tv.nativeapp.i18n.tvButtonFailed
 import com.ultratv.tv.nativeapp.i18n.screenEdgesLabel
 import com.ultratv.tv.nativeapp.i18n.screenEdgesName
 import com.ultratv.tv.nativeapp.i18n.updateChannel
@@ -922,7 +924,22 @@ private fun DisplayPane(vm: SettingsViewModel, panes: SettingsPanesViewModel, ap
             val ctx = androidx.compose.ui.platform.LocalContext.current
             var tvBtnOn by remember { mutableStateOf(com.ultratv.tv.nativeapp.tvbutton.TvButton.enabled(ctx)) }
             androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { tvBtnOn = com.ultratv.tv.nativeapp.tvbutton.TvButton.enabled(ctx); kotlinx.coroutines.delay(2_000) } }
-            PrefRow(D.tvButtonLabel, if (tvBtnOn) D.tvButtonOn else D.tvButtonOff, hint = D.tvButtonHint) { com.ultratv.tv.nativeapp.tvbutton.TvButton.openSystemSettings(ctx) }
+            // Fire OS ne liste pas ce service dans Accessibilité : OK l'active par l'ADB de l'appareil (Débogage ADB activé),
+            // sinon ouvre les réglages du système.
+            var tvBtnWork by remember { mutableStateOf<String?>(null) }
+            val tvScope = androidx.compose.runtime.rememberCoroutineScope()
+            PrefRow(D.tvButtonLabel, tvBtnWork ?: if (tvBtnOn) D.tvButtonOn else D.tvButtonOff, hint = D.tvButtonHint) {
+                if (tvBtnOn) com.ultratv.tv.nativeapp.tvbutton.TvButton.openSystemSettings(ctx)
+                else if (tvBtnWork == null) {
+                    tvBtnWork = D.tvButtonWorking
+                    tvScope.launch {
+                        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.ultratv.tv.nativeapp.tvbutton.SelfAdb.enableTvButton(ctx) }
+                        kotlinx.coroutines.delay(800)
+                        tvBtnOn = com.ultratv.tv.nativeapp.tvbutton.TvButton.enabled(ctx)
+                        tvBtnWork = if (r is com.ultratv.tv.nativeapp.tvbutton.SelfAdb.Result.Done && tvBtnOn) null else D.tvButtonFailed
+                    }
+                }
+            }
         }
         // (« Colonne des chaînes du guide » retiré : largeur normale pour tous, un réglage de moins.)
         SwitchPrefRow(D.launchAtBoot, p.launchAtBoot) { app.setLaunchAtBoot(it) }
