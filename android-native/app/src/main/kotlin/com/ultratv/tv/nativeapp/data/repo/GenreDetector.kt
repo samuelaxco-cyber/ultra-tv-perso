@@ -74,7 +74,23 @@ class GenreDetector @Inject constructor(private val dao: GenreDao) {
             if (!currentCoroutineContextActive()) break
             if (pauseMs > 0) delay(pauseMs)
         }
+        rebuildLists(providerId, kind)
         return processed
+    }
+
+    /**
+     * Listes Ultra TV (Nouveautés, Populaires, Les mieux notés, décennies) : refaites en entier à chaque passage, en
+     * quelques requêtes SQL (elles dépendent de la date du jour et des fiches TMDB lues depuis).
+     */
+    suspend fun rebuildLists(providerId: Long, kind: String, nowMs: Long = System.currentTimeMillis()) {
+        val movies = kind == "MOVIE"
+        val w = CatalogLists.newWindow(nowMs)
+        dao.deleteLists(providerId, kind)
+        if (movies) { dao.insertDecadesMovies(providerId); dao.insertNewMovies(providerId, w.from, w.to, w.minYear) }
+        else { dao.insertDecadesSeries(providerId); dao.insertNewSeries(providerId, w.from, w.to, w.minYear) }
+        val top = CatalogLists.topThreshold(movies)
+        dao.insertTop(providerId, kind, top.first, top.second)
+        dao.insertPopular(providerId, kind, CatalogLists.POPULAR_SIZE)
     }
 
     private suspend fun currentCoroutineContextActive() = kotlin.coroutines.coroutineContext[Job]?.isActive != false
@@ -85,6 +101,8 @@ class GenreDetector @Inject constructor(private val dao: GenreDao) {
 
         /** Lignes de jointure d'un titre (au moins une : « Autres » si rien n'est reconnu). */
         fun entitiesFor(providerId: Long, kind: String, r: GenreSource): List<TitleGenreEntity> =
-            GenreGrouping.classify(r.tmdbGenreIds, r.origLang, r.genre, r.vodGenre).map { TitleGenreEntity(providerId, kind, r.remoteId, it.name, r.mask) }
+            GenreGrouping.classify(r.tmdbGenreIds, r.origLang, r.genre, r.vodGenre).map { TitleGenreEntity(providerId, kind, r.remoteId, it.name, r.mask) } +
+                UltraThemes.themesOf(r.keywords).map { TitleGenreEntity(providerId, kind, r.remoteId, it, r.mask) } +
+                listOfNotNull(UltraThemes.originOf(r.countries, r.origLang)).map { TitleGenreEntity(providerId, kind, r.remoteId, it, r.mask) }
     }
 }

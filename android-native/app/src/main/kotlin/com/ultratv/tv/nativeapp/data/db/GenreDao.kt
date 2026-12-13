@@ -31,6 +31,36 @@ data class TitleGenreEntity(
     @ColumnInfo(defaultValue = "0") val lvl: Int = 0,
 )
 
+/**
+ * Fiche légère d'un titre, tirée d'UNE recherche TMDB (le résultat de recherche porte déjà genres, date de sortie, note,
+ * nombre de votes et popularité) : sert aux catégories Ultra TV (genres, Nouveautés, Populaires, Les mieux notés,
+ * décennies), indépendantes du fournisseur. [tmdbId] null = titre introuvable chez TMDB (pas redemandé).
+ */
+@Entity(tableName = "title_meta", primaryKeys = ["providerId", "kind", "remoteId"])
+data class TitleMetaEntity(
+    val providerId: Long,
+    /** "MOVIE" ou "SERIES". */
+    val kind: String,
+    val remoteId: String,
+    val tmdbId: Int?,
+    val genreIds: String?,
+    /** AAAA-MM-JJ (sortie en salle, ou première diffusion d'une série). */
+    val releaseDate: String?,
+    val vote: Double?,
+    val votes: Int?,
+    val popularity: Double?,
+    val fetchedAt: Long,
+    /** Langue originale TMDB (« fr », « ko »…). */
+    val origLang: String? = null,
+    /** Pays d'origine (codes ISO, le principal d'abord), séparés par des virgules. */
+    val countries: String? = null,
+    /** Mots-clés TMDB en minuscules, séparés par « | » (thèmes : Noël, super-héros…). */
+    val keywords: String? = null,
+)
+
+/** Titre à enrichir : nom brut et année du fournisseur (même requête que la fiche TMDB). */
+data class MetaPending(val remoteId: String, val name: String, val year: Int?)
+
 /** Données brutes d'un titre à classer. [mask] est calculé en SQL (même expression que le test de péremption). */
 data class GenreSource(
     val id: Long,
@@ -40,6 +70,8 @@ data class GenreSource(
     val tmdbGenreIds: String?,
     val origLang: String?,
     val mask: Int,
+    val keywords: String? = null,
+    val countries: String? = null,
 )
 
 /** Genre automatique d'un titre (lecture pour « Parce que vous avez regardé »). */
@@ -53,26 +85,28 @@ interface GenreDao {
     // Titres à (re)classer : aucune ligne de genre au niveau de données actuel (nouveau titre, ou donnée apparue depuis).
     // Pagination par clé (id > :afterId) : chaque lot repart de l'index, jamais d'OFFSET.
     @Query("""
-        SELECT m.id AS id, m.remoteId AS remoteId, m.genre AS genre, v.genre AS vodGenre, t.genreIds AS tmdbGenreIds, t.originalLanguage AS origLang,
-          (CASE WHEN TRIM(COALESCE(m.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(v.genre, '')) != '' THEN 2 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END) AS mask
+        SELECT m.id AS id, m.remoteId AS remoteId, m.genre AS genre, v.genre AS vodGenre, COALESCE(NULLIF(TRIM(t.genreIds), ''), x.genreIds) AS tmdbGenreIds, COALESCE(t.originalLanguage, x.origLang) AS origLang, x.keywords AS keywords, x.countries AS countries,
+          (CASE WHEN TRIM(COALESCE(m.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(v.genre, '')) != '' THEN 2 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END + CASE WHEN x.remoteId IS NOT NULL THEN 8 ELSE 0 END) AS mask
         FROM movie m
         LEFT JOIN vod_info v ON v.providerId = m.providerId AND v.remoteId = m.remoteId
         LEFT JOIN tmdb_info t ON t.kind = 'movie' AND t.providerId = m.providerId AND t.remoteId = m.remoteId
+        LEFT JOIN title_meta x ON x.providerId = m.providerId AND x.kind = 'MOVIE' AND x.remoteId = m.remoteId
         WHERE m.providerId = :pid AND m.id > :afterId
         AND NOT EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId
-          AND g.lvl = (CASE WHEN TRIM(COALESCE(m.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(v.genre, '')) != '' THEN 2 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END))
+          AND g.lvl = (CASE WHEN TRIM(COALESCE(m.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(v.genre, '')) != '' THEN 2 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END + CASE WHEN x.remoteId IS NOT NULL THEN 8 ELSE 0 END))
         ORDER BY m.id LIMIT :limit
     """)
     suspend fun pendingMovies(pid: Long, afterId: Long, limit: Int): List<GenreSource>
 
     @Query("""
-        SELECT s.id AS id, s.remoteId AS remoteId, s.genre AS genre, NULL AS vodGenre, t.genreIds AS tmdbGenreIds, t.originalLanguage AS origLang,
-          (CASE WHEN TRIM(COALESCE(s.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END) AS mask
+        SELECT s.id AS id, s.remoteId AS remoteId, s.genre AS genre, NULL AS vodGenre, COALESCE(NULLIF(TRIM(t.genreIds), ''), x.genreIds) AS tmdbGenreIds, COALESCE(t.originalLanguage, x.origLang) AS origLang, x.keywords AS keywords, x.countries AS countries,
+          (CASE WHEN TRIM(COALESCE(s.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END + CASE WHEN x.remoteId IS NOT NULL THEN 8 ELSE 0 END) AS mask
         FROM series s
         LEFT JOIN tmdb_info t ON t.kind = 'tv' AND t.providerId = s.providerId AND t.remoteId = s.remoteId
+        LEFT JOIN title_meta x ON x.providerId = s.providerId AND x.kind = 'SERIES' AND x.remoteId = s.remoteId
         WHERE s.providerId = :pid AND s.id > :afterId
         AND NOT EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = s.providerId AND g.kind = 'SERIES' AND g.remoteId = s.remoteId
-          AND g.lvl = (CASE WHEN TRIM(COALESCE(s.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END))
+          AND g.lvl = (CASE WHEN TRIM(COALESCE(s.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END + CASE WHEN x.remoteId IS NOT NULL THEN 8 ELSE 0 END))
         ORDER BY s.id LIMIT :limit
     """)
     suspend fun pendingSeries(pid: Long, afterId: Long, limit: Int): List<GenreSource>
@@ -112,4 +146,86 @@ interface GenreDao {
 
     @Query("DELETE FROM title_genre WHERE providerId = :pid")
     suspend fun deleteForProvider(pid: Long)
+
+    // ── Fiches légères TMDB (catégories Ultra TV) ──────────────────────────────────────────────────────────────────────
+    /** Titres sans fiche légère, les plus récemment ajoutés d'abord (une copie par groupe de versions). */
+    @Query("SELECT m.remoteId AS remoteId, m.name AS name, m.year AS year FROM movie m WHERE m.providerId = :pid AND m.repAll = 1 AND NOT EXISTS (SELECT 1 FROM title_meta x WHERE x.providerId = m.providerId AND x.kind = 'MOVIE' AND x.remoteId = m.remoteId) ORDER BY m.addedKey DESC, m.id DESC LIMIT :limit")
+    suspend fun metaPendingMovies(pid: Long, limit: Int): List<MetaPending>
+
+    @Query("SELECT s.remoteId AS remoteId, s.name AS name, s.year AS year FROM series s WHERE s.providerId = :pid AND s.repAll = 1 AND NOT EXISTS (SELECT 1 FROM title_meta x WHERE x.providerId = s.providerId AND x.kind = 'SERIES' AND x.remoteId = s.remoteId) ORDER BY s.addedKey DESC, s.id DESC LIMIT :limit")
+    suspend fun metaPendingSeries(pid: Long, limit: Int): List<MetaPending>
+
+    @Query("SELECT COUNT(*) FROM movie m WHERE m.providerId = :pid AND m.repAll = 1")
+    suspend fun metaTotalMovies(pid: Long): Int
+
+    @Query("SELECT COUNT(*) FROM series s WHERE s.providerId = :pid AND s.repAll = 1")
+    suspend fun metaTotalSeries(pid: Long): Int
+
+    @Query("SELECT COUNT(*) FROM title_meta WHERE providerId = :pid AND kind = :kind")
+    suspend fun metaDone(pid: Long, kind: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMeta(rows: List<TitleMetaEntity>)
+
+    @Query("DELETE FROM title_meta WHERE providerId = :pid")
+    suspend fun deleteMetaForProvider(pid: Long)
+
+    // ── Listes Ultra TV (lignes de title_genre avec lvl = -1, refaites à chaque passage du détecteur) ──────────────────
+    @Query("DELETE FROM title_genre WHERE providerId = :pid AND kind = :kind AND lvl = -1")
+    suspend fun deleteLists(pid: Long, kind: String)
+
+    /** Année de sortie : date TMDB si connue, sinon année du fournisseur. Décennies (D_2020…) et classiques (D_OLD). */
+    @Query("""
+        INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl)
+        SELECT m.providerId, 'MOVIE', m.remoteId,
+          CASE WHEN y >= 2020 THEN 'D_2020' WHEN y >= 2010 THEN 'D_2010' WHEN y >= 2000 THEN 'D_2000' WHEN y >= 1990 THEN 'D_1990' WHEN y >= 1980 THEN 'D_1980' ELSE 'D_OLD' END, -1
+        FROM (SELECT m.providerId AS providerId, m.remoteId AS remoteId, COALESCE(CAST(NULLIF(SUBSTR(x.releaseDate, 1, 4), '') AS INTEGER), m.year) AS y
+              FROM movie m LEFT JOIN title_meta x ON x.providerId = m.providerId AND x.kind = 'MOVIE' AND x.remoteId = m.remoteId
+              WHERE m.providerId = :pid) m
+        WHERE y BETWEEN 1900 AND 2100
+    """)
+    suspend fun insertDecadesMovies(pid: Long)
+
+    @Query("""
+        INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl)
+        SELECT m.providerId, 'SERIES', m.remoteId,
+          CASE WHEN y >= 2020 THEN 'D_2020' WHEN y >= 2010 THEN 'D_2010' WHEN y >= 2000 THEN 'D_2000' WHEN y >= 1990 THEN 'D_1990' WHEN y >= 1980 THEN 'D_1980' ELSE 'D_OLD' END, -1
+        FROM (SELECT s.providerId AS providerId, s.remoteId AS remoteId, COALESCE(CAST(NULLIF(SUBSTR(x.releaseDate, 1, 4), '') AS INTEGER), s.year) AS y
+              FROM series s LEFT JOIN title_meta x ON x.providerId = s.providerId AND x.kind = 'SERIES' AND x.remoteId = s.remoteId
+              WHERE s.providerId = :pid) m
+        WHERE y BETWEEN 1900 AND 2100
+    """)
+    suspend fun insertDecadesSeries(pid: Long)
+
+    /** Nouveautés : sortie TMDB entre [from] et [to] (AAAA-MM-JJ) ; sans date TMDB, année du fournisseur ≥ [minYear]. */
+    @Query("""
+        INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl)
+        SELECT m.providerId, 'MOVIE', m.remoteId, 'L_NEW', -1 FROM movie m
+        LEFT JOIN title_meta x ON x.providerId = m.providerId AND x.kind = 'MOVIE' AND x.remoteId = m.remoteId
+        WHERE m.providerId = :pid AND (CASE WHEN COALESCE(x.releaseDate, '') != '' THEN x.releaseDate BETWEEN :from AND :to ELSE COALESCE(m.year, 0) >= :minYear END)
+    """)
+    suspend fun insertNewMovies(pid: Long, from: String, to: String, minYear: Int)
+
+    @Query("""
+        INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl)
+        SELECT s.providerId, 'SERIES', s.remoteId, 'L_NEW', -1 FROM series s
+        LEFT JOIN title_meta x ON x.providerId = s.providerId AND x.kind = 'SERIES' AND x.remoteId = s.remoteId
+        WHERE s.providerId = :pid AND (CASE WHEN COALESCE(x.releaseDate, '') != '' THEN x.releaseDate BETWEEN :from AND :to ELSE COALESCE(s.year, 0) >= :minYear END)
+    """)
+    suspend fun insertNewSeries(pid: Long, from: String, to: String, minYear: Int)
+
+    /** Les mieux notés : note TMDB ≥ [minVote] sur au moins [minVotes] votes. */
+    @Query("INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl) SELECT providerId, kind, remoteId, 'L_TOP', -1 FROM title_meta WHERE providerId = :pid AND kind = :kind AND vote >= :minVote AND votes >= :minVotes")
+    suspend fun insertTop(pid: Long, kind: String, minVote: Double, minVotes: Int)
+
+    /** Populaires : les [limit] titres les plus populaires chez TMDB (popularité lue à l'enrichissement). */
+    @Query("INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl) SELECT providerId, kind, remoteId, 'L_POP', -1 FROM title_meta WHERE providerId = :pid AND kind = :kind AND popularity > 0 ORDER BY popularity DESC LIMIT :limit")
+    suspend fun insertPopular(pid: Long, kind: String, limit: Int)
+
+    // ── Catégories combinées (voir CatalogLists.Combo) : nombre de titres, une copie par groupe de versions ──────────────
+    @Query("SELECT COUNT(*) FROM movie m WHERE m.providerId = :pid AND m.repAll = 1 AND (:n1 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre IN (:g1))) AND (:n2 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre IN (:g2))) AND (:n3 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre IN (:g3))) AND (:n4 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre IN (:g4))) AND (:n5 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre IN (:g5)))")
+    fun observeComboCountMovies(pid: Long, g1: List<String>, n1: Int, g2: List<String>, n2: Int, g3: List<String>, n3: Int, g4: List<String>, n4: Int, g5: List<String>, n5: Int): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM series m WHERE m.providerId = :pid AND m.repAll = 1 AND (:n1 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre IN (:g1))) AND (:n2 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre IN (:g2))) AND (:n3 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre IN (:g3))) AND (:n4 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre IN (:g4))) AND (:n5 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre IN (:g5)))")
+    fun observeComboCountSeries(pid: Long, g1: List<String>, n1: Int, g2: List<String>, n2: Int, g3: List<String>, n3: Int, g4: List<String>, n4: Int, g5: List<String>, n5: Int): Flow<Int>
 }

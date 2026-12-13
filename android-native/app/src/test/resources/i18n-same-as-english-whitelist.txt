@@ -166,3 +166,6 @@ fr|replay_minutes
 es|replay_minutes
 fr|dg_ch_sort_az
 es|dg_ch_sort_az
+fr|cat_theme_zombie
+fr|cat_theme_prison
+fr|cat_origin_quebec

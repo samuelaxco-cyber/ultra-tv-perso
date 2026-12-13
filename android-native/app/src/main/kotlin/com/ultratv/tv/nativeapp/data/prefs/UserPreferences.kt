@@ -183,9 +183,9 @@ data class UserPrefs(
     /** Mode simple : grandes tuiles à la place de l'accueil (surchargé PAR PROFIL, voir ProfilePrefs.simpleMode). */
     val simpleMode: Boolean = true,
     // ── Écrans Films / Séries ──
-    /** Source des catégories : "genres" (genres automatiques) | "provider" (catégories du fournisseur). */
+    /** Source des catégories : "genres" (catégories Ultra TV, par défaut depuis 1.5.47) | "provider" (catégories du fournisseur). */
     // Films et Séries s'ouvrent sur les catégories du fournisseur ; les genres automatiques restent au choix.
-    val catalogSource: String = "provider",
+    val catalogSource: String = "genres",
     /** Affichage : "split" (liste de catégories + grille) | "rows" (rangées par catégorie). */
     val catalogLayout: String = "split",
     /** Colonnes de la grille : 0 = auto, sinon 4 / 5 / 6. */
@@ -368,7 +368,7 @@ class UserPreferencesStore @Inject constructor(
             homeOrder = p[Keys.homeOrder] ?: "", homeHidden = p[Keys.homeHidden] ?: "", startScreen = p[Keys.startScreen] ?: "", lastScreen = p[Keys.lastScreen] ?: "",
             sportSection = p[Keys.sportSection] ?: false,
             tvHomeChannels = p[Keys.tvHomeChannels],
-            catalogSource = p[Keys.catalogSource] ?: "provider", catalogLayout = p[Keys.catalogLayout] ?: "split",
+            catalogSource = p[Keys.catalogSource] ?: "genres", catalogLayout = p[Keys.catalogLayout] ?: "split",
             catalogColumns = p[Keys.catalogColumns] ?: 0, catalogSort = p[Keys.catalogSort] ?: 0, catalogFlat = p[Keys.catalogFlat] ?: false,
         )
     }

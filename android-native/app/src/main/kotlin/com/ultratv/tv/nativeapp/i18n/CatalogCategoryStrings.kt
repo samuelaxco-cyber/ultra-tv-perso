@@ -34,16 +34,74 @@ fun DesignStrings.catalogColumnsName(setting: Int, auto: Int) =
 
 val DesignStrings.genreHint get() = tx(R.string.cat_genre_hint)
 
-fun DesignStrings.genreDetecting(done: Int, total: Int, percent: Int): String {
+fun DesignStrings.genreDetecting(done: Int, total: Int, percent: Int): String = progressText(tx(R.string.cat_n), done, total, percent)
+
+/** « Classement TMDB 1 200 / 17 451 · 7 % » (fiches légères des catégories Ultra TV). */
+fun DesignStrings.metaReadingProgress(done: Int, total: Int, percent: Int): String = progressText(tx(R.string.cat_meta_reading), done, total, percent)
+
+private fun DesignStrings.progressText(label: String, done: Int, total: Int, percent: Int): String {
     fun n(v: Int): String = String.format(java.util.Locale.ROOT, "%,d", v).replace(',', if (lang == AppLang.French || lang == AppLang.Spanish) ' ' else ',')
     val pct = if (lang == AppLang.French) "$percent %" else "$percent%"
-    return tx(R.string.cat_n) + " ${n(done)} / ${n(total)} · $pct"
+    return label + " ${n(done)} / ${n(total)} · $pct"
 }
 
 val DesignStrings.catalogEmptyDetecting get() = tx(R.string.cat_catalog_empty_detecting)
 
-/** Nom localisé d'un genre automatique (code de [Genre]) ; un code inconnu est rendu tel quel. */
-fun DesignStrings.genreName(code: String): String = when (runCatching { Genre.valueOf(code) }.getOrNull()) {
+val DesignStrings.catalogSourcePick get() = tx(R.string.cat_catalog_source_pick)
+val DesignStrings.comboPill get() = tx(R.string.cat_combo_pill)
+val DesignStrings.comboTitle get() = tx(R.string.cat_combo_title)
+val DesignStrings.comboHint get() = tx(R.string.cat_combo_hint)
+fun DesignStrings.comboShow(n: Int) = tx(R.string.cat_combo_show, n)
+val DesignStrings.comboClear get() = tx(R.string.cat_combo_clear)
+
+/** Nom localisé d'une catégorie Ultra TV : liste (Nouveautés…), décennie, ou genre automatique (code de [Genre]) ; un code inconnu est rendu tel quel. */
+fun DesignStrings.genreName(code: String): String = when (code) {
+    com.ultratv.tv.nativeapp.data.repo.CatalogLists.NEW -> tx(R.string.cat_list_new)
+    com.ultratv.tv.nativeapp.data.repo.CatalogLists.POPULAR -> tx(R.string.cat_list_popular)
+    com.ultratv.tv.nativeapp.data.repo.CatalogLists.TOP -> tx(R.string.cat_list_top)
+    "D_OLD" -> tx(R.string.cat_list_old)
+    "T_CHRISTMAS" -> tx(R.string.cat_theme_christmas)
+    "T_SUPERHERO" -> tx(R.string.cat_theme_superhero)
+    "T_TRUE_STORY" -> tx(R.string.cat_theme_true_story)
+    "T_CRIME_INVESTIGATION" -> tx(R.string.cat_theme_crime_investigation)
+    "T_MAFIA" -> tx(R.string.cat_theme_mafia)
+    "T_HEIST" -> tx(R.string.cat_theme_heist)
+    "T_SPY" -> tx(R.string.cat_theme_spy)
+    "T_SERIAL_KILLER" -> tx(R.string.cat_theme_serial_killer)
+    "T_SUPERNATURAL" -> tx(R.string.cat_theme_supernatural)
+    "T_VAMPIRE" -> tx(R.string.cat_theme_vampire)
+    "T_ZOMBIE" -> tx(R.string.cat_theme_zombie)
+    "T_POST_APO" -> tx(R.string.cat_theme_post_apo)
+    "T_SPACE" -> tx(R.string.cat_theme_space)
+    "T_TIME_TRAVEL" -> tx(R.string.cat_theme_time_travel)
+    "T_AI_ROBOT" -> tx(R.string.cat_theme_ai_robot)
+    "T_DISASTER" -> tx(R.string.cat_theme_disaster)
+    "T_SURVIVAL" -> tx(R.string.cat_theme_survival)
+    "T_MAGIC" -> tx(R.string.cat_theme_magic)
+    "T_FAIRY_TALE" -> tx(R.string.cat_theme_fairy_tale)
+    "T_DINOSAUR" -> tx(R.string.cat_theme_dinosaur)
+    "T_ANIMALS" -> tx(R.string.cat_theme_animals)
+    "T_SPORT" -> tx(R.string.cat_theme_sport)
+    "T_MARTIAL_ARTS" -> tx(R.string.cat_theme_martial_arts)
+    "T_CARS" -> tx(R.string.cat_theme_cars)
+    "T_PRISON" -> tx(R.string.cat_theme_prison)
+    "T_REVENGE" -> tx(R.string.cat_theme_revenge)
+    "T_TEEN" -> tx(R.string.cat_theme_teen)
+    "T_ROMCOM" -> tx(R.string.cat_theme_romcom)
+    "T_BOOK" -> tx(R.string.cat_theme_book)
+    "T_VIDEO_GAME" -> tx(R.string.cat_theme_video_game)
+    "T_COURTROOM" -> tx(R.string.cat_theme_courtroom)
+    "T_MEDICAL" -> tx(R.string.cat_theme_medical)
+    com.ultratv.tv.nativeapp.data.repo.UltraThemes.QUEBEC -> tx(R.string.cat_origin_quebec)
+    else -> when {
+        code.startsWith("D_") && code.length == 6 -> tx(R.string.cat_list_decade, code.drop(2).toInt())
+        // Pays d'origine : nom du pays dans la langue de l'application (Locale Java).
+        code.startsWith("C_") && code.length == 4 -> java.util.Locale("", code.drop(2)).getDisplayCountry(if (lang == AppLang.System) java.util.Locale.getDefault() else java.util.Locale(lang.code)).ifBlank { code.drop(2) }
+        else -> genreOnlyName(code)
+    }
+}
+
+private fun DesignStrings.genreOnlyName(code: String): String = when (runCatching { Genre.valueOf(code) }.getOrNull()) {
     Genre.ACTION -> tx(R.string.cat_genre_name_action)
     Genre.ADVENTURE -> tx(R.string.cat_genre_name_adventure)
     Genre.ANIMATION -> tx(R.string.cat_genre_name_animation)

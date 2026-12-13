@@ -174,6 +174,8 @@ fun MobileHomeScreen(
     /** Disposition des rangées (même préférence que Réglages › Affichage) ; null = pas de menu de rangée. */
     homeLayout: com.ultratv.tv.nativeapp.ui.home.HomeLayout? = null,
     onHomeLayout: (com.ultratv.tv.nativeapp.ui.home.HomeLayout) -> Unit = {},
+    /** Carte « Mon équipe » (rubrique Sport activée, équipe choisie sur cet appareil), juste sous « À la une » ; null = rien. */
+    teamRow: (@Composable () -> Unit)? = null,
 ) {
     val D = LocalDs.current
     val M = LocalMobileStrings.current
@@ -197,6 +199,7 @@ fun MobileHomeScreen(
                 }
                 state.providersLoaded -> item(key = "top", contentType = "notice") { MobileNotice(D.homeEmpty, null, null, {}, syncPercent) }
             }
+            if (teamRow != null) item(key = "my-team", contentType = "my-team") { Box(Modifier.padding(horizontal = 16.dp)) { teamRow() } }
             items(sections, key = { it.name }, contentType = { it.contentType }) { id ->
                 when (id) {
                     HomeSectionId.SHORTCUTS -> MobileShortcuts(rows.shortcuts, onShortcut)

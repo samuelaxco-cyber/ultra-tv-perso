@@ -27,7 +27,57 @@ fun isFresh(row: TmdbInfoEntity, lang: String, nowMs: Long): Boolean {
     return nowMs - row.fetchedAt < ttl
 }
 
+/** Ce que porte un résultat de recherche TMDB, sans requête « détails » (catégories Ultra TV). */
+data class TmdbSearchMeta(
+    val tmdbId: Int, val genreIds: List<Int>, val releaseDate: String?, val vote: Double?, val votes: Int?, val popularity: Double?,
+    val origLang: String? = null, val countries: List<String> = emptyList(), val keywords: List<String> = emptyList(),
+)
+
 object TmdbParser {
+    /** Même choix que [searchBest] (bonne année à un an près, sinon le premier), avec les champs du résultat retenu. */
+    fun searchBestMeta(json: String, year: Int?): TmdbSearchMeta? {
+        val arr = runCatching { JSONObject(json).optJSONArray("results") }.getOrNull() ?: return null
+        var first: JSONObject? = null
+        var pick: JSONObject? = null
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optInt("id", 0) <= 0) continue
+            if (first == null) first = o
+            val y = (o.optString("release_date").ifBlank { o.optString("first_air_date") }).take(4).toIntOrNull()
+            if (year != null && y != null && kotlin.math.abs(y - year) <= 1) { pick = o; break }
+        }
+        val o = pick ?: first ?: return null
+        val g = o.optJSONArray("genre_ids")?.let { a -> (0 until a.length()).map { a.optInt(it, 0) }.filter { it > 0 } }.orEmpty()
+        return metaOf(o, g, codes(o.optJSONArray("origin_country")), emptyList())
+    }
+
+    /**
+     * Fiche `movie|tv/{id}?append_to_response=keywords` : genres, sortie, note, popularité, langue originale, pays d'origine
+     * (`origin_country`, sinon pays de production) et mots-clés (films : `keywords.keywords`, séries : `keywords.results`).
+     */
+    fun metaDetails(json: String): TmdbSearchMeta? {
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        if (o.optInt("id", 0) <= 0) return null
+        val g = o.optJSONArray("genres")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optInt("id", 0)?.takeIf { v -> v > 0 } } }.orEmpty()
+        val prod = o.optJSONArray("production_countries")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("iso_3166_1")?.takeIf { c -> c.length == 2 } } }.orEmpty()
+        val countries = (codes(o.optJSONArray("origin_country")) + prod).distinct()
+        val kw = o.optJSONObject("keywords")?.let { k -> k.optJSONArray("keywords") ?: k.optJSONArray("results") }
+        val words = kw?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name")?.trim()?.lowercase()?.takeIf { w -> w.isNotEmpty() } } }.orEmpty()
+        return metaOf(o, g, countries, words)
+    }
+
+    private fun codes(a: org.json.JSONArray?): List<String> = a?.let { (0 until it.length()).map { i -> it.optString(i) }.filter { c -> c.length == 2 } }.orEmpty()
+
+    private fun metaOf(o: JSONObject, g: List<Int>, countries: List<String>, keywords: List<String>) = TmdbSearchMeta(
+        o.optInt("id"), g,
+        o.optString("release_date").ifBlank { o.optString("first_air_date") }.takeIf { it.length >= 4 },
+        o.optDouble("vote_average", Double.NaN).takeIf { !it.isNaN() },
+        o.optInt("vote_count", -1).takeIf { it >= 0 },
+        o.optDouble("popularity", Double.NaN).takeIf { !it.isNaN() },
+        o.optString("original_language").takeIf { it.length == 2 },
+        countries, keywords,
+    )
+
     /** Meilleur résultat d'une recherche : celui de la bonne année s'il y en a un, sinon le premier. */
     fun searchBest(json: String, year: Int?): Int? {
         val arr = runCatching { JSONObject(json).optJSONArray("results") }.getOrNull() ?: return null

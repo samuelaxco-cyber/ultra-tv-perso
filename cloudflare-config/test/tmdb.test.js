@@ -12,6 +12,8 @@ describe("tmdbTarget : liste blanche", () => {
     ["tv/1396", ""],
     ["movie/603/images", "include_image_language=fr,en,null"],
     ["tv/1399", "append_to_response=credits,videos&include_video_language=fr,en,null&language=fr"],
+    ["movie/603", "append_to_response=keywords&language=fr-CA"],
+    ["tv/1399", "append_to_response=keywords&language=en-US"],
     ["tv/1396/videos", ""],
     ["tv/1396/season/2", "language=fr"],
     ["movie/603/credits", ""],

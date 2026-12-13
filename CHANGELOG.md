@@ -4,6 +4,27 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.47] — 2026-12-13 (Android) — Catégories Ultra TV : thèmes et pays d'origine, indépendants du fournisseur
+
+### Ajouté
+- Films et Séries : nouvelles catégories, refaites d'après TMDB (base ouverte de type IMDb) pour chaque titre du fournisseur, affichées par défaut. Le premier sélecteur de la barre du haut (« Catégories Ultra TV ▾ ») permet de revenir aux « Catégories du fournisseur » ; le choix est mémorisé.
+- Ordre des catégories : Nouveautés (sortie dans les 12 derniers mois), Populaires, Les mieux notés ; puis les **thèmes** (Noël, Super-héros, Histoires vraies, Enquêtes, Mafia et gangsters, Braquages, Espionnage, Zombies, Espace, Voyage dans le temps, Robots et IA, Sport, Arts martiaux, Adaptés de livres… 32 thèmes, d'après les mots-clés TMDB) ; puis les **pays d'origine** (États-Unis, France, Corée du Sud, Japon… ; un titre canadien en français va dans « Québec ») ; puis les genres, les décennies et « Autres ». Un thème doit compter au moins 3 titres et un pays au moins 8 pour avoir sa catégorie.
+- **Combiner des catégories** : pastille « Combiner ▾ » (catégories Ultra TV) → cocher par exemple « Canada » et « Action », puis « Voir 42 titres ». Des familles différentes se croisent (Canada ET Action) ; plusieurs choix d'une même famille s'additionnent (Canada OU France). Le nombre de titres se met à jour à chaque case ; la combinaison apparaît en tête de la bande (« Canada + Action ») et garde le tri, la note et la période choisis.
+- Classement en arrière-plan : pour chaque titre, une recherche TMDB puis sa fiche (mots-clés, pays, langue), les ajouts récents d'abord, une requête toutes les 1,2 s, au plus 5 000 titres par jour et par appareil. L'avancement s'affiche en haut (« Classement TMDB 1 200 / 17 451 · 7 % ») ; les catégories se remplissent au fur et à mesure.
+
+- Téléphone : la carte « Mon équipe » apparaît aussi sur l'accueil du téléphone, sous « À la une » (ses cartes défilent de côté). L'équipe se choisit sur chaque appareil (Sport › Mon équipe).
+- Téléphone : la release contient aussi `UltraTV-arm64-v8a.apk` (64 bits), à installer sur les téléphones récents qui refusent la version 32 bits du Fire TV Stick (« Appli non installée »).
+
+### Technique
+- Tests : la JVM de test est renouvelée tous les 400 tests (au lieu de 800) ; à 800, la suite complète saturait le tas de 2 Go et tournait sans fin.
+- Build debug : `-PultraAbi=arm64-v8a` produit la version téléphone 64 bits (défaut : armeabi-v7a, Fire TV Stick).
+- Base de données 25 → 26 : table `title_meta` (fiche légère TMDB : genres, sortie, note, votes, popularité, langue et pays d'origine, mots-clés).
+- Worker : le proxy TMDB accepte `append_to_response=keywords`.
+
+### In English
+- Movies and Series: new default "Ultra TV categories" rebuilt from TMDB for every title (themes such as Christmas, Superheroes, True stories; countries of origin; new releases, popular, top rated), which can be combined (e.g. Canada + Action), with the provider's categories still available.
+- Phone: the "My team" card is now on the phone home screen too, and the release adds a 64-bit phone APK (UltraTV-arm64-v8a.apk).
+
 ## [1.5.46] — 2026-12-13 (Android) — « Mon équipe » : votre équipe préférée sur l'accueil
 
 ### Ajouté

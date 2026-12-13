@@ -26,13 +26,14 @@ import androidx.room.RoomDatabase
         com.ultratv.tv.nativeapp.data.profile.ProfileHiddenCategoryEntity::class,
         com.ultratv.tv.nativeapp.data.downloads.DownloadEntity::class,
         TitleGenreEntity::class,
+        TitleMetaEntity::class,
         ChannelOrderEntity::class,
         ManualChannelEntity::class,
         ProfileHiddenChannelEntity::class,
         ChannelHiddenNowEntity::class,
         ProfileCategoryOrderEntity::class,
     ],
-    version = 25,
+    version = 26,
     exportSchema = true,
 )
 abstract class UltraDb : RoomDatabase() {

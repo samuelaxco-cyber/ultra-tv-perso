@@ -29,6 +29,10 @@ interface TmdbApi {
     suspend fun searchPoster(kind: TmdbKind, query: TmdbQuery, lang: String): String? = null
     /** Titres recommandés par TMDB puis « similaires », dans l'ordre, sans doublon. Vide si rien ; IOException si le réseau échoue. */
     suspend fun related(kind: TmdbKind, id: Int, lang: String): List<PersonCredit> = emptyList()
+    /** Meilleur résultat d'une recherche avec ses genres, sa date, sa note et sa popularité ; null si rien ; IOException si le réseau échoue. */
+    suspend fun searchMeta(kind: TmdbKind, query: TmdbQuery, lang: String): TmdbSearchMeta? = null
+    /** Fiche avec mots-clés (catégories Ultra TV : thèmes, pays) ; null si inconnue ; IOException si le réseau échoue. */
+    suspend fun metaDetails(kind: TmdbKind, id: Int, lang: String): TmdbSearchMeta? = null
     /** Épisodes d'une saison de série (`tv/{id}/season/{n}`) ; null si inconnue (404) ; IOException si le réseau échoue. */
     suspend fun season(tvId: Int, season: Int, lang: String): List<TmdbEpisode>? = null
 }
@@ -69,6 +73,15 @@ class TmdbHttpApi @Inject constructor(
         val body = get("search/${kind.path}?query=${enc(query.title)}$yearParam&language=$lang") ?: return null
         return TmdbParser.searchBest(body, query.year)
     }
+
+    override suspend fun searchMeta(kind: TmdbKind, query: TmdbQuery, lang: String): TmdbSearchMeta? {
+        val yearParam = query.year?.let { (if (kind == TmdbKind.MOVIE) "&year=" else "&first_air_date_year=") + it } ?: ""
+        val body = get("search/${kind.path}?query=${enc(query.title)}$yearParam&language=$lang") ?: return null
+        return TmdbParser.searchBestMeta(body, query.year)
+    }
+
+    override suspend fun metaDetails(kind: TmdbKind, id: Int, lang: String): TmdbSearchMeta? =
+        get("${kind.path}/$id?append_to_response=keywords&language=$lang")?.let(TmdbParser::metaDetails)
 
     override suspend fun searchPoster(kind: TmdbKind, query: TmdbQuery, lang: String): String? {
         val yearParam = query.year?.let { (if (kind == TmdbKind.MOVIE) "&year=" else "&first_air_date_year=") + it } ?: ""

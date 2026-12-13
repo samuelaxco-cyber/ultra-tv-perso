@@ -34,7 +34,8 @@ class GenreDetectionTest {
     private fun movie(rid: String, genre: String? = null, rating: Double? = null, added: Long = 0, year: Int? = 2020) =
         MovieEntity(providerId = 1, remoteId = rid, name = "Film $rid", poster = null, categoryId = "c", streamUrl = "http://serveur-fictif.invalid/$rid", container = "mp4", year = year, rating = rating, plot = null, genre = genre, lang = "", addedKey = added)
 
-    private suspend fun counts(kind: String = "MOVIE") = db.genreDao().observeCounts(1, kind).first().associate { it.categoryId to it.n }
+    /** Genres seulement (les listes Ultra TV : nouveautés, décennies… ont leur propre test). */
+    private suspend fun counts(kind: String = "MOVIE") = db.genreDao().observeCounts(1, kind).first().filter { !com.ultratv.tv.nativeapp.data.repo.CatalogLists.isExtra(it.categoryId!!) }.associate { it.categoryId to it.n }
 
     private suspend fun page(source: PagingSource<Int, MovieEntity>) =
         (source.load(PagingSource.LoadParams.Refresh(null, 50, false)) as PagingSource.LoadResult.Page).data.map { it.remoteId }
@@ -75,13 +76,13 @@ class GenreDetectionTest {
         ))
         detector.runScan(1, "MOVIE", pauseMs = 0)
         val dao = db.movieDao()
-        assertEquals(listOf("1", "2", "3"), page(dao.pagedGenreByProvider(1, "DRAMA", 0, emptyList(), 0, 0, 0)))
-        assertEquals(listOf("1", "3", "2"), page(dao.pagedGenreByRecent(1, "DRAMA", 0, emptyList(), 0, 0, 0)))
-        assertEquals(listOf("2", "3", "1"), page(dao.pagedGenreByRating(1, "DRAMA", 0, emptyList(), 0, 0, 0)))
+        assertEquals(listOf("1", "2", "3"), page(dao.pagedGenreByProvider(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("DRAMA"), 1, emptyList(), 0, 0, emptyList(), 0, 0, 0)))
+        assertEquals(listOf("1", "3", "2"), page(dao.pagedGenreByRecent(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("DRAMA"), 1, emptyList(), 0, 0, emptyList(), 0, 0, 0)))
+        assertEquals(listOf("2", "3", "1"), page(dao.pagedGenreByRating(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("DRAMA"), 1, emptyList(), 0, 0, emptyList(), 0, 0, 0)))
         // Filtres : note minimale 7 et années avant 1990.
-        assertEquals(listOf("2", "3"), page(dao.pagedGenreByRating(1, "DRAMA", 0, emptyList(), 7, 0, 0)))
-        assertEquals(listOf("3"), page(dao.pagedGenreByRating(1, "DRAMA", 0, emptyList(), 0, 0, 1989)))
-        assertTrue(page(dao.pagedGenreByProvider(1, "WAR", 0, emptyList(), 0, 0, 0)).isEmpty())
+        assertEquals(listOf("2", "3"), page(dao.pagedGenreByRating(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("DRAMA"), 1, emptyList(), 0, 0, emptyList(), 7, 0, 0)))
+        assertEquals(listOf("3"), page(dao.pagedGenreByRating(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("DRAMA"), 1, emptyList(), 0, 0, emptyList(), 0, 0, 1989)))
+        assertTrue(page(dao.pagedGenreByProvider(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("WAR"), 1, emptyList(), 0, 0, emptyList(), 0, 0, 0)).isEmpty())
     }
 
     @Test fun series_genreFournisseur() = runBlocking {

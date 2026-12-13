@@ -88,6 +88,13 @@ import com.ultratv.tv.nativeapp.i18n.catalogColumnsName
 import com.ultratv.tv.nativeapp.i18n.catalogEmptyDetecting
 import com.ultratv.tv.nativeapp.i18n.catalogLayoutName
 import com.ultratv.tv.nativeapp.i18n.catalogSourceName
+import com.ultratv.tv.nativeapp.i18n.catalogSourcePick
+import com.ultratv.tv.nativeapp.i18n.comboClear
+import com.ultratv.tv.nativeapp.i18n.comboHint
+import com.ultratv.tv.nativeapp.i18n.comboPill
+import com.ultratv.tv.nativeapp.i18n.comboShow
+import com.ultratv.tv.nativeapp.i18n.comboTitle
+import com.ultratv.tv.nativeapp.i18n.metaReadingProgress
 import com.ultratv.tv.nativeapp.i18n.categoriesCount
 import com.ultratv.tv.nativeapp.i18n.genreDetecting
 import com.ultratv.tv.nativeapp.i18n.genreHint
@@ -124,8 +131,11 @@ data class CategoryChip(val remoteId: String, val name: String, val count: Int =
 /** Puce « Tous les films / Toutes les séries » en tête de la bande (1.5.40) : tout le catalogue, sans les catégories du fournisseur. */
 internal const val ALL_TITLES_KEY = "\u0000all"
 
+/** Puce des catégories combinées (« Canada + Action ») : voir [CatalogGridViewModel.setCombo]. */
+internal const val COMBO_KEY = "\u0000combo"
+
 /** Catégorie réellement affichée : [cat] null = « Tous » (rangées) ; [source] = d'où viennent les catégories chargées. */
-private data class Target(val cat: String?, val source: CategorySource)
+private data class Target(val cat: String?, val source: CategorySource, val codes: List<String>? = null)
 
 private const val ROW_SIZE = 20
 /** Le choix d'une catégorie suit le focus de la liste, après cette pause : un défilement rapide ne lance pas une requête par ligne. */
@@ -146,6 +156,7 @@ class CatalogGridViewModel @Inject constructor(
     private val prefs: UserPreferencesStore,
     private val genreDao: GenreDao,
     private val genreDetector: GenreDetector,
+    private val metaEnricher: com.ultratv.tv.nativeapp.data.repo.TitleMetaEnricher,
     private val titleKeys: com.ultratv.tv.nativeapp.data.repo.TitleSortKeys,
 ) : ViewModel() {
     private val kind = MutableStateFlow(CatalogKind.MOVIES)
@@ -179,7 +190,25 @@ class CatalogGridViewModel @Inject constructor(
         if (flatChanged) viewModelScope.launch { prefs.setCatalogFlat(f.flat) }
     }
 
-    fun setSource(s: CategorySource) { _selected.value = null; viewModelScope.launch { prefs.setCatalogSource(s.key) } }
+    fun setSource(s: CategorySource) { _selected.value = null; _combo.value = emptySet(); viewModelScope.launch { prefs.setCatalogSource(s.key) } }
+
+    /** Catégories Ultra TV combinées (familles différentes : ET ; même famille : OU). Vide = aucune combinaison. */
+    private val _combo = MutableStateFlow<Set<String>>(emptySet())
+    val combo: StateFlow<Set<String>> = _combo
+    fun setCombo(codes: Set<String>) {
+        previewJob?.cancel()
+        _combo.value = codes
+        _selected.value = if (codes.isEmpty()) null else COMBO_KEY
+        if (_filter.value.flat) setFilter(_filter.value.copy(flat = false))
+    }
+
+    /** Nombre de titres d'une combinaison (une copie par groupe de versions), pour la fenêtre « Combiner ». */
+    fun comboCount(codes: Set<String>): Flow<Int> = combine(pid, kind) { p, k -> p to k }.flatMapLatest { (p, k) ->
+        val c = com.ultratv.tv.nativeapp.data.repo.CatalogLists.combo(codes)
+        if (p == null || codes.isEmpty()) flowOf(0)
+        else if (k == CatalogKind.MOVIES) genreDao.observeComboCountMovies(p, c.g1, c.n1, c.g2, c.n2, c.g3, c.n3, c.g4, c.n4, c.g5, c.n5)
+        else genreDao.observeComboCountSeries(p, c.g1, c.n1, c.g2, c.n2, c.g3, c.n3, c.g4, c.n4, c.g5, c.n5)
+    }
     fun setLayout(l: CatalogLayout) { viewModelScope.launch { prefs.setCatalogLayout(l.key) } }
     fun setColumns(c: Int) { viewModelScope.launch { prefs.setCatalogColumns(c) } }
 
@@ -231,10 +260,14 @@ class CatalogGridViewModel @Inject constructor(
         viewModelScope.launch {
             combine(pid, kind, sourceFlow, syncing) { p, k, s, sy -> listOf<Any?>(p, k, s, sy) }.collect { a ->
                 val p = a[0] as Long?; val k = a[1] as CatalogKind
-                if (p != null && a[2] == CategorySource.GENRES && a[3] == false) genreDetector.ensure(p, kindName(k))
+                if (p != null && a[2] == CategorySource.GENRES && a[3] == false) { genreDetector.ensure(p, kindName(k)); metaEnricher.ensure(p, kindName(k)) }
             }
         }
     }
+
+    /** Avancement du classement TMDB (catégories Ultra TV) pour l'écran affiché (null = rien en cours). */
+    val metaProgress: StateFlow<GenreDetector.Progress?> = combine(metaEnricher.progress, kind) { m, k -> m[kindName(k)] }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Avancement de la détection des genres pour l'écran affiché (null = rien en cours). */
     val genreProgress: StateFlow<GenreDetector.Progress?> = combine(genreDetector.progress, kind) { m, k -> m[kindName(k)] }
@@ -253,7 +286,7 @@ class CatalogGridViewModel @Inject constructor(
             else if (src == CategorySource.GENRES) {
                 genreDao.observeCounts(p, kindName).atMostEvery(1_000).snapshotWhile(syncing).map { cnt ->
                     val live = cnt.filter { it.n > 0 && it.categoryId != null }
-                    src to GenreGrouping.sortedByCount(live, { it.categoryId!! }, { it.n }).map { val id = it.categoryId!!; CategoryChip(id, id, it.n, isGenre = true) }
+                    src to com.ultratv.tv.nativeapp.data.repo.CatalogLists.sorted(live, { it.categoryId!! }, { it.n }).map { val id = it.categoryId!!; CategoryChip(id, id, it.n, isGenre = true) }
                 }
             } else {
                 val counts: Flow<List<CategoryCount>> = if (k == CatalogKind.MOVIES) movieDao.observeCategoryCounts(p).atMostEvery(1_000).snapshotWhile(syncing) else seriesDao.observeCategoryCounts(p).atMostEvery(1_000).snapshotWhile(syncing)
@@ -276,8 +309,11 @@ class CatalogGridViewModel @Inject constructor(
      * Catégorie réellement affichée. Liste + grille : toujours une catégorie (la sélection, sinon la première) ; rangées :
      * la sélection, null = « Tous ». null (Target) tant que les catégories ne sont pas chargées.
      */
-    private val target: Flow<Target?> = combine(chipsFull, _selected, layoutPrefs, splitCapable, _filter) { cf, sel, lp, cap, flt ->
+    private val selCombo = combine(_selected, _combo) { a, b -> a to b }
+    private val target: Flow<Target?> = combine(chipsFull, selCombo, layoutPrefs, splitCapable, _filter) { cf, sc, lp, cap, flt ->
+        val (sel, combo) = sc
         if (cf == null || lp == null) null
+        else if (sel == COMBO_KEY && combo.isNotEmpty() && cf.first == CategorySource.GENRES && !flt.flat) Target(COMBO_KEY, CategorySource.GENRES, combo.toList())
         // « Tous les titres » : aucune catégorie, quel que soit l'affichage (la vue liste + grille imposait la première).
         else if (flt.flat) Target(null, CategorySource.PROVIDER)
         else if (cap && lp.layout == CatalogLayout.SPLIT && sel == ALL_TITLES_KEY) Target(null, CategorySource.PROVIDER)
@@ -324,15 +360,15 @@ class CatalogGridViewModel @Inject constructor(
             // Tri A–Z : clés sans article recalculées une fois pour les titres déjà en base (ensuite immédiat).
             if (f?.sort == CatalogFilter.Sort.TITLE) titleKeys.ensure()
             val cat = t?.cat
-            val genre = if (t?.source == CategorySource.GENRES) cat else null
+            val genre = if (t?.source == CategorySource.GENRES) (t.codes ?: listOfNotNull(cat)).takeIf { it.isNotEmpty() }?.let { com.ultratv.tv.nativeapp.data.repo.CatalogLists.combo(it) } else null
             if (p == null || t == null || f == null) flowOf(PagingData.empty())
             else if (k == CatalogKind.MOVIES) Pager(com.ultratv.tv.nativeapp.data.repo.PagingMemory.config(42, 28, 84)) {
                 if (genre != null) when (f.sort) {
-                    CatalogFilter.Sort.RATING -> movieDao.pagedGenreByRating(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
-                    CatalogFilter.Sort.TITLE -> movieDao.pagedGenreByTitle(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
-                    CatalogFilter.Sort.RECENT -> movieDao.pagedGenreByRecent(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
-                    CatalogFilter.Sort.YEAR -> movieDao.pagedGenreByYear(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
-                    CatalogFilter.Sort.PROVIDER -> movieDao.pagedGenreByProvider(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    CatalogFilter.Sort.RATING -> movieDao.pagedGenreByRating(p, genre.g1, genre.n1, genre.g2, genre.n2, genre.g3, genre.n3, genre.g4, genre.n4, genre.g5, genre.n5, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    CatalogFilter.Sort.TITLE -> movieDao.pagedGenreByTitle(p, genre.g1, genre.n1, genre.g2, genre.n2, genre.g3, genre.n3, genre.g4, genre.n4, genre.g5, genre.n5, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    CatalogFilter.Sort.RECENT -> movieDao.pagedGenreByRecent(p, genre.g1, genre.n1, genre.g2, genre.n2, genre.g3, genre.n3, genre.g4, genre.n4, genre.g5, genre.n5, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    CatalogFilter.Sort.YEAR -> movieDao.pagedGenreByYear(p, genre.g1, genre.n1, genre.g2, genre.n2, genre.g3, genre.n3, genre.g4, genre.n4, genre.g5, genre.n5, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    CatalogFilter.Sort.PROVIDER -> movieDao.pagedGenreByProvider(p, genre.g1, genre.n1, genre.g2, genre.n2, genre.g3, genre.n3, genre.g4, genre.n4, genre.g5, genre.n5, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                 }
                 else if (f.narrows) when {
                     cat != null -> movieDao.pagedFilteredInCategory(p, cat, lv.useLang, lv.langs, f.sortCode, f.minRating, f.yearFrom, f.yearTo)
@@ -346,11 +382,11 @@ class CatalogGridViewModel @Inject constructor(
             }.flow.map { pd -> val lib = trakt.library.value; pd.map { PosterItem(it.id, it.title, it.poster, it.year, it.rating, it.lang, lib.isMovieWatched(it.title, it.year)) } }
             else Pager(com.ultratv.tv.nativeapp.data.repo.PagingMemory.config(42, 28, 84)) {
                 if (genre != null) when (f.sort) {
-                    CatalogFilter.Sort.RATING -> seriesDao.pagedGenreByRating(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
-                    CatalogFilter.Sort.TITLE -> seriesDao.pagedGenreByTitle(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
-                    CatalogFilter.Sort.RECENT -> seriesDao.pagedGenreByRecent(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
-                    CatalogFilter.Sort.YEAR -> seriesDao.pagedGenreByYear(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
-                    CatalogFilter.Sort.PROVIDER -> seriesDao.pagedGenreByProvider(p, genre, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    CatalogFilter.Sort.RATING -> seriesDao.pagedGenreByRating(p, genre.g1, genre.n1, genre.g2, genre.n2, genre.g3, genre.n3, genre.g4, genre.n4, genre.g5, genre.n5, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    CatalogFilter.Sort.TITLE -> seriesDao.pagedGenreByTitle(p, genre.g1, genre.n1, genre.g2, genre.n2, genre.g3, genre.n3, genre.g4, genre.n4, genre.g5, genre.n5, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    CatalogFilter.Sort.RECENT -> seriesDao.pagedGenreByRecent(p, genre.g1, genre.n1, genre.g2, genre.n2, genre.g3, genre.n3, genre.g4, genre.n4, genre.g5, genre.n5, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    CatalogFilter.Sort.YEAR -> seriesDao.pagedGenreByYear(p, genre.g1, genre.n1, genre.g2, genre.n2, genre.g3, genre.n3, genre.g4, genre.n4, genre.g5, genre.n5, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
+                    CatalogFilter.Sort.PROVIDER -> seriesDao.pagedGenreByProvider(p, genre.g1, genre.n1, genre.g2, genre.n2, genre.g3, genre.n3, genre.g4, genre.n4, genre.g5, genre.n5, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                 }
                 else if (f.narrows) when {
                     cat != null -> seriesDao.pagedFilteredInCategory(p, cat, lv.useLang, lv.langs, f.sortCode, f.minRating, f.yearFrom, f.yearTo)
@@ -393,10 +429,13 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
     val filter by vm.filter.collectAsState()
     val lp by vm.layoutPrefs.collectAsState()
     val progress by vm.genreProgress.collectAsState()
+    val metaProgress by vm.metaProgress.collectAsState()
     val items = vm.items.collectAsLazyPagingItems()
     val langView by vm.langView.collectAsState()
     val langCounts by vm.langCounts.collectAsState()
     var langPanel by remember { mutableStateOf(false) }
+    var comboOpen by remember { mutableStateOf(false) }
+    if (comboOpen) ComboDialog(vm) { comboOpen = false }
     val split = !touch && lp?.layout == CatalogLayout.SPLIT
     val title = if (split) D.catalogCategoriesTitle(kind == CatalogKind.MOVIES) else if (kind == CatalogKind.MOVIES) D.moviesTitle else D.seriesTitle
     val detecting = lp?.source == CategorySource.GENRES && progress?.let { it.done < it.total } == true
@@ -414,6 +453,7 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
             Text(title, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = if (touch) 28.sp else 48.spx, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.design)) {
                 if (detecting) progress?.let { GenreProgressBanner(it, touch) }
+                else if (lp?.source == CategorySource.GENRES) metaProgress?.takeIf { it.done < it.total }?.let { GenreProgressBanner(it, touch, meta = true) }
                 val srcChoices by vm.sourceChoices.collectAsState()
                 val curSrc by vm.currentSource.collectAsState()
                 if (srcChoices.size > 1) srcChoices.forEach { c -> Chip(c.second, curSrc == c.first) { vm.pickSource(c.first) } }
@@ -435,6 +475,8 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
         }
         // Tri et filtres : Tri · Note minimale · Période. Un filtre actif sur « Tous » affiche la grille filtrée.
         LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 14.design), contentPadding = PaddingValues(start = RowBleed)) {
+            item(key = "source", contentType = "chip") { val src = lp?.source ?: CategorySource.PROVIDER; Chip(D.catalogSourceName(src) + " ⇄", src == CategorySource.GENRES) { vm.setSource(if (src == CategorySource.GENRES) CategorySource.PROVIDER else CategorySource.GENRES) } }
+            if (lp?.source == CategorySource.GENRES) item(key = "combo", contentType = "chip") { val cb by vm.combo.collectAsState(); Chip(if (cb.isEmpty()) "${D.comboPill} ▾" else comboLabel(cb), cb.isNotEmpty()) { comboOpen = true } }
             item(key = "flat", contentType = "chip") { Chip(D.flatChip, filter.flat) { vm.select(null); vm.setFilter(filter.copy(flat = !filter.flat)) } }
             items(CatalogFilter.Sort.entries, key = { "s-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.catalogSortName(o), filter.sort == o) { vm.setFilter(filter.copy(sort = o)) } }
             items(CatalogFilter.RATINGS, key = { "r-$it" }, contentType = { "chip" }) { r -> Chip(if (r == 0) D.anyRating else "★ $r+", filter.minRating == r) { vm.setFilter(filter.copy(minRating = r)) } }
@@ -519,6 +561,9 @@ private fun CatalogHeroHost(
         chips.forEach { add(CatalogTabUi(it.remoteId, if (it.isGenre) D.genreName(it.remoteId) else it.name)) }
     }
     val openSearch = rememberScopedSearch(kind)
+    val lp by vm.layoutPrefs.collectAsState()
+    var comboOpen by remember { mutableStateOf(false) }
+    if (comboOpen) ComboDialog(vm) { comboOpen = false }
     val sourceChoices by vm.sourceChoices.collectAsState()
     val currentSource by vm.currentSource.collectAsState()
     CatalogRowsTv(
@@ -528,7 +573,9 @@ private fun CatalogHeroHost(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(14.design), verticalAlignment = Alignment.CenterVertically) {
                 // Plusieurs sources (IPTV + Plex / Jellyfin / Emby / NAS) : choix de la source affichée, en tête.
                 items(sourceChoices, key = { "src-${it.first}" }, contentType = { "chip" }) { c -> Chip(c.second, currentSource == c.first) { vm.pickSource(c.first) } }
-                item(key = "flat", contentType = "chip") { Chip(D.flatChip, filter.flat) { vm.select(null); vm.setFilter(filter.copy(flat = !filter.flat)) } }
+                item(key = "source", contentType = "chip") { val src = lp?.source ?: CategorySource.PROVIDER; Chip(D.catalogSourceName(src) + " ⇄", src == CategorySource.GENRES) { vm.setSource(if (src == CategorySource.GENRES) CategorySource.PROVIDER else CategorySource.GENRES) } }
+            if (lp?.source == CategorySource.GENRES) item(key = "combo", contentType = "chip") { val cb by vm.combo.collectAsState(); Chip(if (cb.isEmpty()) "${D.comboPill} ▾" else comboLabel(cb), cb.isNotEmpty()) { comboOpen = true } }
+            item(key = "flat", contentType = "chip") { Chip(D.flatChip, filter.flat) { vm.select(null); vm.setFilter(filter.copy(flat = !filter.flat)) } }
                 items(CatalogFilter.Sort.entries, key = { "s-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.catalogSortName(o), filter.sort == o) { vm.setFilter(filter.copy(sort = o)) } }
                 items(CatalogFilter.RATINGS, key = { "r-$it" }, contentType = { "chip" }) { r -> Chip(if (r == 0) D.anyRating else "★ $r+", filter.minRating == r) { vm.setFilter(filter.copy(minRating = r)) } }
                 items(CatalogFilter.Period.entries, key = { "p-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.periodName(o), filter.period == o) { vm.setFilter(filter.copy(period = o)) } }
@@ -545,11 +592,51 @@ private fun CatalogHeroHost(
     )
 }
 
+/** « Canada + Action » : noms des catégories combinées, dans l'ordre d'affichage des familles. */
+@Composable
+private fun comboLabel(codes: Set<String>): String {
+    val D = LocalDs.current
+    return codes.sortedBy { com.ultratv.tv.nativeapp.data.repo.CatalogLists.familyIndex(it) }.joinToString(" + ") { D.genreName(it) }
+}
+
+/**
+ * « Combiner des catégories » : cases à cocher sur les catégories Ultra TV, nombre de titres en direct. Familles différentes :
+ * ET (Canada + Action = films canadiens d'action) ; même famille : OU (Canada + France).
+ */
+@Composable
+private fun ComboDialog(vm: CatalogGridViewModel, onClose: () -> Unit) {
+    val D = LocalDs.current
+    val chips by vm.chips.collectAsState()
+    val current by vm.combo.collectAsState()
+    var picked by remember { mutableStateOf(current) }
+    val n by remember(picked) { vm.comboCount(picked) }.collectAsState(0)
+    val list = remember(chips) { chips.orEmpty().filter { it.isGenre } }
+    com.ultratv.tv.nativeapp.ui.common.ModalFocusScope(onBack = onClose, modifier = Modifier.background(Ux.Scrim)) {
+        Column(Modifier.widthIn(min = 640.design, max = 900.design).clip(RoundedCornerShape(28.design)).background(Ux.SurfaceDeep).padding(40.design), verticalArrangement = Arrangement.spacedBy(14.design)) {
+            Text(D.comboTitle, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 36.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(D.comboHint, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.design), verticalAlignment = Alignment.CenterVertically) {
+                Chip(if (picked.isEmpty()) D.comboPill else D.comboShow(n), picked.isNotEmpty()) { vm.setCombo(picked); onClose() }
+                if (picked.isNotEmpty()) Chip(D.comboClear, false) { picked = emptySet() }
+                if (picked.isNotEmpty()) Text(comboLabel(picked), color = Ux.Text3, fontFamily = Manrope, fontSize = 20.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 560.design), verticalArrangement = Arrangement.spacedBy(8.design)) {
+                items(list.size, key = { "k:" + list[it].remoteId }) { i ->
+                    val c = list[i]
+                    val on = c.remoteId in picked
+                    com.ultratv.tv.nativeapp.ui.design.ChoiceRow("${D.genreName(c.remoteId)} · ${c.count}", on, { picked = if (on) picked - c.remoteId else picked + c.remoteId },
+                        heightPx = 60, fontPx = 22, bg = Ux.Surface, selectedBg = Ux.Surface2, ringWidth = 5.design)
+                }
+            }
+        }
+    }
+}
+
 /** Petit bandeau « Détection des genres 10 021 / 17 451 · 57 % ». */
 @Composable
-private fun GenreProgressBanner(p: GenreDetector.Progress, touch: Boolean) {
+private fun GenreProgressBanner(p: GenreDetector.Progress, touch: Boolean, meta: Boolean = false) {
     val D = LocalDs.current
-    val text = remember(p.done / 50, p.total, D.lang) { D.genreDetecting(p.done, p.total, p.percent) }
+    val text = remember(p.done / 50, p.total, D.lang, meta) { if (meta) D.metaReadingProgress(p.done, p.total, p.percent) else D.genreDetecting(p.done, p.total, p.percent) }
     Text(
         text, color = Ux.Text2, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = if (touch) 11.sp else 20.spx, maxLines = 1,
         modifier = Modifier.clip(RoundedCornerShape(if (touch) 10.dp else 16.design)).background(Ux.Surface).padding(horizontal = if (touch) 10.dp else 20.design, vertical = if (touch) 6.dp else 10.design),
@@ -565,7 +652,12 @@ private fun GenreProgressBanner(p: GenreDetector.Progress, touch: Boolean) {
 private fun TouchFilterRow(vm: CatalogGridViewModel, chips: List<CategoryChip>, selected: String?, filter: CatalogFilter) {
     val D = LocalDs.current
     var open by remember { mutableStateOf("") }
+    val lp by vm.layoutPrefs.collectAsState()
+    val combo by vm.combo.collectAsState()
     LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = RowBleed)) {
+        item(key = "source") { Chip("${D.catalogSourceName(lp?.source ?: CategorySource.PROVIDER)} ▾", lp?.source == CategorySource.GENRES) { open = "source" } }
+        if (lp?.source == CategorySource.GENRES) item(key = "combo") { Chip("${D.comboPill} ▾", combo.isNotEmpty()) { open = "combo" } }
+        if (combo.isNotEmpty()) item(key = "combo-sel") { Chip(comboLabel(combo), selected == COMBO_KEY) { vm.setCombo(combo) } }
         item(key = "flat") { Chip(D.flatChip, filter.flat) { vm.select(null); vm.setFilter(filter.copy(flat = !filter.flat)) } }
         item(key = "sort") { Chip("${D.catalogSortName(filter.sort)} ▾", filter.sort != CatalogFilter.Sort.entries.first()) { open = "sort" } }
         item(key = "rating") { Chip("${if (filter.minRating == 0) D.anyRating else "★ ${filter.minRating}+"} ▾", filter.minRating != 0) { open = "rating" } }
@@ -575,6 +667,9 @@ private fun TouchFilterRow(vm: CatalogGridViewModel, chips: List<CategoryChip>, 
         items(chips.size, key = { chipKeys[it] }, contentType = { "chip" }) { i -> val c = chips[i]; Chip(categoryLabel(c), selected == c.remoteId) { vm.select(c.remoteId) } }
     }
     when (open) {
+        "source" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.catalogSourcePick, CategorySource.entries.reversed().map { it to D.catalogSourceName(it) }, lp?.source ?: CategorySource.PROVIDER,
+            { vm.setSource(it); open = "" }, { open = "" })
+        "combo" -> ComboDialog(vm) { open = "" }
         "sort" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.catalogSortName(filter.sort), CatalogFilter.Sort.entries.map { it to D.catalogSortName(it) }, filter.sort,
             { vm.setFilter(filter.copy(sort = it)); open = "" }, { open = "" })
         "rating" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.anyRating, CatalogFilter.RATINGS.map { it to (if (it == 0) D.anyRating else "★ $it+") }, filter.minRating,
@@ -601,7 +696,11 @@ private fun ChoiceBar(vm: CatalogGridViewModel, lp: CatalogLayoutPrefs, filter: 
         for (i in 0 until 10) { if (runCatching { r.requestFocus() }.getOrDefault(false)) break; kotlinx.coroutines.delay(30) }
         reopenFocus = null
     } }
+    val srcReq = remember { FocusRequester() }
     LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 16.design), contentPadding = PaddingValues(start = RowBleed), verticalAlignment = Alignment.CenterVertically) {
+        // Catégories du fournisseur ou catégories Ultra TV (genres, nouveautés, décennies… d'après TMDB).
+        item(key = "source", contentType = "pill") { Chip("${D.catalogSourceName(lp.source)} ▾", lp.source == CategorySource.GENRES, m.focusRequester(srcReq)) { open = "source" } }
+        if (lp.source == CategorySource.GENRES) item(key = "combo", contentType = "pill") { val cb by vm.combo.collectAsState(); Chip("${D.comboPill} ▾", cb.isNotEmpty()) { open = "combo" } }
         item(key = "sort", contentType = "pill") { Chip("${D.catalogSortName(filter.sort)} ▾", filter.sort != CatalogFilter.Sort.entries.first(), m.focusRequester(sortReq)) { open = "sort" } }
         item(key = "rating", contentType = "pill") { Chip("${if (filter.minRating == 0) D.anyRating else "★ ${filter.minRating}+"} ▾", filter.minRating != 0, m.focusRequester(ratingReq)) { open = "rating" } }
         item(key = "period", contentType = "pill") { Chip("${D.periodName(filter.period)} ▾", filter.period != CatalogFilter.Period.entries.first(), m.focusRequester(periodReq)) { open = "period" } }
@@ -610,6 +709,9 @@ private fun ChoiceBar(vm: CatalogGridViewModel, lp: CatalogLayoutPrefs, filter: 
         }
     }
     when (open) {
+        "source" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.catalogSourcePick, CategorySource.entries.reversed().map { it to D.catalogSourceName(it) }, lp.source,
+            { vm.setSource(it); close(srcReq) }, { close(srcReq) })
+        "combo" -> ComboDialog(vm) { open = "" }
         "sort" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.catalogSortName(filter.sort), CatalogFilter.Sort.entries.map { it to D.catalogSortName(it) }, filter.sort,
             { vm.setFilter(filter.copy(sort = it)); close(sortReq) }, { close(sortReq) })
         "rating" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.anyRating, CatalogFilter.RATINGS.map { it to (if (it == 0) D.anyRating else "★ $it+") }, filter.minRating,
@@ -654,8 +756,14 @@ private fun SplitBody(
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(20.design)) {
         val D = LocalDs.current
-        val stripChips = remember(chips, D.lang) {
-            listOf(CategoryChip(ALL_TITLES_KEY, if (isMovies) D.allMoviesChip else D.allSeriesChip, chips.sumOf { it.count })) + chips
+        val combo by vm.combo.collectAsState()
+        val comboN by remember(combo) { vm.comboCount(combo) }.collectAsState(0)
+        val comboLabel = comboLabel(combo)
+        val stripChips = remember(chips, D.lang, combo, comboN) {
+            // Catégories Ultra TV : un titre est dans plusieurs listes (genres, nouveautés…), mais dans une seule décennie.
+            val total = if (chips.any { it.isGenre }) chips.filter { com.ultratv.tv.nativeapp.data.repo.CatalogLists.isDecade(it.remoteId) }.sumOf { it.count } else chips.sumOf { it.count }
+            listOf(CategoryChip(ALL_TITLES_KEY, if (isMovies) D.allMoviesChip else D.allSeriesChip, total)) +
+                (if (combo.isEmpty()) emptyList() else listOf(CategoryChip(COMBO_KEY, comboLabel, comboN))) + chips
         }
         CategoryStrip(
             chips = stripChips, selected = selected, listState = listState, listReq = listReq, selReq = selReq,

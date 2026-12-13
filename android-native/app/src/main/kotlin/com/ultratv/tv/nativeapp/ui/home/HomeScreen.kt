@@ -205,6 +205,12 @@ fun HomeScreen(
     if (com.ultratv.tv.nativeapp.ui.mobile.LocalTouch.current) {
         val profileVm: com.ultratv.tv.nativeapp.ui.profile.ProfileViewModel = hiltViewModel()
         val prof by profileVm.current.collectAsStateWithLifecycle()
+        // « Mon équipe » au téléphone aussi : l'équipe se choisit par appareil (Sport › Mon équipe), comme sur la télé.
+        val mobileTeamSet = if (com.ultratv.tv.nativeapp.ui.sport.LocalSportEnabled.current) {
+            val teamVm: com.ultratv.tv.nativeapp.ui.sport.MyTeamViewModel = hiltViewModel()
+            val team by teamVm.team.collectAsStateWithLifecycle()
+            team != null
+        } else false
         com.ultratv.tv.nativeapp.ui.mobile.MobileHomeScreen(
             state = com.ultratv.tv.nativeapp.ui.mobile.MobileHomeState(loaded, providers.isNotEmpty(), hero, rows, prof?.initial ?: "K", prof?.color ?: 0xFFD91E2B.toInt(), heroIndex = heroIdx % heroes.size.coerceAtLeast(1), heroCount = heroes.size),
             onHeroStep = stepHero, homeLayout = homeLayout, onHomeLayout = saveLayout,
@@ -212,6 +218,7 @@ fun HomeScreen(
             onOpenMovie = onOpenMovie, onOpenSeries = onOpenSeries,
             onSearch = onGoSearch, onProfile = { profileVm.requestSwitch() }, onGoLive = onGoLive, onGoSettings = onGoSettings, onGoGuide = onGoGuide, onGoFavorites = onGoFavorites, onShortcut = onShortcut,
             onPlay = onPlay, onPlayHistory = playHistory, onOpenHero = openHero,
+            teamRow = if (mobileTeamSet) ({ com.ultratv.tv.nativeapp.ui.sport.MyTeamHomeSection(playChannel, onGoSport) }) else null,
         )
         return
     }

@@ -149,8 +149,9 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             isMinifyEnabled = false
-            // Version personnelle destinée au Fire TV Stick 4K sous Fire OS 6 (32 bits).
-            ndk { abiFilters += "armeabi-v7a" }
+            // Version personnelle destinée au Fire TV Stick 4K sous Fire OS 6 (32 bits). Version téléphone (64 bits) :
+            // ./gradlew assembleDebug -PultraAbi=arm64-v8a (beaucoup de téléphones récents refusent les applis 32 bits).
+            ndk { abiFilters += ((project.findProperty("ultraAbi") as String?) ?: "armeabi-v7a") }
             if (sharedKeystore != null) signingConfig = signingConfigs.getByName("shared")
         }
         release {
@@ -336,12 +337,13 @@ dependencies {
 }
 
 // Tas des tests : 2 Go par défaut (à 512 Mo, défaut de Gradle, la suite complète finit en OutOfMemoryError sous JDK 17,
-// celui de la CI) ; JVM de test renouvelée tous les 800 tests, filet contre les fuites cumulées de Robolectric.
+// celui de la CI) ; JVM de test renouvelée tous les 400 tests, filet contre les fuites cumulées de Robolectric (à 800,
+// la 1.5.47 saturait les 2 Go vers le 750e test : la JVM tournait en ramasse-miettes sans fin au lieu d'échouer).
 // Appareil faible simulé pour le banc du guide : `-PtestHeap=192m` (remplace le tas par défaut) et `-PtestCpus=2`
 // (cœurs visibles de la JVM).
 tasks.withType<Test>().configureEach {
     maxHeapSize = (findProperty("testHeap") as String?) ?: "2g"
-    forkEvery = 800
+    forkEvery = 400
     (findProperty("testCpus") as String?)?.let { jvmArgs("-XX:ActiveProcessorCount=$it") }
 }
 

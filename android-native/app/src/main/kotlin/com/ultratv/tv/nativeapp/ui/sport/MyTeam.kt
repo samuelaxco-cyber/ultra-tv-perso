@@ -3,6 +3,7 @@ package com.ultratv.tv.nativeapp.ui.sport
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -114,7 +115,9 @@ internal fun MyTeamCard(
     val channels = remember(current, entries) { current?.let { LeagueChannels.channelsFor(it, entries) }.orEmpty() }
     Column(verticalArrangement = Arrangement.spacedBy(14.design)) {
         Text(D.sportMyTeam, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 26.spx, maxLines = 1)
-        Row(Modifier.focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(18.design)) {
+        // Au téléphone, les trois cartes (≈ 700 dp) défilent de côté au lieu d'être coupées.
+        val touch = com.ultratv.tv.nativeapp.ui.mobile.LocalTouch.current
+        Row(Modifier.then(if (touch) Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier).focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(18.design)) {
             // Équipe : écusson, nom, ligue, rang, fiche, forme.
             Tile(onOpenSport, Modifier.width(470.design)) { f ->
                 Row(horizontalArrangement = Arrangement.spacedBy(18.design), verticalAlignment = Alignment.CenterVertically) {
