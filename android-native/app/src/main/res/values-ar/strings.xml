@@ -2177,4 +2177,6 @@
     <string name="vpn_offer_title">تفعيل الشبكة الخاصة الآن؟</string>
     <string name="vpn_offer_yes">تفعيل</string>
     <string name="vpn_offer_no">لاحقًا</string>
+    <string name="ds_all_movies_chip">كل الأفلام</string>
+    <string name="ds_all_series_chip">كل المسلسلات</string>
 </resources>

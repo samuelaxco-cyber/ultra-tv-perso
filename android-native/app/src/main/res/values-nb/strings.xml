@@ -1919,4 +1919,6 @@
     <string name="ds_source_disable_last">Minst én kilde må forbli aktiv</string>
     <string name="ds_hide_alert">Skjul</string>
     <string name="ds_flat_chip">Alle titler</string>
+    <string name="ds_all_movies_chip">Alle filmer</string>
+    <string name="ds_all_series_chip">Alle serier</string>
 </resources>

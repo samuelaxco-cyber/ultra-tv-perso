@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.40] — 2026-12-12 (Android) — « Tous les films » et « Toutes les séries » en tête des catégories
+
+### Ajouté
+- Films et séries, vue catégories + grille : une première puce « Tous les films » (ou « Toutes les séries ») avant les catégories du fournisseur. Elle affiche tout le catalogue dans une seule grille, avec le tri, la note et la période choisis ; son nombre est le total des catégories affichées.
+
 ## [1.5.39] — 2026-12-12 (Android) — guide des chaînes en double ; « Réessayer avec VLC »
 
 ### Corrigé

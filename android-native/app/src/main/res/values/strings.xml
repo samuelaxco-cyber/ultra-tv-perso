@@ -2130,4 +2130,6 @@
     <string name="vpn_offer_title">Turn on the VPN now?</string>
     <string name="vpn_offer_yes">Turn on</string>
     <string name="vpn_offer_no">Later</string>
+    <string name="ds_all_movies_chip">All movies</string>
+    <string name="ds_all_series_chip">All series</string>
 </resources>

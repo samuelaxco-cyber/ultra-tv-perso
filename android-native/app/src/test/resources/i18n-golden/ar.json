@@ -125,6 +125,8 @@
   "DesignStrings.getAddSource()": "إضافة مصدر",
   "DesignStrings.getAllChip()": "الكل",
   "DesignStrings.getFlatChip()": "كل العناوين",
+"DesignStrings.getAllMoviesChip()": "كل الأفلام",
+"DesignStrings.getAllSeriesChip()": "كل المسلسلات",
   "DesignStrings.getAllLanguages()": "كل اللغات",
   "DesignStrings.getAnimOff()": "متوقفة",
   "DesignStrings.getAnimations()": "الحركات",

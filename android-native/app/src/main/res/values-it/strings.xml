@@ -28,4 +28,6 @@
     <string name="ds_source_disable_last">Almeno una sorgente deve restare attiva</string>
     <string name="ds_hide_alert">Nascondi</string>
     <string name="ds_flat_chip">Tutti i titoli</string>
+    <string name="ds_all_movies_chip">Tutti i film</string>
+    <string name="ds_all_series_chip">Tutte le serie</string>
 </resources>

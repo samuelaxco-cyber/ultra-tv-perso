@@ -1889,4 +1889,6 @@
     <string name="ds_source_disable_last">Vähintään yhden lähteen on oltava käytössä</string>
     <string name="ds_hide_alert">Piilota</string>
     <string name="ds_flat_chip">Kaikki nimikkeet</string>
+    <string name="ds_all_movies_chip">Kaikki elokuvat</string>
+    <string name="ds_all_series_chip">Kaikki sarjat</string>
 </resources>

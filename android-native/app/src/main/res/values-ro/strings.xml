@@ -1938,4 +1938,6 @@
     <string name="ds_source_disable_last">Cel puțin o sursă trebuie să rămână activă</string>
     <string name="ds_hide_alert">Ascunde</string>
     <string name="ds_flat_chip">Toate titlurile</string>
+    <string name="ds_all_movies_chip">Toate filmele</string>
+    <string name="ds_all_series_chip">Toate serialele</string>
 </resources>

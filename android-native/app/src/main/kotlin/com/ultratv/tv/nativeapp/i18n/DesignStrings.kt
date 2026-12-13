@@ -302,6 +302,8 @@ class DesignStrings(val lang: AppLang) {
     val seriesTitle get() = tx(R.string.ds_series_title)
     val allChip get() = tx(R.string.ds_all_chip)
     val flatChip get() = tx(R.string.ds_flat_chip)
+    val allMoviesChip get() = tx(R.string.ds_all_movies_chip)
+    val allSeriesChip get() = tx(R.string.ds_all_series_chip)
     val noMovies get() = tx(R.string.ds_no_movies)
     val noSeries get() = tx(R.string.ds_no_series)
     // Lecteur

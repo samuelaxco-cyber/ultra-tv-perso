@@ -1938,4 +1938,6 @@
     <string name="ds_source_disable_last">Pelo menos uma fonte precisa continuar ativa</string>
     <string name="ds_hide_alert">Ocultar</string>
     <string name="ds_flat_chip">Todos os títulos</string>
+    <string name="ds_all_movies_chip">Todos os filmes</string>
+    <string name="ds_all_series_chip">Todas as séries</string>
 </resources>

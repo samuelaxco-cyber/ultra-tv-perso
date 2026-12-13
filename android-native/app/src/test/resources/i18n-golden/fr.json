@@ -125,6 +125,8 @@
   "DesignStrings.getAddSource()": "Ajouter une source",
   "DesignStrings.getAllChip()": "Tous",
   "DesignStrings.getFlatChip()": "Tous les titres",
+"DesignStrings.getAllMoviesChip()": "Tous les films",
+"DesignStrings.getAllSeriesChip()": "Toutes les séries",
   "DesignStrings.getAllLanguages()": "Toutes les langues",
   "DesignStrings.getAnimOff()": "Désactivées",
   "DesignStrings.getAnimations()": "Animations",

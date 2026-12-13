@@ -1899,4 +1899,6 @@
     <string name="ds_source_disable_last">Co najmniej jedno źródło musi pozostać włączone</string>
     <string name="ds_hide_alert">Ukryj</string>
     <string name="ds_flat_chip">Wszystkie tytuły</string>
+    <string name="ds_all_movies_chip">Wszystkie filmy</string>
+    <string name="ds_all_series_chip">Wszystkie seriale</string>
 </resources>

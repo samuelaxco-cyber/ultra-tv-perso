@@ -2108,4 +2108,6 @@
     <string name="vpn_offer_title">¿Activar la VPN ahora?</string>
     <string name="vpn_offer_yes">Activar</string>
     <string name="vpn_offer_no">Más tarde</string>
+    <string name="ds_all_movies_chip">Todas las películas</string>
+    <string name="ds_all_series_chip">Todas las series</string>
 </resources>

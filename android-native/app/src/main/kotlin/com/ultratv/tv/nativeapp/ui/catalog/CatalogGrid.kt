@@ -121,6 +121,9 @@ data class PosterItem(val id: Long, val title: String, val poster: String?, val 
 /** Catégorie affichée : [count] titres ; [isGenre] = genre automatique (le nom est alors localisé à l'affichage, [remoteId] est le code du genre). */
 data class CategoryChip(val remoteId: String, val name: String, val count: Int = 0, val isGenre: Boolean = false)
 
+/** Puce « Tous les films / Toutes les séries » en tête de la bande (1.5.40) : tout le catalogue, sans les catégories du fournisseur. */
+internal const val ALL_TITLES_KEY = "\u0000all"
+
 /** Catégorie réellement affichée : [cat] null = « Tous » (rangées) ; [source] = d'où viennent les catégories chargées. */
 private data class Target(val cat: String?, val source: CategorySource)
 
@@ -277,11 +280,12 @@ class CatalogGridViewModel @Inject constructor(
         if (cf == null || lp == null) null
         // « Tous les titres » : aucune catégorie, quel que soit l'affichage (la vue liste + grille imposait la première).
         else if (flt.flat) Target(null, CategorySource.PROVIDER)
+        else if (cap && lp.layout == CatalogLayout.SPLIT && sel == ALL_TITLES_KEY) Target(null, CategorySource.PROVIDER)
         else if (cap && lp.layout == CatalogLayout.SPLIT) Target(sel?.takeIf { s -> cf.second.any { it.remoteId == s } } ?: cf.second.firstOrNull()?.remoteId, cf.first)
-        else Target(sel, cf.first)
+        else Target(sel?.takeIf { it != ALL_TITLES_KEY }, cf.first)
     }.distinctUntilChanged()
 
-    val effectiveSelected: StateFlow<String?> = target.map { it?.cat }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val effectiveSelected: StateFlow<String?> = combine(target, _selected) { t, sel -> if (t != null && t.cat == null && sel == ALL_TITLES_KEY) ALL_TITLES_KEY else t?.cat }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _langView = kotlinx.coroutines.flow.MutableStateFlow(com.ultratv.tv.nativeapp.data.repo.LangView.ALL)
     val langView: StateFlow<com.ultratv.tv.nativeapp.data.repo.LangView> = _langView
@@ -446,7 +450,7 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
                 return@Column
             }
             SplitBody(
-                vm = vm, chips = chips, selected = selected, items = items, listReq = listReq,
+                vm = vm, chips = chips, selected = selected, items = items, listReq = listReq, isMovies = kind == CatalogKind.MOVIES,
                 columns = CatalogLayoutRules.columns(lp?.columns ?: 0, split = true, touch = false, touchColumns = 0), emptyText = if (kind == CatalogKind.MOVIES) D.noMovies else D.noSeries, onOpen = onOpen,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
@@ -622,6 +626,7 @@ private fun ChoiceBar(vm: CatalogGridViewModel, lp: CatalogLayoutPrefs, filter: 
 @Composable
 private fun SplitBody(
     vm: CatalogGridViewModel,
+    isMovies: Boolean,
     chips: List<CategoryChip>,
     selected: String?,
     items: androidx.paging.compose.LazyPagingItems<PosterItem>,
@@ -641,12 +646,16 @@ private fun SplitBody(
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(Unit) {
-        val i = chips.indexOfFirst { it.remoteId == selected }
+        val i = chips.indexOfFirst { it.remoteId == selected } + 1   // + la puce « Tous » en tête
         if (i > 2) listState.scrollToItem(i - 2)
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(20.design)) {
+        val D = LocalDs.current
+        val stripChips = remember(chips, D.lang) {
+            listOf(CategoryChip(ALL_TITLES_KEY, if (isMovies) D.allMoviesChip else D.allSeriesChip, chips.sumOf { it.count })) + chips
+        }
         CategoryStrip(
-            chips = chips, selected = selected, listState = listState, listReq = listReq, selReq = selReq,
+            chips = stripChips, selected = selected, listState = listState, listReq = listReq, selReq = selReq,
             onListFocus = { listFocused = it },
             onFocusChip = { vm.preview(it) },
             // ▼ : la catégorie focalisée devient tout de suite la catégorie choisie (sans attendre la pause de l'aperçu),
