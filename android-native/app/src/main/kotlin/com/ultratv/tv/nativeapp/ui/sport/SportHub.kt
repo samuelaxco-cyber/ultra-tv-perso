@@ -127,6 +127,9 @@ internal data class HubState(
     val onRevealTable: (String) -> Unit = {},
     val onFullTable: () -> Unit = {},
     val onCustomize: () -> Unit = {},
+    /** Équipe préférée du profil (pastille « Mon équipe ») et ouverture du sélecteur. */
+    val myTeam: com.ultratv.tv.nativeapp.data.sport.FavoriteTeam? = null,
+    val onMyTeam: (() -> Unit)? = null,
 )
 
 // ───────────────────────── éléments communs ─────────────────────────
@@ -522,6 +525,7 @@ internal fun SportTvContent(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.design)) {
             Text(D.sportNav, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.ExtraBold, fontSize = 52.spx, letterSpacing = (-1).spx, maxLines = 1, softWrap = false)
             Text(D.sportSubtitle, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (showSections) hub.onMyTeam?.let { MyTeamPill(D, hub.myTeam, it) }
             if (showSections) SpoilerToggle(D, hub.lg.noSpoiler, hub.onNoSpoiler)
             Text(EpgClock.hm(clock.value), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 40.spx, maxLines = 1)
         }
@@ -601,7 +605,12 @@ internal fun SportTouchContent(
             st.loading -> item(key = "loading") { Text(D.loading, color = Ux.Text2, fontFamily = Manrope, fontSize = 28.spx) }
             !st.hasSource -> item(key = "nosource") { StateCard(D.sportNav, D.sportNoSource, SportIcons.Trophy, D.openSourceSettings, onGoSettings, Modifier.fillMaxWidth()) }
             else -> {
-                if (showSections) item(key = "spoiler") { SpoilerToggle(D, hub.lg.noSpoiler, hub.onNoSpoiler) }
+                if (showSections) item(key = "spoiler") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.design), verticalAlignment = Alignment.CenterVertically) {
+                        hub.onMyTeam?.let { MyTeamPill(D, hub.myTeam, it) }
+                        SpoilerToggle(D, hub.lg.noSpoiler, hub.onNoSpoiler)
+                    }
+                }
                 item(key = "pills") { LeaguePills(D, hub, Modifier.fillMaxWidth()) }
                 item(key = "live-h") { SectionHead(D.sportLgLive, if (lists.live.isNotEmpty()) D.sportLiveCount(lists.live.size) else null, dot = true) }
                 if (lists.live.isEmpty()) item(key = "live-empty") { Text(D.sportEmptyLive, color = Ux.Text2, fontFamily = Manrope, fontSize = 26.spx) }

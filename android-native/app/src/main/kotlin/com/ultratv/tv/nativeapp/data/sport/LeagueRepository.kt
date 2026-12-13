@@ -111,6 +111,21 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
         }
     }
 
+    /**
+     * Calendrier complet autour d'aujourd'hui pour la carte « Mon équipe » : NBA, NHL, NFL et MLB chez ESPN, mois par
+     * mois (30 jours en arrière, 45 en avant), SANS le plafond de [windowed] (40 matchs de part et d'autre, soit 3 jours de
+     * NHL : le dernier match d'une équipe en sortait). Mêmes clés de cache que [schedule]. Autres ligues : [schedule].
+     */
+    suspend fun teamSchedule(league: String, now: Long = System.currentTimeMillis()): LeagueResult<List<LeagueMatch>> {
+        val path = ESPN_SPORT[league] ?: return schedule(league, now)
+        val got = mutex.withLock {
+            monthsOf(now - TEAM_BACK_MS, now + TEAM_AHEAD_MS).mapNotNull { m ->
+                (viaEspn("s/$league/$m", "$path/scoreboard?dates=$m&limit=$ESPN_LIMIT", SCHEDULE_MS, now) { EspnParser.events(it, league) } as? LeagueResult.Ok)?.value
+            }
+        }
+        return if (got.isEmpty()) schedule(league, now) else LeagueResult.Ok(got.flatten().distinctBy { it.id }.sortedBy { it.startMs ?: Long.MAX_VALUE })
+    }
+
     /** Direct : le tableau des scores du jour chez ESPN pour NBA, NHL, NFL et MLB, le Worker en secours. */
     suspend fun live(league: String, now: Long = System.currentTimeMillis()): LeagueResult<List<LeagueMatch>> {
         val path = ESPN_SPORT[league] ?: return load("l/$league", "sports/league?id=$league&view=live", LIVE_MS, now, LeagueParser::events)
@@ -166,6 +181,8 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
         const val WINDOW_BACK_MS = 7 * 86_400_000L
         const val WINDOW_AHEAD_MS = 21 * 86_400_000L
         const val WINDOW_SIDE = 40
+        const val TEAM_BACK_MS = 30 * 86_400_000L
+        const val TEAM_AHEAD_MS = 45 * 86_400_000L
         // Un mois de MLB en été dépasse 400 matchs : marge large pour ne pas tronquer la fin du mois.
         private const val ESPN_LIMIT = 1000
 

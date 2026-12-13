@@ -4,6 +4,16 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.46] — 2026-12-13 (Android) — « Mon équipe » : votre équipe préférée sur l'accueil
+
+### Ajouté
+- Sport › pastille « Mon équipe » (en-tête) : choisissez une ligue, puis votre équipe. Le choix est propre au profil ; « Aucune équipe » le retire.
+- Accueil (rubrique Sport activée) : carte « Mon équipe » juste sous « À la une » : écusson, rang dans la conférence ou le groupe, fiche (V-D-DP au hockey) et points, cinq derniers résultats ; le match en direct (score et période) ou le prochain match (jour, heure, domicile ou extérieur, chaînes du guide qui le diffusent ; OK lance la meilleure) ; le dernier résultat. Le mode sans spoiler masque scores, fiche et forme.
+- NBA, NHL, NFL, MLB : le calendrier de l'équipe est lu chez ESPN sur 30 jours en arrière et 45 en avant, relu chaque minute pendant un match, toutes les 10 min sinon.
+
+### In English
+- Sports › "My team": pick a favourite team; the home screen shows its standing, record, form, live or next game with channels, and last result.
+
 ## [1.5.45] — 2026-12-13 (Android) — Sport : tous les matchs de la ligue choisie dans « À venir »
 
 ### Corrigé

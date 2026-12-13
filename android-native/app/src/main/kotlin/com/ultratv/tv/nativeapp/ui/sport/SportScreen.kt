@@ -178,7 +178,14 @@ fun SportScreen(
     var customizing by rememberSaveable { mutableStateOf(false) }
     val lg by lvm.state.collectAsStateWithLifecycle()
     val sheet by lvm.sheet.collectAsStateWithLifecycle()
+    val teamVm: MyTeamViewModel = hiltViewModel()
+    val myTeam by teamVm.team.collectAsStateWithLifecycle()
     val hub = HubState(
+        myTeam = myTeam,
+        onMyTeam = {
+            val start = myTeam?.league ?: lg.selected?.takeIf { !all } ?: lg.visible.firstOrNull { it.key == "nhl" }?.key ?: lg.visible.firstOrNull()?.key
+            if (start != null) teamVm.showPicker(start)
+        },
         lg = lg, all = all,
         onAll = { all = true }, onSelect = { k -> all = false; lvm.select(k) },
         onOpenMatch = { m -> lvm.openMatch(m) }, onOpenCard = lvm::openCard, onNoSpoiler = lvm::setNoSpoiler, onRevealTable = lvm::revealTable,
@@ -208,6 +215,7 @@ fun SportScreen(
                 onReveal = { lvm.reveal(s.match.id) }, onPlay = { c -> lvm.closeMatch(); play(c) }, onClose = lvm::closeMatch,
             )
         }
+        MyTeamPickerHost(D, lg.visible, teamVm)
         if (fullTable || customizing) StandingsScreen(D, lg, LeagueActions.of(lvm), customize = customizing, onClose = { fullTable = false; customizing = false })
     }
 

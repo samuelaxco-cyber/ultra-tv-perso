@@ -46,6 +46,8 @@ data class ProfilePrefs(
     val sportLeagues: String? = null,
     /** Espace Sport : mode sans spoiler (scores masqués jusqu'à ce qu'on les affiche) ; null = désactivé. */
     val sportNoSpoiler: Boolean? = null,
+    /** Espace Sport : équipe préférée « ligue|Nom de l'équipe » (carte « Mon équipe » de l'accueil) ; null = aucune. */
+    val sportTeam: String? = null,
 ) {
     /** Applique les surcharges du profil sur les préférences globales. [isKids] force le contrôle parental. */
     fun applyTo(base: UserPrefs, isKids: Boolean = false): UserPrefs = base.copy(
@@ -91,6 +93,7 @@ data class ProfilePrefs(
         const val FAV_ALL = "fav_all"
         const val SPORT_LEAGUES = "sport_leagues"
         const val SPORT_NO_SPOILER = "sport_no_spoiler"
+        const val SPORT_TEAM = "sport_team"
 
         fun fromMap(m: Map<String, String>) = ProfilePrefs(
             theme = m[THEME]?.let { AppTheme.parse(it) },
@@ -116,6 +119,7 @@ data class ProfilePrefs(
             favAllSources = m[FAV_ALL]?.toBooleanStrictOrNull(),
             sportLeagues = m[SPORT_LEAGUES]?.takeIf { it.isNotEmpty() },
             sportNoSpoiler = m[SPORT_NO_SPOILER]?.toBooleanStrictOrNull(),
+            sportTeam = m[SPORT_TEAM]?.takeIf { it.isNotEmpty() },
         )
     }
 }

@@ -87,6 +87,7 @@ class ProfileRepository(
     /** Espace Sport du profil courant : ligues (ordre et masquage, codage de LeaguePrefs) et mode sans spoiler. */
     val currentSportLeagues: Flow<String?> = currentPrefs.map { it.sportLeagues }.distinctUntilChanged()
     val currentSportNoSpoiler: Flow<Boolean> = currentPrefs.map { it.sportNoSpoiler == true }.distinctUntilChanged()
+    val currentSportTeam: Flow<String?> = currentPrefs.map { it.sportTeam }.distinctUntilChanged()
 
     val startupMode: Flow<StartupMode> = state.startupMode
 
@@ -226,6 +227,9 @@ class ProfileRepository(
         if (encoded.isNullOrEmpty()) dao.removePref(currentIdNow, ProfilePrefs.SPORT_LEAGUES) else putPref(ProfilePrefs.SPORT_LEAGUES, encoded)
     }
     suspend fun setSportNoSpoiler(on: Boolean) = putPref(ProfilePrefs.SPORT_NO_SPOILER, on.toString())
+    suspend fun setSportTeam(encoded: String?) {
+        if (encoded.isNullOrEmpty()) dao.removePref(currentIdNow, ProfilePrefs.SPORT_TEAM) else putPref(ProfilePrefs.SPORT_TEAM, encoded)
+    }
 
     suspend fun sourcesOf(profileId: Long): List<String>? =
         dao.observePrefs(profileId).first().firstOrNull { it.key == ProfilePrefs.SOURCES }?.value?.let(ProfileSourcesRules::decode)

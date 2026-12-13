@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableLongStateOf
@@ -186,5 +188,28 @@ class SportHubRenderTest {
         }
         assertTrue(rule.onAllNodesWithText("Strasbourg").fetchSemanticsNodes().isNotEmpty())
         assertTrue(rule.onAllNodesWithText("Mes ligues").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test fun monEquipe_carteAccueil_et_selecteur() {
+        val team = com.ultratv.tv.nativeapp.data.sport.FavoriteTeam("nhl", "Montreal Canadiens")
+        val rds = channel(7, 40, "RDS HD", 3)
+        val next = LeagueMatch("es-nhl-5", now + min(52), null, "Seattle Kraken", "Montreal Canadiens", null, null, null, null, MatchState.PRE, null, null)
+        val last = LeagueMatch("es-nhl-3", now - min(24 * 60), null, "Montreal Canadiens", "Ottawa Senators", null, null, 5, 1, MatchState.POST, null, null)
+        val e = entry(rds, "LNH : Kraken - Canadiens", now + min(50), now + min(200))
+        val row = StandingRow(4, "Montreal Canadiens", null, "Eastern Conference", 30, 18, 3, 9, null, 39, null)
+        val s = com.ultratv.tv.nativeapp.data.sport.MyTeamSummary(team, null, null, next, last, row, 16, "WLWWL")
+        capture("sport-mon-equipe-accueil.png") {
+            Box(Modifier.padding(start = 40.dp, top = 40.dp)) {
+                MyTeamCard(s, false, listOf(e), now, {}, {})
+            }
+        }
+    }
+
+    @Test fun monEquipe_selecteur() {
+        val team = com.ultratv.tv.nativeapp.data.sport.FavoriteTeam("nhl", "Montreal Canadiens")
+        val teams = listOf("Anaheim Ducks", "Boston Bruins", "Buffalo Sabres", "Calgary Flames", "Montreal Canadiens", "Ottawa Senators", "Toronto Maple Leafs", "Vancouver Canucks").map { it to null as String? }
+        capture("sport-mon-equipe-selecteur.png") {
+            MyTeamPicker(LocalDs.current, LeaguePrefs.DEFAULT.visible(), team, "nhl" to teams, {}, {}, {})
+        }
     }
 }

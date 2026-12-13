@@ -2187,4 +2187,20 @@
     <string name="tvbtn_service_desc">يفتح دليل Ultra TV عند الضغط على زر «مباشر» (التلفاز) في جهاز التحكم. لا يقرأ أي محتوى من الشاشة؛ تمرّ باقي الأزرار كالمعتاد.</string>
     <string name="tvbtn_working">جارٍ التفعيل… اختر «السماح» على التلفاز</string>
     <string name="tvbtn_failed">فشل — فعّل تصحيح ADB (خيارات المطوّر) ثم OK</string>
+    <string name="sport_my_team">فريقي</string>
+    <string name="sport_my_team_hint">اختر فريقك: تظهر مبارياته وترتيبه ونتائجه في الشاشة الرئيسية.</string>
+    <string name="sport_my_team_none">بلا فريق</string>
+    <string name="sport_my_team_saved">يظهر %1$s الآن في الشاشة الرئيسية.</string>
+    <string name="sport_my_team_next">المباراة القادمة</string>
+    <string name="sport_my_team_last">المباراة الأخيرة</string>
+    <string name="sport_my_team_home">على أرضه</string>
+    <string name="sport_my_team_away">خارج أرضه</string>
+    <string name="sport_my_team_win">فوز</string>
+    <string name="sport_my_team_loss">خسارة</string>
+    <string name="sport_my_team_draw">تعادل</string>
+    <string name="sport_my_team_rank">المركز %1$d من %2$d</string>
+    <string name="sport_my_team_record">السجل %1$s</string>
+    <string name="sport_my_team_points">%1$d نقطة</string>
+    <string name="sport_my_team_no_game">لا مباراة مقررة حاليًا</string>
+    <string name="sport_my_team_hidden">النتيجة مخفية</string>
 </resources>

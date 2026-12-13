@@ -2118,4 +2118,20 @@
     <string name="tvbtn_service_desc">Abre la guía de Ultra TV al pulsar el botón «En directo» (TV) del mando. No lee nada de la pantalla; las demás teclas pasan normalmente.</string>
     <string name="tvbtn_working">Activando… elija «Permitir» en la TV</string>
     <string name="tvbtn_failed">Error — active la depuración ADB (Opciones de desarrollador) y pulse OK</string>
+    <string name="sport_my_team">Mi equipo</string>
+    <string name="sport_my_team_hint">Elige tu equipo: sus partidos, su clasificación y sus resultados aparecen en la pantalla de inicio.</string>
+    <string name="sport_my_team_none">Ningún equipo</string>
+    <string name="sport_my_team_saved">%1$s aparece ahora en la pantalla de inicio.</string>
+    <string name="sport_my_team_next">Próximo partido</string>
+    <string name="sport_my_team_last">Último partido</string>
+    <string name="sport_my_team_home">En casa</string>
+    <string name="sport_my_team_away">Fuera</string>
+    <string name="sport_my_team_win">Victoria</string>
+    <string name="sport_my_team_loss">Derrota</string>
+    <string name="sport_my_team_draw">Empate</string>
+    <string name="sport_my_team_rank">Puesto %1$d de %2$d</string>
+    <string name="sport_my_team_record">Balance %1$s</string>
+    <string name="sport_my_team_points">%1$d puntos</string>
+    <string name="sport_my_team_no_game">Ningún partido programado por ahora</string>
+    <string name="sport_my_team_hidden">Resultado oculto</string>
 </resources>

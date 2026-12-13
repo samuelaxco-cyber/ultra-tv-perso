@@ -234,6 +234,12 @@ fun HomeScreen(
         val sportState by sportVm.state.collectAsStateWithLifecycle()
         sportState.live.size
     } else null
+    // Équipe préférée (espace Sport › « Mon équipe ») : carte juste sous « À la une ».
+    val myTeamSet = if (sportOn) {
+        val teamVm: com.ultratv.tv.nativeapp.ui.sport.MyTeamViewModel = hiltViewModel()
+        val team by teamVm.team.collectAsStateWithLifecycle()
+        team != null
+    } else false
 
     HomeTvContent(
         slot = slot, hero = h, heroIndex = heroIdx % heroes.size.coerceAtLeast(1), heroCount = heroes.size, heroExtras = heroExtras,
@@ -257,6 +263,7 @@ fun HomeScreen(
             }
         },
         sportRow = { rowModifier, padding -> com.ultratv.tv.nativeapp.ui.sport.SportHomeSection(rowModifier, padding, playChannel, onGoSport) },
+        teamRow = if (myTeamSet) ({ com.ultratv.tv.nativeapp.ui.sport.MyTeamHomeSection(playChannel, onGoSport) }) else null,
     )
 }
 
@@ -283,6 +290,8 @@ internal fun HomeTvContent(
     onHomeLayout: (HomeLayout) -> Unit = {},
     /** État de défilement de l'accueil (hissé : la rotation de « À la une » s'arrête quand le bloc est sorti de l'écran). */
     listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
+    /** Carte « Mon équipe » (rubrique Sport, équipe choisie), juste sous l'en-tête ; null = aucune. */
+    teamRow: (@Composable () -> Unit)? = null,
 ) {
     val D = LocalDs.current
     // Pivot VERTICAL seulement (haut de l'élément focalisé à 30 % de l'écran, comme le pivot TV de Compose) ; les
@@ -324,7 +333,7 @@ internal fun HomeTvContent(
         val b = refocus ?: return@LaunchedEffect
         val idx = order.indexOfFirst { it.block == b }
         if (idx >= 0) {
-            listState.scrollToItem(idx + 1)   // + 1 : l'en-tête (« À la une ») est le premier élément de la liste
+            listState.scrollToItem(idx + 1 + (if (teamRow != null) 1 else 0))   // + 1 : l'en-tête (« À la une »), + 1 : « Mon équipe »
             kotlinx.coroutines.delay(60)
             runCatching { rowFocus[b]?.requestFocus() }
         }
@@ -363,6 +372,11 @@ internal fun HomeTvContent(
                             }
                         } else if (slot != HomeTopSlot.NONE) emptyTop()
                     }
+                }
+            }
+            if (teamRow != null) item(key = "my-team", contentType = "my-team") {
+                CompositionLocalProvider(LocalBringIntoViewSpec provides inheritedSpec) {
+                    Box(Modifier.padding(start = HomeStart)) { teamRow() }
                 }
             }
             items(order, key = { it.name }, contentType = { it.contentType }) { id ->

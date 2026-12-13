@@ -2140,4 +2140,20 @@
     <string name="tvbtn_service_desc">Opens the Ultra TV guide when you press the “Live” (TV) button on the remote. Reads no screen content; every other key passes through.</string>
     <string name="tvbtn_working">Turning on… choose “Allow” on the TV</string>
     <string name="tvbtn_failed">Failed — turn on ADB debugging (Developer options), then OK</string>
+    <string name="sport_my_team">My team</string>
+    <string name="sport_my_team_hint">Pick your team: its games, standing and results appear on the home screen.</string>
+    <string name="sport_my_team_none">No team</string>
+    <string name="sport_my_team_saved">%1$s now appears on the home screen.</string>
+    <string name="sport_my_team_next">Next game</string>
+    <string name="sport_my_team_last">Last game</string>
+    <string name="sport_my_team_home">Home</string>
+    <string name="sport_my_team_away">Away</string>
+    <string name="sport_my_team_win">Win</string>
+    <string name="sport_my_team_loss">Loss</string>
+    <string name="sport_my_team_draw">Draw</string>
+    <string name="sport_my_team_rank">Rank %1$d of %2$d</string>
+    <string name="sport_my_team_record">Record %1$s</string>
+    <string name="sport_my_team_points">%1$d pts</string>
+    <string name="sport_my_team_no_game">No game scheduled yet</string>
+    <string name="sport_my_team_hidden">Score hidden</string>
 </resources>
