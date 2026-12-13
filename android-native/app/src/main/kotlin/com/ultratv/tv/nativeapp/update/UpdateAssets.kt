@@ -3,6 +3,7 @@ package com.ultratv.tv.nativeapp.update
 /**
  * Choix de l'APK à télécharger parmi les assets d'une release : l'APK propre au premier ABI de l'appareil
  * (`UltraTV-<version>-<abi>.apk`, bien plus léger) vérifié par `SHA256SUMS.txt`, sinon repli sur l'universel
+ * l'APK à nom fixe du processeur (`UltraTV-<abi>.apk` + `.sha256`, version perso), sinon l'universel
  * `UltraTV-debug.apk` + `UltraTV-debug.apk.sha256` (seul nom connu des versions ≤ 1.1.0, toujours publié).
  */
 object UpdateAssets {
@@ -35,6 +36,13 @@ object UpdateAssets {
                 val dm = find("UltraTV-$versionName-$abi.dm")
                 return Choice(apk.name, apk.url, null, sums.url, dm?.name, dm?.url)
             }
+        }
+        // Version perso : APK à nom fixe par processeur (« UltraTV-arm64-v8a.apk » + son « .sha256 »). L'universel de cette
+        // version est 32 bits seulement (armeabi-v7a) : un téléphone 64 bits seulement le refusait (« Appli non installée »).
+        for (abi in supportedAbis) {
+            val apk = find("UltraTV-$abi.apk") ?: continue
+            val sha = find("${apk.name}.sha256") ?: continue
+            return Choice(apk.name, apk.url, sha.url, null)
         }
         val uni = find(UNIVERSAL) ?: return null
         return Choice(uni.name, uni.url, find("$UNIVERSAL.sha256")?.url, null)

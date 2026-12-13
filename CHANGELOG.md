@@ -4,6 +4,18 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.49] — 2026-12-13 (Android) — Mise à jour dans l'appli : version 64 bits pour les téléphones
+
+### Corrigé
+- Mise à jour dans l'appli : un téléphone 64 bits (ex. Samsung récent) télécharge maintenant `UltraTV-arm64-v8a.apk`, vérifié par son empreinte `UltraTV-arm64-v8a.apk.sha256`. Avant, il prenait l'APK 32 bits de la télé et Android répondait « Appli non installée ». La télé (Fire TV Stick, 32 bits) garde `UltraTV-debug.apk`.
+- À faire une seule fois sur le téléphone : installer la 1.5.49 par le lien de téléchargement ; les mises à jour suivantes se feront ensuite dans l'appli.
+
+### Technique
+- Test `VlcCommandQueueTest` : fil de fermeture retenu lui-même (échec intermittent en CI).
+
+### In English
+- In-app update: 64-bit-only phones now download the arm64 APK (verified by its own .sha256) instead of the 32-bit TV build.
+
 ## [1.5.48] — 2026-12-13 (Android) — Catégories Ultra TV : prix, adaptations, sagas, réalisateurs, acteurs, âge et plateformes
 
 ### Ajouté

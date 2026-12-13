@@ -86,4 +86,16 @@ class UpdateAssetsTest {
         // APK universel (repli) : jamais de .dm.
         assertNull(UpdateAssets.choose(withDm, "1.1.1", listOf("mips"))!!.dmName)
     }
+
+    /** Version perso (1.5.49) : universel 32 bits + « UltraTV-arm64-v8a.apk » à nom fixe ; téléphone 64 bits seulement. */
+    @Test fun perso_telephone64Bits_prendLApkArm64ANomFixe_tele32BitsGardeLUniversel() {
+        val perso = listOf(a("UltraTV-debug.apk"), a("UltraTV-debug.apk.sha256"), a("UltraTV-arm64-v8a.apk"), a("UltraTV-arm64-v8a.apk.sha256"))
+        val phone = UpdateAssets.choose(perso, "1.5.49", listOf("arm64-v8a"), sdkInt = 34)!!
+        assertEquals("UltraTV-arm64-v8a.apk", phone.apkName)
+        assertEquals("https://exemple.invalid/UltraTV-arm64-v8a.apk.sha256", phone.sha256Url)
+        assertNull(phone.sumsUrl)
+        assertEquals("UltraTV-debug.apk", UpdateAssets.choose(perso, "1.5.49", listOf("armeabi-v7a", "armeabi"), sdkInt = 25)!!.apkName)
+        // Sans son empreinte, l'APK à nom fixe n'est pas pris (rien d'installé sans vérification).
+        assertEquals("UltraTV-debug.apk", UpdateAssets.choose(perso.filterNot { it.name == "UltraTV-arm64-v8a.apk.sha256" }, "1.5.49", listOf("arm64-v8a"))!!.apkName)
+    }
 }
