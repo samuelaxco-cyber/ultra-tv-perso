@@ -73,14 +73,15 @@ class LiveOsdFocusTest {
         rule.onNodeWithText("More").assertIsFocused()
         rule.onRoot().performKeyInput { pressKey(Key.Enter) }
         rule.waitForIdle()
-        // 1.5.36 : bouton de taille fixe, libellé (texte « Pause ») affiché au-dessus de la rangée ; le bouton porte la description.
+        // Bouton de taille fixe, nom (« Pause ») écrit dessous ; le bouton porte la description.
         rule.onNodeWithContentDescription("Pause").assertIsFocused()
         rule.onNodeWithText("Pause").assertExists()
-        for (a in st.actions.drop(1)) {
+        // 1.5.38 : seuls les boutons de la barre (les autres sont dans le menu Réglages), nom écrit sous chacun.
+        for (a in OsdActions.dock(st.actions).drop(1)) {
             rule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
             rule.waitForIdle()
             rule.onNodeWithContentDescription(a.detail?.let { "${a.label}, $it" } ?: a.label).assertIsFocused()
-            rule.onNodeWithText(a.label).assertExists()   // libellé affiché au-dessus de la rangée
+            rule.onNodeWithText(a.label).assertExists()   // nom écrit sous le bouton
         }
         // Retour : le panneau se ferme, le focus revient sur « Plus ».
         rule.onRoot().performKeyInput { pressKey(Key.Back) }

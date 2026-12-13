@@ -90,13 +90,19 @@ internal class PlayerSettingsModel(
     val canExternal: Boolean,
     val handoff: List<SettingsChoice<Int>>,
     val labels: SettingsLabels,
+    /** Actions sorties de la barre du lecteur (favori, enregistrer, veille, raccourcis…), sous les réglages. */
+    val extras: List<SettingsExtra> = emptyList(),
 )
+
+/** Action du menu : [newGroup] = petit espace avant (début des raccourcis vers les autres écrans). */
+internal data class SettingsExtra(val key: String, val icon: String, val label: String, val detail: String? = null, val active: Boolean = false, val newGroup: Boolean = false)
 
 internal class PlayerSettingsActions(
     val onAudio: (String) -> Unit, val onSubtitles: () -> Unit, val onAspect: (AspectMode) -> Unit, val onSpeed: (Float) -> Unit,
     val onEngine: (String) -> Unit, val onDecoder: (String) -> Unit, val onBuffer: (BufferPreset) -> Unit,
     val onBackToAuto: () -> Unit, val onExternal: () -> Unit, val onHandoff: (Int) -> Unit, val onStatsOnVideo: () -> Unit,
     val onClose: () -> Unit,
+    val onExtra: (String) -> Unit = {},
 )
 
 internal fun speedLabel(v: Float): String = if (v % 1f == 0f) "${v.toInt()}x" else "${v}x"
@@ -182,6 +188,30 @@ private fun MainPage(m: PlayerSettingsModel, focusOn: SettingsPage, open: (Setti
     m.speed?.let { SettingRow(I_SPEED, L.speed, speedLabel(it), focusOn == SettingsPage.SPEED) { open(SettingsPage.SPEED) } }
     SettingRow(I_PLAYER, L.player, m.playerValue, focusOn == SettingsPage.PLAYER) { open(SettingsPage.PLAYER) }
     SettingRow(I_STATS, L.stats, m.statsValue, focusOn == SettingsPage.STATS) { open(SettingsPage.STATS) }
+    if (m.extras.isNotEmpty()) Spacer(Modifier.height(10.design))
+    m.extras.forEach { x ->
+        if (x.newGroup) Spacer(Modifier.height(10.design))
+        ExtraRow(x) { a.onExtra(x.key) }
+    }
+}
+
+/** Action (favori, enregistrer…) : ligne plus basse que les réglages, icône accent si active, valeur à droite. */
+@Composable
+private fun ExtraRow(x: SettingsExtra, onClick: () -> Unit) {
+    FocusSurface(
+        onClick = onClick, shape = RoundedCornerShape(18.design), bg = Ux.Surface, focusedScale = 1f, ringWidth = 0.dp,
+        modifier = Modifier.fillMaxWidth().height(68.design),
+    ) { f ->
+        val ink = if (f) Ux.TextOnLight else Ux.Text
+        Row(Modifier.fillMaxSize().padding(horizontal = 24.design), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.design), contentAlignment = Alignment.Center) {
+                if (x.icon.isNotEmpty()) DIcon(x.icon, 26.design, if (x.active && !f) Ux.AccentInk else ink, strokeWidth = 2f, fill = x.active)
+            }
+            Spacer(Modifier.width(18.design))
+            Text(x.label, color = ink, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            x.detail?.let { Text(it, color = if (f) ink.copy(alpha = 0.7f) else Ux.Text3, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 19.spx, maxLines = 1) }
+        }
+    }
 }
 
 /** Ligne du menu : icône, nom du réglage, valeur actuelle dessous, chevron. Focus = fond clair (comme partout). */

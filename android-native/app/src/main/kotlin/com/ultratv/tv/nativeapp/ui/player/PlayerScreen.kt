@@ -1841,7 +1841,15 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
             onAspect = { aspect = it }, onSpeed = { speed = it }, onStats = { statsOpen = !statsOpen },
             onSwitch = { c -> session.switchTo(c) }, onBuffer = { b -> session.setBufferPreset(b) }, onSubtitles = { panel = Panel.Subtitles },
             onExternal = { runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply { setDataAndType(Uri.parse(currentUrl), "video/*"); flags = Intent.FLAG_ACTIVITY_NEW_TASK }, S.recordingsOpenWith)) } },
-            onClose = { panel = Panel.None })
+            onClose = { panel = Panel.None },
+            // Direct : boutons sortis de la barre (favori, enregistrer, veille, raccourcis…). Films / séries : la veille.
+            extras = if (isLive) OsdActions.more(osdActions).map { a -> SettingsExtra(a.id.name, a.icon, a.label, a.detail, a.active, a.separatorBefore) }
+                else listOf(SettingsExtra("SLEEP", com.ultratv.tv.nativeapp.ui.player.osd.OsdIcons.SLEEP, X.sleepPill, active = sleepDeadline > 0)),
+            onExtra = { key ->
+                panel = Panel.None
+                if (!isLive) { if (key == "SLEEP") sleepMenu = true }
+                else OsdActionId.entries.firstOrNull { it.name == key }?.let(onOsdAction)
+            })
     }
 }
 
@@ -2061,6 +2069,7 @@ private fun PlayerSidePanel(
     aspect: AspectMode, speed: Float, isLive: Boolean, statsOpen: Boolean, D: DesignStrings,
     onAspect: (AspectMode) -> Unit, onSpeed: (Float) -> Unit, onStats: () -> Unit, onSwitch: (Combo) -> Unit, onBuffer: (BufferPreset) -> Unit,
     onExternal: () -> Unit, onSubtitles: () -> Unit, onClose: () -> Unit,
+    extras: List<SettingsExtra> = emptyList(), onExtra: (String) -> Unit = {},
 ) {
     val e = session.engine
     // Les pistes se découvrent à l'analyse du flux (parfois après l'ouverture du menu) : relues chaque seconde tant qu'il est ouvert.
@@ -2101,6 +2110,7 @@ private fun PlayerSidePanel(
             engine = D.engine, decoding = D.decoding, buffer = D.bufferMemory, backToAuto = D.backToAuto, external = LocalStrings.current.playerExternal,
             handoff = D.handoffSend, statsOnVideo = D.onVideo,
         ),
+        extras = extras,
     )
     val actions = PlayerSettingsActions(
         onAudio = { id -> session.selectAudio(id) },
@@ -2129,6 +2139,7 @@ private fun PlayerSidePanel(
         },
         onStatsOnVideo = onStats,
         onClose = onClose,
+        onExtra = onExtra,
     )
     PlayerSettingsSheet(model, actions, initial) {
         StatsRows(session, D)

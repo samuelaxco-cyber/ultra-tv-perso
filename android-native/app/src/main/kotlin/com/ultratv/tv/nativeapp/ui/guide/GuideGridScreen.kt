@@ -378,6 +378,19 @@ class GuideGridViewModel @Inject constructor(
                 }.flow
             }.cachedIn(viewModelScope)
 
+    /**
+     * Chaînes de la catégorie choisie, avec ou sans guide (300 au plus) : montrées quand AUCUNE n'a de programme (1.5.38).
+     * Les chaînes « RAW 60 fps » et les chaînes d'événements n'ont de guide que quelques heures ; leurs programmes passés
+     * purgés, la catégorie paraissait vide (« il n'y a plus rien ») alors que ses chaînes se regardent très bien.
+     */
+    val groupChannels: StateFlow<List<ChannelEntity>> =
+        combine(pid, selectedGroup) { id, g -> id to g }.distinctUntilChanged()
+            .flatMapLatest { (id, g) ->
+                if (id == null || g == com.ultratv.tv.nativeapp.ui.live.CATEGORY_ALL || g == com.ultratv.tv.nativeapp.ui.live.CATEGORY_FAVORITES) flowOf(emptyList())
+                else channelDao.observeForCategory(id, g).map { l -> l.asSequence().filter { !it.junk && !it.isSeparator }.take(300).toList() }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** Programmes des lignes visibles, par chaîne (cache par plage : voir [GuideProgrammeCache]). */
     private val cache = GuideProgrammeCache()
     private val _programmes = MutableStateFlow<Map<Long, List<EpgEntity>>>(emptyMap())
@@ -511,6 +524,7 @@ fun GuideGridScreen(onPlayChannel: (ChannelEntity) -> Unit, onPlayUrl: (url: Str
         onRemind = { c, p -> vm.addReminder(c, p); askNotifications(); Toaster.ok(D.remindSet) },
         groupLabel = groupLabel, onGroup = { groupOpen = true },
     ) else GuideTvContent(
+        noGuideChannels = vm.groupChannels.collectAsState().value,
         channelCount = channels.itemCount, channelAt = { channels.getOrNull(it) }, peekAt = { channels.peekOrNull(it) },
         itemKey = com.ultratv.tv.nativeapp.ui.common.rememberSafeItemKey(channels) { it.id },
         progsFor = { id -> programmesState.value[id].orEmpty() },
@@ -1059,6 +1073,8 @@ private fun GuideCell(
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun GuideTvContent(
+    /** Chaînes de la catégorie quand aucune n'a de guide : liste simple, OK les regarde (vide : message habituel). */
+    noGuideChannels: List<ChannelEntity> = emptyList(),
     channelCount: Int, channelAt: (Int) -> ChannelEntity?, peekAt: (Int) -> ChannelEntity?, itemKey: (Int) -> Any,
     /** Programmes d'une chaîne : lu DANS l'élément de la liste (lecture d'état suivie ligne par ligne) : l'arrivée des programmes d'une chaîne ne recompose que sa ligne. */
     progsFor: (Long) -> List<EpgEntity>, windowStart: Long, day: Int,
@@ -1248,6 +1264,10 @@ internal fun GuideTvContent(
                 }
             }
 
+            if (channelCount == 0 && noGuideChannels.isNotEmpty() && day == 0) {
+                NoGuideChannelList(noGuideChannels, group, D, onWatch)
+                return@Column
+            }
             if (channelCount == 0) {
                 // Jour à venir sans aucun programme : ce n'est pas un chargement en cours (le guide n'est publié que sur
                 // quelques dizaines d'heures) ; « se charge encore » faisait attendre pour rien.
@@ -1464,6 +1484,35 @@ internal const val FOCUS_CELL = 1
 internal const val FOCUS_MESSAGE = 2
 /** Durée maximale du rattrapage d'un focus perdu (en images) : le temps que les programmes d'un autre jour arrivent. */
 private const val RESCUE_MAX_FRAMES = 90
+
+/**
+ * Catégorie dont aucune chaîne n'a de programme en ce moment (1.5.38) : la mention, puis ses chaînes en liste, OK = regarder.
+ * Une ligne au journal (une fois par catégorie) dit combien de chaînes sont dans ce cas.
+ */
+@Composable
+private fun NoGuideChannelList(list: List<ChannelEntity>, group: String, D: com.ultratv.tv.nativeapp.i18n.DesignStrings, onWatch: (ChannelEntity) -> Unit) {
+    LaunchedEffect(group) {
+        com.ultratv.tv.nativeapp.RemoteLog.warn("guide", "groupe sans guide : ${list.size} chaines, ${list.count { !it.epgChannelId.isNullOrBlank() }} avec identifiant de guide")
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(14.design)) {
+        Text(D.guideGroupEmpty, color = Ux.Text3, fontFamily = Manrope, fontSize = 22.spx, lineHeight = 30.spx, maxLines = 2)
+        androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(8.design)) {
+            items(list.size, key = { list[it].id }) { i ->
+                val c = list[i]
+                com.ultratv.tv.nativeapp.ui.design.FocusSurface(
+                    onClick = { onWatch(c) }, shape = RoundedCornerShape(14.design), bg = Ux.Surface, focusedScale = 1f, ringWidth = 0.dp,
+                    modifier = Modifier.fillMaxWidth().height(64.design),
+                ) { f ->
+                    Row(Modifier.fillMaxSize().padding(horizontal = 22.design), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.design)) {
+                        Text(if (c.num > 0) c.num.toString() else "", color = if (f) Ux.TextOnLight else Ux.Text3, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 20.spx, maxLines = 1, modifier = Modifier.width(70.design))
+                        Text(c.title, color = if (f) Ux.TextOnLight else Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(D.guideNoProgrammeDay, color = if (f) Ux.TextOnLight.copy(alpha = 0.7f) else Ux.Text3, fontFamily = Manrope, fontSize = 18.spx, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * Chaîne lue sans aucun programme ce jour-là : ligne compacte et estompée (nom, mention), sans rien de focalisable — ▼ / ▲ la

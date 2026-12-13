@@ -93,13 +93,14 @@ internal class VodLabels(
     val nextEpisode: String, val previousEpisode: String,
     val tracks: String, val subtitles: String, val speed: String, val format: String, val sleep: String,
     val loading: String, val endsAt: (String) -> String, val seekBar: String = "", val episodes: String = "",
+    val settings: String = "",
 )
 
 internal fun vodLabels(X: PlayerExtraStrings, S: Strings, D: DesignStrings) = VodLabels(
     pause = X.statusPaused, play = X.statusPlaying, back10 = "−10 s", fwd10 = "+10 s", restart = X.fromStart,
     nextEpisode = X.nextEpisode, previousEpisode = X.previousEpisode,
     tracks = S.playerTracks, subtitles = X.subsPill, speed = D.speed, format = S.playerAspect, sleep = X.sleepPill,
-    loading = X.statusLoading, endsAt = { t -> X.endsAt(t) }, seekBar = X.seekBar, episodes = S.seriesDetailEpisodes,
+    loading = X.statusLoading, endsAt = { t -> X.endsAt(t) }, seekBar = X.seekBar, episodes = S.seriesDetailEpisodes, settings = X.settingsPill,
 )
 
 @Composable
@@ -179,30 +180,26 @@ internal fun VodOverlay(
                     ClockText({ if (dur() > 0) VodOverlayLogic.clock(dur()) else "" }, P.text, FontWeight.Bold)
                 }
             }
-            // Lecture au centre (−10 s · ▶ · +10 s, plus gros) ; à gauche Sous-titres et Audio ; à droite Recommencer /
-            // épisodes, Vitesse, Format, Veille. Le focus arrive sur ▶.
-            Box(Modifier.fillMaxWidth().height(80.design)) {
-                Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.design)) {
-                    DockPill(SUBS, labels.subtitles, onClick = onSubs)
-                    DockPill(TRACKS, labels.tracks, onClick = onAudio)
+            // 1.5.38 : boutons de taille fixe, NOM écrit sous chacun. À gauche Audio et Sous-titres ; au centre −10 s · ▶ · +10 s
+            // (le focus arrive sur ▶) ; à droite épisodes / Recommencer, Format et Réglages (vitesse, veille, lecteur…).
+            Box(Modifier.fillMaxWidth().height(TILE_H.design)) {
+                Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
+                    PlayerTile(TRACKS, labels.tracks, onClick = onAudio)
+                    PlayerTile(SUBS, labels.subtitles, onClick = onSubs)
                 }
-                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.design)) {
-                    RoundButton(BACK10, labels.back10) { seek(-10_000) }
-                    RoundButton(
-                        if (playing) PAUSE else PLAY, if (playing) labels.pause else labels.play, fill = !playing, big = true,
-                        modifier = Modifier.focusRequester(pauseFocus), onClick = onToggle,
-                    )
-                    RoundButton(FWD10, labels.fwd10) { seek(10_000) }
+                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
+                    PlayerTile(BACK10, labels.back10) { seek(-10_000) }
+                    PlayerTile(if (playing) PAUSE else PLAY, if (playing) labels.pause else labels.play, Modifier.focusRequester(pauseFocus), fillIcon = !playing, onClick = onToggle)
+                    PlayerTile(FWD10, labels.fwd10) { seek(10_000) }
                 }
-                Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.design)) {
+                Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
                     if (episode) {
-                        if (hasPrev) RoundButton(PREV, labels.previousEpisode, onClick = onPrev)
-                        if (hasNext) RoundButton(NEXT, labels.nextEpisode, onClick = onNext)
-                        if (onEpisodes != null) DockPill(EPISODES, labels.episodes, onClick = onEpisodes)
-                    } else RoundButton(RESTART, labels.restart, onClick = onRestart)
-                    DockPill(SPEED, labels.speed, onClick = onSpeed)
-                    if (!episode) DockPill(FIT, labels.format, onClick = onDisplay)
-                    DockPill(MOON, labels.sleep, active = sleepActive, onClick = onSleep)
+                        if (hasPrev) PlayerTile(PREV, labels.previousEpisode, onClick = onPrev)
+                        if (hasNext) PlayerTile(NEXT, labels.nextEpisode, onClick = onNext)
+                        if (onEpisodes != null) PlayerTile(EPISODES, labels.episodes, onClick = onEpisodes)
+                    } else PlayerTile(RESTART, labels.restart, onClick = onRestart)
+                    PlayerTile(FIT, labels.format, onClick = onDisplay)
+                    PlayerTile(SETTINGS, labels.settings.ifEmpty { labels.speed }, active = sleepActive, onClick = onOptions)
                 }
             }
         }
@@ -309,66 +306,6 @@ private fun BoxScope.ScrubBubble(dur: () -> Long, scrubTarget: () -> Long, scrub
     }
 }
 
-/**
- * Bouton rond de taille FIXE (80 pour ▶, 64 sinon). Au focus, seul le fond change (accent) et le libellé apparaît
- * SOUS le bouton (dans la marge du bas ; au-dessus se trouve le temps restant), sans occuper de place dans la rangée (1.5.36, avis d'interface du 12 déc.) : avant, le bouton
- * s'élargissait pour montrer son texte et déplaçait ▶ et ses voisins sous la télécommande.
- */
-@Composable
-private fun RoundButton(icon: String, label: String, modifier: Modifier = Modifier, fill: Boolean = false, big: Boolean = false, onClick: () -> Unit) {
-    val h = if (big) 80.design else 64.design
-    var focused by remember { mutableStateOf(false) }
-    Box(contentAlignment = Alignment.BottomCenter) {
-        FocusSurface(
-            onClick = onClick, shape = RoundedCornerShape(h / 2), bg = DOCK_BG, focusedBg = Ux.Accent, focusedScale = 1f, ringWidth = 0.dp,
-            modifier = modifier.size(h).onFocusChanged { focused = it.hasFocus },
-        ) { f ->
-            val ink = if (f) Color.White else P.text
-            Box(Modifier.fillMaxSize().semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-                DIcon(icon, if (big) 34.design else 26.design, ink, strokeWidth = 2f, fill = fill)
-            }
-        }
-        if (focused) FloatingLabel(label, gap = 12.design)
-    }
-}
-
-/**
- * Libellé posé sous son parent (centré, à [gap] du bas), mesuré sans contrainte et placé hors de la mise en page : la
- * taille du parent et la position de ses voisins ne changent pas.
- */
-@Composable
-private fun FloatingLabel(text: String, gap: androidx.compose.ui.unit.Dp) {
-    Box(
-        Modifier.layout { measurable, _ ->
-            val p = measurable.measure(androidx.compose.ui.unit.Constraints())
-            val g = gap.roundToPx()
-            layout(0, 0) { p.place(-p.width / 2, g) }
-        },
-    ) {
-        Text(
-            text, color = P.text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.spx, maxLines = 1, softWrap = false,
-            modifier = Modifier.clip(RoundedCornerShape(10.design)).background(Color(0xCC0A0C10)).padding(horizontal = 14.design, vertical = 6.design),
-        )
-    }
-}
-
-/** Pastille de droite (Pistes, Sous-titres…) : icône + libellé toujours visibles ; active = icône accent. */
-@Composable
-private fun DockPill(icon: String, label: String, active: Boolean = false, onClick: () -> Unit) {
-    FocusSurface(
-        onClick = onClick, shape = RoundedCornerShape(28.design), bg = DOCK_BG, focusedBg = Ux.Accent, focusedScale = 1f, ringWidth = 0.dp,
-        modifier = Modifier.height(56.design),
-    ) { f ->
-        val ink = if (f) Color.White else if (active) P.accentText else P.text
-        Row(
-            Modifier.height(56.design).padding(horizontal = 20.design),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.design),
-        ) {
-            DIcon(icon, 24.design, ink, strokeWidth = 2f)
-            Text(label, color = ink, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.spx, maxLines = 1, softWrap = false)
-        }
-    }
-}
 
 /**
  * Carte « Épisode suivant dans N s » : vignette, titre, résumé et barre du compte à rebours. Informative (non focalisable) :
@@ -406,4 +343,5 @@ private const val SUBS = "M4 6h16v12H4zM8 14h3M13 14h3"
 private const val SPEED = "M12 12l4-4M4 18a9 9 0 1 1 16 0"
 private const val FIT = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
 private const val EPISODES = "M4 5h16v4H4zM4 11h16v4H4zM4 17h10v2H4z"
+private const val SETTINGS = "M4 7h16M4 17h16M9 4v6M15 14v6"
 private const val MOON = "M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"

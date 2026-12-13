@@ -410,78 +410,20 @@ private fun RibbonCell(s: OsdRibbonSlot, modifier: Modifier) {
 @Composable
 private fun TvDock(state: LiveOsdState, focus: LiveOsdFocus, onAction: (OsdActionId) -> Unit, onStage: (OsdStage) -> Unit) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    // Lu dans un dérivé : seule la présence / l'absence du fondu recompose, pas chaque défilement.
-    val more by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { listState.canScrollForward } }
-    val fade = com.ultratv.tv.nativeapp.ui.design.startToEndBrush(0f to Color.Black, 0.93f to Color.Black, 1f to Color.Transparent)
-    // Bouton focalisé : son libellé s'affiche AU-DESSUS de la rangée, aligné sur lui (1.5.36, avis d'interface du 12 déc.).
-    // Avant, le bouton s'élargissait pour montrer son texte et poussait ses voisins : la barre bougeait sous la télécommande.
-    var focusedKey by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    val focused = state.actions.firstOrNull { it.id.name == focusedKey }
-    Column(verticalArrangement = Arrangement.spacedBy(10.design)) {
-        DockLabel(focused, focusedKey, listState)
-        // Pleine largeur ; défile quand il y a plus de boutons que de place (le bouton focalisé est ramené à l'écran par le LazyRow).
-        LazyRow(
-            Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onStage(OsdStage.CONTROLS) else focusedKey = null }
-                // Fondu léger sur le bord de fin, seulement s'il reste des boutons hors écran.
-                .then(if (more) Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                    .drawWithContent { drawContent(); drawRect(fade, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) } else Modifier),
-            state = listState,
-            horizontalArrangement = Arrangement.spacedBy(16.design), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items(state.actions.size, key = { state.actions[it].id.name }) { i ->
-                val a = state.actions[i]
-                val mod = (if (i == 0) Modifier.focusRequester(focus.bar) else Modifier)
-                    .onFocusChanged { if (it.isFocused) focusedKey = a.id.name }
-                if (a.separatorBefore) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.padding(end = 16.design).width(2.design).height(32.design).background(P.line))
-                    DockButton(a, mod) { onAction(a.id) }
-                } else DockButton(a, mod) { onAction(a.id) }
-            }
-        }
-    }
-}
-
-/**
- * Libellé du bouton focalisé (« Audio · Français »), dans une zone de hauteur fixe au-dessus de la rangée, aligné sur le
- * bouton (sans dépasser la largeur). Rien n'est déplacé dans la rangée elle-même.
- */
-@Composable
-private fun DockLabel(a: OsdAction?, key: String?, listState: androidx.compose.foundation.lazy.LazyListState) {
-    var boxW by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    var textW by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    Box(Modifier.fillMaxWidth().height(34.design).onSizeChanged { boxW = it.width }) {
-        if (a != null) Row(
-            Modifier.onSizeChanged { textW = it.width }.offset {
-                val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
-                // Bouton précédé d'un séparateur : le libellé s'aligne sur le bouton, pas sur le trait.
-                val sep = if (a.separatorBefore) (18.design).roundToPx() else 0
-                val x = ((item?.offset ?: 0) + sep).coerceIn(0, (boxW - textW).coerceAtLeast(0))
-                androidx.compose.ui.unit.IntOffset(x, 0)
-            },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.design),
-        ) {
-            Text(a.label, color = P.text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 22.spx, maxLines = 1, softWrap = false)
-            a.detail?.let { Text("· $it", color = P.text3, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 20.spx, maxLines = 1, softWrap = false) }
-        }
-    }
-}
-
-/**
- * Bouton rond de taille FIXE (64 × 64 ; −30 / +30 du différé : 96 de large, leur texte tenant lieu d'icône). Le focus ne
- * change que la couleur (fond accent), jamais la taille : les voisins ne bougent pas. Actif (favori, veille…) : icône accent.
- */
-@Composable
-private fun DockButton(a: OsdAction, modifier: Modifier, onClick: () -> Unit) {
-    val iconOnly = a.icon.isNotEmpty()
-    FocusSurface(
-        onClick = onClick, shape = RoundedCornerShape(32.design), bg = DOCK_BG, focusedBg = Ux.Accent, focusedScale = 1f, ringWidth = 0.dp,
-        modifier = modifier.height(64.design).width(if (iconOnly) 64.design else 96.design),
-    ) { f ->
-        val ink = when { f -> Color.White; a.active -> P.accentText; else -> P.text }
-        // Libellé toujours lu par l'accessibilité (le texte visible est au-dessus de la rangée).
-        Box(Modifier.fillMaxSize().semantics { contentDescription = a.detail?.let { "${a.label}, $it" } ?: a.label }, contentAlignment = Alignment.Center) {
-            if (iconOnly) DIcon(a.icon, 28.design, ink, strokeWidth = 2f, fill = a.fillIcon)
-            else Text(a.label, color = ink, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.spx, maxLines = 1, softWrap = false)
+    // 1.5.38 : seuls les boutons essentiels, chacun avec son NOM écrit dessous (le reste est dans le menu Réglages).
+    val actions = androidx.compose.runtime.remember(state.actions) { OsdActions.dock(state.actions) }
+    androidx.compose.foundation.lazy.LazyRow(
+        Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onStage(OsdStage.CONTROLS) },
+        state = listState,
+        horizontalArrangement = Arrangement.spacedBy(14.design), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(actions.size, key = { actions[it].id.name }) { i ->
+            val a = actions[i]
+            val mod = if (i == 0) Modifier.focusRequester(focus.bar) else Modifier
+            com.ultratv.tv.nativeapp.ui.player.PlayerTile(
+                a.icon, a.label, mod, active = a.active, fillIcon = a.fillIcon,
+                description = a.detail?.let { "${a.label}, $it" } ?: a.label,
+            ) { onAction(a.id) }
         }
     }
 }

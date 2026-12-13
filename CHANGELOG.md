@@ -4,6 +4,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.38] — 2026-12-12 (Android) — barres du lecteur avec le nom des boutons ; guide des catégories sans programme
+
+### Changé
+- Direct (« Plus ») : la rangée de 16 icônes rondes sans nom devient une rangée de boutons de taille fixe avec leur NOM écrit dessous : Pause, Audio, Sous-titres, Format, Chaînes, Réglages (plus les sauts −30 / +30 et ceux du replay quand ils servent). Historique, favori, enregistrer, image dans l'image, replay, veille et les raccourcis (Ma liste, Films, Séries, Enregistrements, Réglages de l'appli) passent dans le menu Réglages, sous les réglages de lecture.
+- Films et séries : même barre. Pistes et Sous-titres à gauche ; −10 s, Pause, +10 s au centre ; épisodes / Recommencer, Format et Réglages à droite. La vitesse et la veille sont dans Réglages.
+
+### Corrigé
+- Guide : une catégorie dont aucune chaîne n'a de programme en ce moment (ex. « CA Prime RAW 60 fps » : programmes de quelques heures seulement, effacés une fois passés) ne paraît plus vide : ses chaînes s'affichent en liste, OK les regarde. Une ligne au journal dit combien de ces chaînes ont un identifiant de guide.
+
 ## [1.5.37] — 2026-12-12 (Android) — nouveau menu « Réglages de lecture » (direct, films, séries)
 
 ### Changé

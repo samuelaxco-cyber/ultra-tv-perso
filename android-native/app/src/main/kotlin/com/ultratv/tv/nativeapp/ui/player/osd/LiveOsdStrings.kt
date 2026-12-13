@@ -50,7 +50,7 @@ class LiveOsdStrings(val lang: AppLang) {
         play = play, pause = pause, audio = D.pTracks, subs = X.subsPill, aspect = pictureFormat,
         aspectNames = aspectNames(D), channels = D.pChannels, history = history,
         addFavorite = D.addFavorite, removeFavorite = D.removeFavorite, record = D.pRecord, pip = pip,
-        sleep = X.sleepPill, player = D.pPlayer, myList = myList, movies = S.navMovies, series = S.navSeries,
+        sleep = X.sleepPill, player = X.settingsPill, myList = myList, movies = S.navMovies, series = S.navSeries,
         recordings = S.navRecordings, settings = D.settingsTitle,
     )
 
