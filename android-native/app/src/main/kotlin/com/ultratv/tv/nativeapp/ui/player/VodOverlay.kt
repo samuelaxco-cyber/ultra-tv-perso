@@ -110,7 +110,7 @@ internal fun VodOverlay(
     onPrev: () -> Unit, onSeek: (Long) -> Unit, onToggle: () -> Unit, onNext: () -> Unit,
     onSubs: () -> Unit, onSleep: () -> Unit, onOptions: () -> Unit, onAudio: () -> Unit,
     kicker: String = "", episode: Boolean = false, buffered: () -> Long = { -1L },
-    marks: List<Pair<Float, Float>> = emptyList(), onRestart: () -> Unit = {}, onDisplay: () -> Unit = onOptions,
+    marks: List<Pair<Float, Float>> = emptyList(), onRestart: () -> Unit = {}, onDisplay: () -> Unit = onOptions, onSpeed: () -> Unit = onDisplay,
     // Défilement à la télécommande (SeekScrubLogic) : focus de la barre, position visée (ms, < 0 = aucune) et écart affiché.
     barFocus: FocusRequester = remember { FocusRequester() }, onBarFocus: (Boolean) -> Unit = {},
     scrubTarget: () -> Long = { -1L }, scrubDelta: () -> String = { "" },
@@ -200,7 +200,7 @@ internal fun VodOverlay(
                         if (hasNext) RoundButton(NEXT, labels.nextEpisode, onClick = onNext)
                         if (onEpisodes != null) DockPill(EPISODES, labels.episodes, onClick = onEpisodes)
                     } else RoundButton(RESTART, labels.restart, onClick = onRestart)
-                    DockPill(SPEED, labels.speed, onClick = onDisplay)
+                    DockPill(SPEED, labels.speed, onClick = onSpeed)
                     if (!episode) DockPill(FIT, labels.format, onClick = onDisplay)
                     DockPill(MOON, labels.sleep, active = sleepActive, onClick = onSleep)
                 }

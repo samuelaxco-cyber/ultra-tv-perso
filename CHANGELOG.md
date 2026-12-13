@@ -4,6 +4,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.37] — 2026-12-12 (Android) — nouveau menu « Réglages de lecture » (direct, films, séries)
+
+### Changé
+- Le volet à onglets du lecteur (Pistes · Affichage · Lecteur · Stats), où l'onglet Lecteur empilait une quinzaine de lignes à faire défiler, devient un menu à deux niveaux. La liste montre chaque réglage AVEC sa valeur actuelle : Audio (« Français · AAC 5.1 »), Sous-titres, Format (« Ajusté »), Vitesse (films et séries), Lecteur (« Automatique · ExoPlayer · Matériel »), Statistiques (« 3840×1608 · HEVC · 18,2 Mb/s »).
+- OK ouvre les choix d'un réglage dans le même volet, le curseur sur le choix coché ; un choix ou Retour ramène à la ligne d'où l'on vient.
+- « Lecteur » : moteur, décodage et mémoire tampon en rangées de boutons courts, visibles d'un coup sans défiler, avec ce que le mode automatique a choisi (« Automatique → ExoPlayer »), puis Lecteur externe et Revenir en automatique.
+- Ouvert depuis un bouton précis (Audio du direct, pastilles Format et Vitesse des films) : le menu s'ouvre directement sur ce réglage, et un choix ou Retour le ferme. « Vitesse » n'ouvre plus la même page que « Format ».
+- Sous-titres : une seule interface (celle des styles et de la recherche), au lieu de deux listes différentes selon le bouton.
+
 ## [1.5.36] — 2026-12-12 (Android) — finition de l'interface (avis du 12 déc., changements 1 à 3)
 
 ### Changé

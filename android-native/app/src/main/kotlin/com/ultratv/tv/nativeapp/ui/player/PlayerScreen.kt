@@ -683,10 +683,9 @@ class PlayerViewModel @Inject constructor(
     fun setDecoder(v: String) { viewModelScope.launch { prefs.setDecoderMode(v) } }
 }
 
-private enum class Panel { None, Options, Tracks, Subtitles, Display, Episodes }
+private enum class Panel { None, Options, Tracks, Subtitles, Display, Speed, Episodes }
 
 /** Onglets du panneau de réglages (maquette LecteurReglages). */
-private enum class SideTab { TRACKS, DISPLAY, PLAYER, STATS }
 
 /**
  * Lecteur (maquette Lecteur.dc.html). La surcouche est la même quel que soit le moteur (Media3 / LibVLC) :
@@ -1741,7 +1740,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
             if (!isLive) VodOverlay(
                 title = vodTitle, kicker = vodKicker, episode = item?.kind == "EPISODE", badges = badges, pos = { pos }, dur = { dur }, speed = speed,
                 buffered = { session.engine?.loadProgress() ?: -1L }, marks = vodMarks,
-                onRestart = { session.engine?.seekTo(0L); touch() }, onDisplay = { panel = Panel.Display },
+                onRestart = { session.engine?.seekTo(0L); touch() }, onDisplay = { panel = Panel.Display }, onSpeed = { panel = Panel.Speed },
                 labels = remember(X, S, D) { vodLabels(X, S, D) },
                 playing = playing, loading = state.phase == Phase.LOADING, hasPrev = epNav.first, hasNext = epNav.second, sleepActive = sleepPhase != com.ultratv.tv.nativeapp.ui.player.sleep.SleepPhase.IDLE,
                 pauseFocus = pauseFocus, barFocus = barFocus, onBarFocus = { barFocused = it },
@@ -1836,14 +1835,13 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                 onClose = closeSubs,
             )
         }
-        if (panel == Panel.Options || panel == Panel.Tracks || panel == Panel.Display) PlayerSidePanel(
-            initial = when (panel) { Panel.Tracks -> SideTab.TRACKS; Panel.Display -> SideTab.DISPLAY; else -> SideTab.PLAYER },
-            title = item?.title ?: title, p = p, vm = vm, session = session, state = state, aspect = aspect, speed = speed, isLive = isLive, statsOpen = statsOpen, sleepActive = sleepDeadline > 0, D = D,
+        if (panel == Panel.Options || panel == Panel.Tracks || panel == Panel.Display || panel == Panel.Speed) PlayerSidePanel(
+            initial = when (panel) { Panel.Tracks -> SettingsPage.AUDIO; Panel.Display -> SettingsPage.ASPECT; Panel.Speed -> SettingsPage.SPEED; else -> SettingsPage.MAIN },
+            title = item?.title ?: title, p = p, vm = vm, session = session, state = state, aspect = aspect, speed = speed, isLive = isLive, statsOpen = statsOpen, D = D,
             onAspect = { aspect = it }, onSpeed = { speed = it }, onStats = { statsOpen = !statsOpen },
-            onSleep = { min -> sleepDeadline = if (min > 0) System.currentTimeMillis() + min * 60_000L else 0L },
-            onSwitch = { c -> session.switchTo(c) }, onBuffer = { b -> session.setBufferPreset(b) },
+            onSwitch = { c -> session.switchTo(c) }, onBuffer = { b -> session.setBufferPreset(b) }, onSubtitles = { panel = Panel.Subtitles },
             onExternal = { runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply { setDataAndType(Uri.parse(currentUrl), "video/*"); flags = Intent.FLAG_ACTIVITY_NEW_TASK }, S.recordingsOpenWith)) } },
-            onClose = { panel = Panel.None }, onSubsChoice = { subVm.setAutoOn(it) })
+            onClose = { panel = Panel.None })
     }
 }
 
@@ -2059,109 +2057,82 @@ private fun OptionGroup(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun PlayerSidePanel(
-    initial: SideTab, title: String, p: UserPrefs, vm: PlayerViewModel, session: PlaybackSession, state: com.ultratv.tv.nativeapp.ui.player.engine.SessionState,
-    aspect: AspectMode, speed: Float, isLive: Boolean, statsOpen: Boolean, sleepActive: Boolean, D: DesignStrings,
-    onAspect: (AspectMode) -> Unit, onSpeed: (Float) -> Unit, onStats: () -> Unit, onSleep: (Int) -> Unit, onSwitch: (Combo) -> Unit, onBuffer: (BufferPreset) -> Unit,
-    onExternal: () -> Unit, onClose: () -> Unit, onSubsChoice: (Boolean) -> Unit = {},
+    initial: SettingsPage, title: String, p: UserPrefs, vm: PlayerViewModel, session: PlaybackSession, state: com.ultratv.tv.nativeapp.ui.player.engine.SessionState,
+    aspect: AspectMode, speed: Float, isLive: Boolean, statsOpen: Boolean, D: DesignStrings,
+    onAspect: (AspectMode) -> Unit, onSpeed: (Float) -> Unit, onStats: () -> Unit, onSwitch: (Combo) -> Unit, onBuffer: (BufferPreset) -> Unit,
+    onExternal: () -> Unit, onSubtitles: () -> Unit, onClose: () -> Unit,
 ) {
-    var tab by remember { mutableStateOf(initial) }
     val e = session.engine
-    // Les pistes se découvrent à l'analyse du flux (parfois après l'ouverture du panneau) : liste relue tant qu'il est ouvert.
+    // Les pistes se découvrent à l'analyse du flux (parfois après l'ouverture du menu) : relues chaque seconde tant qu'il est ouvert.
     var audio by remember { mutableStateOf(e?.audioTracks().orEmpty()) }
     var subs by remember { mutableStateOf(e?.subtitleTracks().orEmpty()) }
-    androidx.compose.runtime.LaunchedEffect(e) { while (true) { audio = e?.audioTracks().orEmpty(); subs = e?.subtitleTracks().orEmpty(); kotlinx.coroutines.delay(1_000) } }
-    val labels = listOf(SideTab.TRACKS to D.pTracks, SideTab.DISPLAY to D.pDisplay, SideTab.PLAYER to D.pPlayer, SideTab.STATS to D.statsShort)
-    val touch = com.ultratv.tv.nativeapp.ui.mobile.LocalTouch.current
-    ModalFocusScope(onBack = onClose, modifier = Modifier.background(androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.CenterEnd) {
-        // Tactile : toucher à côté du panneau le ferme.
-        if (touch) Box(Modifier.matchParentSize().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClose))
-        Column(
-            Modifier.fillMaxHeight().then(if (touch) Modifier.width(360.dp) else Modifier.width(640.design)).background(Ux.Rail).border(1.design, Ux.Surface2).padding(horizontal = 56.design, vertical = 54.design),
-            verticalArrangement = Arrangement.spacedBy(22.design),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.design), modifier = if (touch) Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier) {
-                labels.forEach { (t, l) ->
-                    val sel = t == tab
-                    // Onglet courant : fond surface + texte accent gras + soulignement accent ; focus : fond clair (comme partout).
-                    // Avant, l'onglet courant ÉTAIT un fond clair : impossible de le distinguer de l'onglet focalisé.
-                    FocusSurface(onClick = { tab = t }, shape = RoundedCornerShape(26.design), bg = if (sel) Ux.Surface2 else Ux.Surface, ringWidth = 4.design, focusedScale = 1f, modifier = Modifier.height(52.designT)) { f ->
-                        Box(Modifier.height(52.designT).padding(horizontal = 18.design), contentAlignment = Alignment.Center) {
-                            Text(l, color = if (f) Ux.TextOnLight else if (sel) Ux.AccentInk else Ux.Text2, fontFamily = Manrope, fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.SemiBold, fontSize = 22.spx, maxLines = 1)
-                            if (sel) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.design).width(28.design).height(4.design).clip(RoundedCornerShape(2.design)).background(if (f) Ux.TextOnLight else Ux.Accent))
-                        }
-                    }
+    var stats by remember { mutableStateOf(e?.stats()) }
+    androidx.compose.runtime.LaunchedEffect(e) {
+        while (true) { audio = e?.audioTracks().orEmpty(); subs = e?.subtitleTracks().orEmpty(); stats = e?.stats(); kotlinx.coroutines.delay(1_000) }
+    }
+    val others = remember { vm.handoffDevices() }
+    val engineName = if (state.combo.engine == EngineKind.EXO) D.engineExo else D.engineVlc
+    val decoderName = if (state.combo.decoder == DecoderMode.SOFTWARE) D.software else D.hardware
+    val x = stats
+    val model = PlayerSettingsModel(
+        title = title,
+        audio = audio.map { SettingsChoice(it.id, it.label) }, audioSelected = audio.firstOrNull { it.selected }?.id,
+        subtitleValue = subs.firstOrNull { it.selected }?.label ?: D.off,
+        aspect = aspect,
+        aspects = listOf(AspectMode.FIT to D.aspectFit, AspectMode.FILL to D.aspectFill, AspectMode.ZOOM to D.aspectZoom, AspectMode.R16_9 to "16:9", AspectMode.R4_3 to "4:3")
+            .map { (m, l) -> SettingsChoice(m, l) },
+        speed = if (isLive) null else speed, speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f).map { SettingsChoice(it, speedLabel(it)) },
+        engine = p.playerEngine,
+        engines = listOfNotNull(SettingsChoice("auto", D.auto), SettingsChoice("exo", D.engineExo), if (state.isProtected) null else SettingsChoice("vlc", D.engineVlc)),
+        engineCaption = when (p.playerEngine) { "auto" -> "${D.auto} → $engineName"; "vlc" -> "${D.engineVlc} : ${D.vlcHint}"; else -> null },
+        decoder = p.decoderMode,
+        decoders = listOf(SettingsChoice("auto", D.auto), SettingsChoice("hw", D.hardware), SettingsChoice("sw", D.software)),
+        decoderCaption = when (p.decoderMode) { "auto" -> "${D.auto} → $decoderName"; "sw" -> "${D.software} : ${D.softwareHint}"; else -> null },
+        buffer = state.bufferPreset,
+        buffers = listOf(BufferPreset.AUTO to D.auto, BufferPreset.LOW_LATENCY to D.bufLow, BufferPreset.BALANCED to D.bufBalanced, BufferPreset.STABLE to D.bufStable)
+            .map { (b, l) -> SettingsChoice(b, l) },
+        playerValue = (if (p.playerEngine == "auto") "${D.auto} · " else "") + engineName + " · " + decoderName,
+        statsValue = listOfNotNull(x?.resolution, x?.videoCodec, x?.videoBitrateKbps?.let { statDecimal(D.locale, "%.1f Mb/s", it / 1000.0) }).joinToString(" · ").ifEmpty { "—" },
+        statsOnVideo = statsOpen,
+        canExternal = !state.isProtected,
+        handoff = others.mapIndexed { i, dev -> SettingsChoice(i, com.ultratv.tv.nativeapp.data.config.CloudSyncLogic.deviceDisplayName(dev)) },
+        labels = SettingsLabels(
+            audio = D.audio, subtitles = D.subtitles, format = LocalStrings.current.playerAspect, speed = D.speed, player = D.pPlayer, stats = D.statsLabel,
+            engine = D.engine, decoding = D.decoding, buffer = D.bufferMemory, backToAuto = D.backToAuto, external = LocalStrings.current.playerExternal,
+            handoff = D.handoffSend, statsOnVideo = D.onVideo,
+        ),
+    )
+    val actions = PlayerSettingsActions(
+        onAudio = { id -> session.selectAudio(id) },
+        onSubtitles = onSubtitles,
+        onAspect = onAspect, onSpeed = onSpeed,
+        onEngine = { v ->
+            vm.setEngine(v)
+            when (v) { "exo" -> onSwitch(Combo(EngineKind.EXO, state.combo.decoder)); "vlc" -> onSwitch(Combo(EngineKind.VLC, state.combo.decoder)) }
+        },
+        onDecoder = { v ->
+            vm.setDecoder(v)
+            onSwitch(Combo(state.combo.engine, when (v) { "hw" -> DecoderMode.HARDWARE; "sw" -> DecoderMode.SOFTWARE; else -> DecoderMode.AUTO }))
+        },
+        onBuffer = onBuffer,
+        onBackToAuto = { vm.setEngine("auto"); vm.setDecoder("auto"); onBuffer(BufferPreset.AUTO); onSwitch(Combo(state.combo.engine, DecoderMode.AUTO)) },
+        onExternal = onExternal,
+        onHandoff = { i ->
+            val dev = others[i]
+            vm.sendHandoff(dev, e?.positionMs ?: 0L) { r ->
+                when (r) {
+                    is com.ultratv.tv.nativeapp.data.config.HandoffSend.Sent -> Toaster.ok(D.handoffSent(com.ultratv.tv.nativeapp.data.config.CloudSyncLogic.deviceDisplayName(dev)))
+                    is com.ultratv.tv.nativeapp.data.config.HandoffSend.NoSource -> Toaster.err(D.handoffNoSource)
+                    is com.ultratv.tv.nativeapp.data.config.HandoffSend.Failed -> Toaster.err(D.handoffFailed)
                 }
             }
-            Text(D.forThisChannel(title), color = Ux.Text3, fontFamily = Manrope, fontSize = 22.spx, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Column(Modifier.weight(1f).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(22.design)) {
-                when (tab) {
-                    SideTab.TRACKS -> {
-                        OptionGroup(D.audio) {
-                            if (audio.isEmpty()) OptionRow("—", null, false) {}
-                            audio.forEach { t -> OptionRow(t.label, null, t.selected) { session.selectAudio(t.id); onClose() } }
-                        }
-                        OptionGroup(D.subtitles) {
-                            OptionRow(D.off, null, subs.none { it.selected }) { e?.selectSubtitle(null); onSubsChoice(false); onClose() }
-                            subs.forEach { t -> OptionRow(t.label, null, t.selected) { e?.selectSubtitle(t.id); onSubsChoice(true); onClose() } }
-                            // Direct sans aucune piste (ex. chaîne sans sous-titres codés) : on l'explique au lieu de laisser un « Off » seul.
-                            if (isLive && subs.isEmpty()) Text(com.ultratv.tv.nativeapp.ui.player.playerExtras().liveNoSubtitles, color = Ux.Text3, fontFamily = Manrope, fontSize = 20.spx, lineHeight = 26.spx, maxLines = 5)
-                        }
-                    }
-                    SideTab.DISPLAY -> {
-                        OptionGroup(D.pDisplay) {
-                            listOf(AspectMode.FIT to D.aspectFit, AspectMode.FILL to D.aspectFill, AspectMode.ZOOM to D.aspectZoom, AspectMode.R16_9 to "16:9", AspectMode.R4_3 to "4:3")
-                                .forEach { (m, l) -> OptionRow(l, null, aspect == m) { onAspect(m) } }
-                        }
-                        if (!isLive) OptionGroup(D.speed) { listOf(0.5f, 1f, 1.25f, 1.5f, 2f).forEach { v -> OptionRow("${v}x", null, speed == v) { onSpeed(v) } } }
-                        // La minuterie n'a rien à faire ici : elle a sa propre pilule « Veille » dans la barre du lecteur.
-                    }
-                    SideTab.PLAYER -> {
-                        val engineName = if (state.combo.engine == EngineKind.EXO) D.engineExo else D.engineVlc
-                        OptionGroup(D.engine) {
-                            OptionRow(D.auto, if (p.playerEngine == "auto") engineName else null, p.playerEngine == "auto") { vm.setEngine("auto") }
-                            OptionRow(D.engineExo, null, p.playerEngine == "exo") { vm.setEngine("exo"); onSwitch(Combo(EngineKind.EXO, state.combo.decoder)) }
-                            if (!state.isProtected) OptionRow(D.engineVlc, D.vlcHint, p.playerEngine == "vlc") { vm.setEngine("vlc"); onSwitch(Combo(EngineKind.VLC, state.combo.decoder)) }
-                        }
-                        OptionGroup(D.decoding) {
-                            OptionRow(D.auto, if (p.decoderMode == "auto") (if (state.combo.decoder == DecoderMode.SOFTWARE) D.software else D.hardware) else null, p.decoderMode == "auto") { vm.setDecoder("auto"); onSwitch(Combo(state.combo.engine, DecoderMode.AUTO)) }
-                            OptionRow(D.hardware, null, p.decoderMode == "hw") { vm.setDecoder("hw"); onSwitch(Combo(state.combo.engine, DecoderMode.HARDWARE)) }
-                            OptionRow(D.software, D.softwareHint, p.decoderMode == "sw") { vm.setDecoder("sw"); onSwitch(Combo(state.combo.engine, DecoderMode.SOFTWARE)) }
-                        }
-                        OptionGroup(D.bufferMemory) {
-                            listOf(BufferPreset.AUTO to D.auto, BufferPreset.LOW_LATENCY to D.bufLow, BufferPreset.BALANCED to D.bufBalanced, BufferPreset.STABLE to D.bufStable)
-                                .forEach { (b, l) -> OptionRow(l, null, state.bufferPreset == b) { onBuffer(b) } }
-                        }
-                        if (!state.isProtected) OptionRow(LocalStrings.current.playerExternal, null, false, onExternal)
-                        // Reprise sur un autre appareil du compte : l'autre appareil demande confirmation avant de lancer quoi que ce soit.
-                        val others = remember { vm.handoffDevices() }
-                        if (others.isNotEmpty()) OptionGroup(D.handoffSend) {
-                            others.forEach { dev ->
-                                OptionRow(com.ultratv.tv.nativeapp.data.config.CloudSyncLogic.deviceDisplayName(dev), null, false) {
-                                    vm.sendHandoff(dev, e?.positionMs ?: 0L) { r ->
-                                        when (r) {
-                                            is com.ultratv.tv.nativeapp.data.config.HandoffSend.Sent -> Toaster.ok(D.handoffSent(com.ultratv.tv.nativeapp.data.config.CloudSyncLogic.deviceDisplayName(dev)))
-                                            is com.ultratv.tv.nativeapp.data.config.HandoffSend.NoSource -> Toaster.err(D.handoffNoSource)
-                                            is com.ultratv.tv.nativeapp.data.config.HandoffSend.Failed -> Toaster.err(D.handoffFailed)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    SideTab.STATS -> {
-                        OptionRow(D.statsLabel + " · " + D.onVideo, null, statsOpen, onStats)
-                        StatsRows(session, D)
-                        StreamDiagnosticBlock(session, D)
-                    }
-                }
-            }
-            val backToAuto: () -> Unit = {
-                vm.setEngine("auto"); vm.setDecoder("auto"); onBuffer(BufferPreset.AUTO)
-                onSwitch(Combo(state.combo.engine, DecoderMode.AUTO))
-            }
-            if (tab == SideTab.PLAYER) PillButton(D.backToAuto, onClick = backToAuto, heightPx = 64, hPadPx = 36, fontPx = 22, weight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
-            else PillButton(D.close, onClose, heightPx = 64, hPadPx = 36, fontPx = 22, weight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
-        }
+        },
+        onStatsOnVideo = onStats,
+        onClose = onClose,
+    )
+    PlayerSettingsSheet(model, actions, initial) {
+        StatsRows(session, D)
+        StreamDiagnosticBlock(session, D)
     }
 }
 
