@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.34] — 2026-12-12 (Android) — réduction du son limitée à l'AAC multicanal
+
+### Changé
+- Les corrections du son (réduction en stéréo, basses, renfort des graves, plein volume) ne s'appliquent plus qu'aux pistes AAC à 6 ou 8 canaux (cas de Frozen 2), et seulement quand la sortie HDMI ne prend que la stéréo. Stéréo, mono, AC-3, E-AC-3, DTS en 5.1 : son inchangé, comme avant 1.5.30 (demande : ne pas toucher aux films qui sonnaient bien). La piste qui joue est connue dès la sélection des pistes, avant son décodage.
+
 ## [1.5.33] — 2026-12-12 (Android) — son réduit en stéréo : renfort des basses, mesure des fréquences
 
 ### Changé (à confirmer sur l'appareil)

@@ -61,6 +61,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     }
 
     private val player: ExoPlayer
+    private val renderers: AudioOnlyFfmpegRenderersFactory
     // TextureView : le type de surface d'une PlayerView ne se règle qu'à l'inflation (attribut app:surface_type).
     private val playerView: AspectPlayerView = (
         if (config.textureView) android.view.LayoutInflater.from(ctx).inflate(com.ultratv.tv.nativeapp.R.layout.exo_texture_player_view, null) as AspectPlayerView
@@ -111,7 +112,13 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         override fun onVideoSizeChanged(videoSize: VideoSize) { applyFrameRate() }   // sans effet avant la première image rendue
         // Les pistes ne sont connues qu'une fois le conteneur analysé (et peuvent arriver plus tard) : le choix
         // automatique se refait à chaque changement, tant que l'utilisateur n'a rien choisi à la main.
-        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { autoSelectTracks(); forceHighestVideo(); detectHdr(tracks) }
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            autoSelectTracks(); forceHighestVideo(); detectHdr(tracks)
+            // Piste audio choisie connue avant que son décodage commence : la réduction en stéréo ne vise que l'AAC multicanal.
+            tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }?.let { g ->
+                (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { i -> markAudioSource(g.getTrackFormat(i)) }
+            }
+        }
     }
 
     /** Hauteur choisie appliquée à toute la zone des sous-titres (marge basse de la vue, voir CaptionSpec.areaLiftFraction). */
@@ -163,7 +170,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
                     .build(androidx.media3.exoplayer.drm.LocalMediaDrmCallback(local.licenseJson))
                 else defaultDrm.get(item)
             }
-        val renderers = AudioOnlyFfmpegRenderersFactory(ctx).apply {
+        renderers = AudioOnlyFfmpegRenderersFactory(ctx).apply {
             setEnableDecoderFallback(true)
             when (config.decoder) {
                 // « Matériel » ne concerne que la VIDÉO : l'audio garde FFmpeg (AC-3, E-AC-3, MP2…), comme en logiciel. Avec FFmpeg
@@ -208,6 +215,10 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
                     eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String,
                     initializedTimestampMs: Long, initializationDurationMs: Long,
                 ) { audioDecoderName = decoderName }
+                override fun onAudioInputFormatChanged(
+                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, format: androidx.media3.common.Format,
+                    decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+                ) { markAudioSource(format) }
                 override fun onVideoDecoderReleased(
                     eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String,
                 ) { if (videoDecoderName == decoderName) videoDecoderName = null }
@@ -404,7 +415,12 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         openItem(item, startPositionMs)
     }
 
+    private fun markAudioSource(format: androidx.media3.common.Format) {
+        renderers.downmix.aacMultichannel = StereoDownmix.isAacMultichannel(format.sampleMimeType, format.channelCount)
+    }
+
     private fun openItem(item: MediaItem, startPositionMs: Long, play: Boolean = true) {
+        renderers.downmix.aacMultichannel = false
         player.setMediaItem(item)
         player.prepare()
         if (startPositionMs > 5_000) player.seekTo(startPositionMs)
@@ -630,6 +646,9 @@ private const val REFRESH_SURFACE_GAP_MS = 150L
 private const val MAX_DROPPED_FRAMES_TO_NOTIFY = 50
 
 private class AudioOnlyFfmpegRenderersFactory(ctx: android.content.Context) : DefaultRenderersFactory(ctx) {
+    /** Réduction en stéréo de l'AAC multicanal seulement (voir [StereoDownmixProcessor]) ; le moteur lui dit quelle piste joue. */
+    val downmix = StereoDownmixProcessor(ctx.applicationContext)
+
     /** Sortie audio de Media3, avec le recul de position des flux aux horodatages qui repartent en arrière (voir [JumpTolerantAudioSink]). */
     override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? =
         // Comme Media3 (DefaultRenderersFactory.buildAudioSink), plus la réduction 5.1 / 7.1 → stéréo de l'app (voir StereoDownmixProcessor).
@@ -637,7 +656,7 @@ private class AudioOnlyFfmpegRenderersFactory(ctx: android.content.Context) : De
             androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                .setAudioProcessors(arrayOf(StereoDownmixProcessor()))
+                .setAudioProcessors(arrayOf(downmix))
                 .build(),
         )
 

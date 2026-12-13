@@ -55,4 +55,15 @@ class StereoDownmixTest {
         repeat(10) { st.add(floatArrayOf(0.5f, 0.5f, 0.2f, 0f, 0.3f, 0.3f)) }
         assertTrue(st.report().contains("low%=[") && st.report().contains("high%=["))
     }
+
+    /** Seul l'AAC multicanal est réduit : AC-3, E-AC-3, DTS en 5.1 et toute stéréo restent inchangés (films qui sonnaient bien). */
+    @Test fun seul_l_aac_multicanal_est_touche() {
+        assertTrue(StereoDownmix.isAacMultichannel("audio/mp4a-latm", 8))
+        assertTrue(StereoDownmix.isAacMultichannel(androidx.media3.common.MimeTypes.AUDIO_AAC, 6))
+        assertFalse(StereoDownmix.isAacMultichannel(androidx.media3.common.MimeTypes.AUDIO_AAC, 2))
+        assertFalse(StereoDownmix.isAacMultichannel(androidx.media3.common.MimeTypes.AUDIO_AC3, 6))
+        assertFalse(StereoDownmix.isAacMultichannel(androidx.media3.common.MimeTypes.AUDIO_E_AC3, 6))
+        assertFalse(StereoDownmix.isAacMultichannel(androidx.media3.common.MimeTypes.AUDIO_DTS, 6))
+        assertFalse(StereoDownmix.isAacMultichannel(null, 6))
+    }
 }
