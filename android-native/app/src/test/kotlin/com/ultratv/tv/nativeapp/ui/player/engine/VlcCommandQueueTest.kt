@@ -33,15 +33,19 @@ class VlcCommandQueueTest {
     }
 
     @Test fun apresFermeture_plusRienNePart_etLeFilSArrete() {
-        val q = VlcCommandQueue("vlc-test")
+        // Nom propre à ce test et fil retenu lui-même : « attenteBornee » laisse un fil « vlc-test » bloqué 2 s, que la
+        // recherche par nom trouvait encore vivant selon l'ordre des tests (échec intermittent en CI, 1.5.48).
+        val q = VlcCommandQueue("vlc-close-test")
         val done = CountDownLatch(1)
-        q.close { done.countDown() }
+        var worker: Thread? = null
+        q.close { worker = Thread.currentThread(); done.countDown() }
         assertTrue(done.await(2, TimeUnit.SECONDS))
         var ran = false
         q.post { ran = true }
         assertTrue(q.awaitTermination(2_000))
         assertFalse(ran)
-        assertFalse(Thread.getAllStackTraces().keys.any { it.name == "vlc-test" && it.isAlive })
+        worker!!.join(2_000)
+        assertFalse(worker!!.isAlive)
     }
 
     @Test fun attenteBornee_lAppelantRepartMemeSiLeNatifBloque() {
