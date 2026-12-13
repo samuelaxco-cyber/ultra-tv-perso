@@ -208,7 +208,7 @@ private fun CatalogHeroTvBody(hero: CatalogHero, featured: String, watch: String
 }
 
 /**
- * Affiche TV : 200 × 300 au repos ; focalisée, ×1,15 avec un contour de 4 px décalé de 4 px et son titre dessous
+ * Affiche TV : 200 × 300 au repos ; focalisée, ×1,09 (CatalogLayoutRules.POSTER_FOCUS_SCALE) avec un contour de 4 px décalé de 4 px et son titre dessous
  * (titre · année · note). Un seul calque graphique ; l'état de focus n'est lu que dans la couche et le dessin.
  * Progression (si connue) : fine barre accent au bas de l'affiche.
  */
@@ -227,7 +227,7 @@ internal fun PosterCellTv(
     Column(modifier.zIndex(if (f) 1f else 0f).onFocusChanged { f = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(10.design)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f)
-                .graphicsLayer { val s = if (f) anim.focusScale(1.15f) else 1f; scaleX = s; scaleY = s }
+                .graphicsLayer { val s = if (f) anim.focusScale(CatalogLayoutRules.POSTER_FOCUS_SCALE) else 1f; scaleX = s; scaleY = s }
                 .drawBehind {
                     if (f) {
                         val off = 6.design.toPx()
@@ -264,13 +264,14 @@ internal fun PosterCellTv(
                 }
             }
         }
-        // Zone du titre réservée (rangées alignées) ; le titre n'apparaît qu'au focus, sous l'affiche agrandie.
-        Box(Modifier.fillMaxWidth().height(56.design)) {
+        // Zone du titre réservée (rangées alignées) ; le titre n'apparaît qu'au focus, sous l'affiche agrandie. 1.5.36 : la zone
+        // (56, dont 26 de marge) ne laissait que 30 pour deux lignes de 22 : titres coupés. Désormais 76 (20 de marge, deux
+        // lignes de 25) ; la note reste sur l'affiche, le titre passe avant l'année.
+        Box(Modifier.fillMaxWidth().height(76.design)) {
             if (f) {
-                val meta = remember(item.year, item.rating) { listOfNotNull(item.year?.toString(), item.rating?.let { "★ %.1f".format(java.util.Locale.ROOT, it) }).joinToString(" · ") }
                 Text(
-                    if (meta.isEmpty()) item.title else "${item.title} · $meta", color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 18.spx,
-                    lineHeight = 22.spx, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 26.design),
+                    if (item.year == null) item.title else "${item.title} · ${item.year}", color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.spx,
+                    lineHeight = 25.spx, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 20.design),
                 )
             }
         }

@@ -1,5 +1,7 @@
 package com.ultratv.tv.nativeapp.ui.player
 
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -307,25 +309,46 @@ private fun BoxScope.ScrubBubble(dur: () -> Long, scrubTarget: () -> Long, scrub
     }
 }
 
-/** Bouton rond ; seul celui qui a le focus montre son libellé (fond accent). */
+/**
+ * Bouton rond de taille FIXE (80 pour ▶, 64 sinon). Au focus, seul le fond change (accent) et le libellé apparaît
+ * SOUS le bouton (dans la marge du bas ; au-dessus se trouve le temps restant), sans occuper de place dans la rangée (1.5.36, avis d'interface du 12 déc.) : avant, le bouton
+ * s'élargissait pour montrer son texte et déplaçait ▶ et ses voisins sous la télécommande.
+ */
 @Composable
 private fun RoundButton(icon: String, label: String, modifier: Modifier = Modifier, fill: Boolean = false, big: Boolean = false, onClick: () -> Unit) {
     val h = if (big) 80.design else 64.design
-    FocusSurface(
-        onClick = onClick, shape = RoundedCornerShape(h / 2), bg = DOCK_BG, focusedBg = Ux.Accent, focusedScale = 1f, ringWidth = 0.dp,
-        modifier = modifier.height(h),
-    ) { f ->
-        val ink = if (f) Color.White else P.text
-        Row(
-            // Libellé lu par l'accessibilité même quand il n'est pas affiché (au focus, le texte visible le porte).
-            Modifier.semantics { if (!f) contentDescription = label }.height(h)
-                .then(if (f) Modifier.padding(start = 22.design, end = 26.design) else Modifier.width(h)),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = if (f) Arrangement.spacedBy(10.design) else Arrangement.Center,
-        ) {
-            DIcon(icon, if (big) 34.design else 26.design, ink, strokeWidth = 2f, fill = fill)
-            if (f) Text(label, color = ink, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.spx, maxLines = 1, softWrap = false)
+    var focused by remember { mutableStateOf(false) }
+    Box(contentAlignment = Alignment.BottomCenter) {
+        FocusSurface(
+            onClick = onClick, shape = RoundedCornerShape(h / 2), bg = DOCK_BG, focusedBg = Ux.Accent, focusedScale = 1f, ringWidth = 0.dp,
+            modifier = modifier.size(h).onFocusChanged { focused = it.hasFocus },
+        ) { f ->
+            val ink = if (f) Color.White else P.text
+            Box(Modifier.fillMaxSize().semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+                DIcon(icon, if (big) 34.design else 26.design, ink, strokeWidth = 2f, fill = fill)
+            }
         }
+        if (focused) FloatingLabel(label, gap = 12.design)
+    }
+}
+
+/**
+ * Libellé posé sous son parent (centré, à [gap] du bas), mesuré sans contrainte et placé hors de la mise en page : la
+ * taille du parent et la position de ses voisins ne changent pas.
+ */
+@Composable
+private fun FloatingLabel(text: String, gap: androidx.compose.ui.unit.Dp) {
+    Box(
+        Modifier.layout { measurable, _ ->
+            val p = measurable.measure(androidx.compose.ui.unit.Constraints())
+            val g = gap.roundToPx()
+            layout(0, 0) { p.place(-p.width / 2, g) }
+        },
+    ) {
+        Text(
+            text, color = P.text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.spx, maxLines = 1, softWrap = false,
+            modifier = Modifier.clip(RoundedCornerShape(10.design)).background(Color(0xCC0A0C10)).padding(horizontal = 14.design, vertical = 6.design),
+        )
     }
 }
 

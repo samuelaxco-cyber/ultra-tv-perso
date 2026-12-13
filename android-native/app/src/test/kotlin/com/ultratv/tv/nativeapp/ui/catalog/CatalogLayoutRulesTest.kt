@@ -36,9 +36,9 @@ class CatalogLayoutRulesTest {
     }
 
     @Test fun debordementDeLAfficheFocalisee() {
-        // 200 de large, ×1,15 : 15 de chaque côté + contour ; 22,5 en hauteur (2:3) + contour.
-        assertEquals(25f, CatalogLayoutRules.focusOverflowX(200f, 10f), 0.01f)
-        assertEquals(32.5f, CatalogLayoutRules.focusOverflowY(200f, 10f), 0.01f)
+        // 200 de large, ×1,09 (1.5.36) : 9 de chaque côté + contour ; 13,5 en hauteur (2:3) + contour.
+        assertEquals(19f, CatalogLayoutRules.focusOverflowX(200f, 10f), 0.01f)
+        assertEquals(23.5f, CatalogLayoutRules.focusOverflowY(200f, 10f), 0.01f)
     }
 
     @Test fun defilementAvecMarge() {

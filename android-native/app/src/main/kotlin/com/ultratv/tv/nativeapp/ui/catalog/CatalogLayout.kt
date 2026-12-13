@@ -44,8 +44,11 @@ object CatalogLayoutRules {
     /** Première ligne de la grille : ▲ y revient à la catégorie choisie de la bande. */
     fun isFirstRow(index: Int, columns: Int) = columns > 0 && index in 0 until columns
 
-    /** Agrandissement maximal d'une affiche TV focalisée (voir PosterCellTv). */
-    const val POSTER_FOCUS_SCALE = 1.15f
+    /**
+     * Agrandissement maximal d'une affiche TV focalisée (voir PosterCellTv). 1,15 jusqu'à 1.5.35 ; 1,09 depuis 1.5.36 (avis
+     * d'interface du 12 déc.) : moins de mouvement entre affiches et place libérée pour un titre sur deux lignes entières.
+     */
+    const val POSTER_FOCUS_SCALE = 1.09f
 
     /**
      * Débordement d'une affiche focalisée de largeur [cellWidth] (même unité que [outline]) : moitié de l'agrandissement

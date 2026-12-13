@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -72,11 +73,14 @@ class LiveOsdFocusTest {
         rule.onNodeWithText("More").assertIsFocused()
         rule.onRoot().performKeyInput { pressKey(Key.Enter) }
         rule.waitForIdle()
-        rule.onNodeWithText("Pause").assertIsFocused()
-        for (label in st.actions.drop(1).map { it.label }) {
+        // 1.5.36 : bouton de taille fixe, libellé (texte « Pause ») affiché au-dessus de la rangée ; le bouton porte la description.
+        rule.onNodeWithContentDescription("Pause").assertIsFocused()
+        rule.onNodeWithText("Pause").assertExists()
+        for (a in st.actions.drop(1)) {
             rule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
             rule.waitForIdle()
-            rule.onNodeWithText(label).assertIsFocused()
+            rule.onNodeWithContentDescription(a.detail?.let { "${a.label}, $it" } ?: a.label).assertIsFocused()
+            rule.onNodeWithText(a.label).assertExists()   // libellé affiché au-dessus de la rangée
         }
         // Retour : le panneau se ferme, le focus revient sur « Plus ».
         rule.onRoot().performKeyInput { pressKey(Key.Back) }

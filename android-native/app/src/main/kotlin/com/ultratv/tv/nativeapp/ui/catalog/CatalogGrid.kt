@@ -581,15 +581,34 @@ private fun TouchFilterRow(vm: CatalogGridViewModel, chips: List<CategoryChip>, 
 private fun ChoiceBar(vm: CatalogGridViewModel, lp: CatalogLayoutPrefs, filter: CatalogFilter, split: Boolean, touch: Boolean, categoryCount: Int, down: FocusRequester?) {
     val D = LocalDs.current
     val m = Modifier
-    LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 14.design), contentPadding = PaddingValues(start = RowBleed), verticalAlignment = Alignment.CenterVertically) {
-        // Barre d'origine : tri · note minimale · période, chaque option en pastille (sélection en surbrillance).
-        // Catégories du fournisseur à gauche ; ni source, ni affichage, ni colonnes à régler.
-        items(CatalogFilter.Sort.entries, key = { "s-${it.name}" }, contentType = { "pill" }) { o -> Chip(D.catalogSortName(o), filter.sort == o, m) { vm.setFilter(filter.copy(sort = o)) } }
-        items(CatalogFilter.RATINGS, key = { "r-$it" }, contentType = { "pill" }) { r -> Chip(if (r == 0) D.anyRating else "★ $r+", filter.minRating == r, m) { vm.setFilter(filter.copy(minRating = r)) } }
-        items(CatalogFilter.Period.entries, key = { "p-${it.name}" }, contentType = { "pill" }) { o -> Chip(D.periodName(o), filter.period == o, m) { vm.setFilter(filter.copy(period = o)) } }
+    // Trois sélecteurs (1.5.36, avis d'interface du 12 déc.) : « Ajouts récents ▾ · Toutes notes ▾ · Toutes années ▾ ». OK ouvre
+    // la liste des choix (focus sur la valeur cochée) ; Retour ou un choix rend le focus au sélecteur. Avant : 15 pastilles
+    // en ligne (5 tris, 4 notes, 6 périodes), 9 appuis pour atteindre la première période.
+    var open by remember { mutableStateOf("") }
+    val sortReq = remember { FocusRequester() }
+    val ratingReq = remember { FocusRequester() }
+    val periodReq = remember { FocusRequester() }
+    var reopenFocus by remember { mutableStateOf<FocusRequester?>(null) }
+    fun close(back: FocusRequester) { open = ""; reopenFocus = back }
+    reopenFocus?.let { r -> androidx.compose.runtime.LaunchedEffect(r) {
+        for (i in 0 until 10) { if (runCatching { r.requestFocus() }.getOrDefault(false)) break; kotlinx.coroutines.delay(30) }
+        reopenFocus = null
+    } }
+    LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 16.design), contentPadding = PaddingValues(start = RowBleed), verticalAlignment = Alignment.CenterVertically) {
+        item(key = "sort", contentType = "pill") { Chip("${D.catalogSortName(filter.sort)} ▾", filter.sort != CatalogFilter.Sort.entries.first(), m.focusRequester(sortReq)) { open = "sort" } }
+        item(key = "rating", contentType = "pill") { Chip("${if (filter.minRating == 0) D.anyRating else "★ ${filter.minRating}+"} ▾", filter.minRating != 0, m.focusRequester(ratingReq)) { open = "rating" } }
+        item(key = "period", contentType = "pill") { Chip("${D.periodName(filter.period)} ▾", filter.period != CatalogFilter.Period.entries.first(), m.focusRequester(periodReq)) { open = "period" } }
         item(key = "count", contentType = "count") {
             Text(D.categoriesCount(categoryCount), color = Ux.Text3, fontFamily = Manrope, fontSize = if (touch) 13.sp else 24.spx, maxLines = 1, modifier = Modifier.padding(start = if (touch) 4.dp else 8.design))
         }
+    }
+    when (open) {
+        "sort" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.catalogSortName(filter.sort), CatalogFilter.Sort.entries.map { it to D.catalogSortName(it) }, filter.sort,
+            { vm.setFilter(filter.copy(sort = it)); close(sortReq) }, { close(sortReq) })
+        "rating" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.anyRating, CatalogFilter.RATINGS.map { it to (if (it == 0) D.anyRating else "★ $it+") }, filter.minRating,
+            { vm.setFilter(filter.copy(minRating = it)); close(ratingReq) }, { close(ratingReq) })
+        "period" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.periodName(filter.period), CatalogFilter.Period.entries.map { it to D.periodName(it) }, filter.period,
+            { vm.setFilter(filter.copy(period = it)); close(periodReq) }, { close(periodReq) })
     }
 }
 

@@ -4,6 +4,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.36] — 2026-12-12 (Android) — finition de l'interface (avis du 12 déc., changements 1 à 3)
+
+### Changé
+- Films et séries : la barre de 15 pastilles (5 tris, 4 notes, 6 périodes) devient trois sélecteurs « Ajouts récents ▾ · Toutes notes ▾ · Toutes années ▾ ». OK ouvre la liste (focus sur la valeur cochée) ; un choix ou Retour rend le focus au sélecteur. Un sélecteur qui n'est pas sur sa valeur par défaut reste surligné.
+- Lecteur : les boutons ne changent plus de taille au focus (seul le fond devient accent). Direct : boutons ronds 64 × 64 (−30 / +30 : 96 de large) et le libellé du bouton choisi (« Audio · Français ») s'affiche au-dessus de la rangée, aligné sur lui. Films et séries : −10 s, ▶ et +10 s gardent leur taille et leur place ; le libellé apparaît sous le bouton.
+- Affiches : le titre au focus a deux lignes entières (zone de 76 au lieu de 56, dont 30 seulement restaient pour deux lignes de 22 : titres coupés), en 20 ; la note reste sur l'affiche, le titre passe avant l'année. Agrandissement au focus ×1,09 au lieu de ×1,15 (moins de mouvement).
+
 ## [1.5.35] — 2026-12-12 (Android) — Frozen 2 : correction du son rétablie
 
 ### Corrigé
