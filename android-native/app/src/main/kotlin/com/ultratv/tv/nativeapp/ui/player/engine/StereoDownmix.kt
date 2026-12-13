@@ -22,11 +22,13 @@ import java.nio.ByteBuffer
 @UnstableApi
 class StereoDownmixProcessor(private val context: android.content.Context? = null) : BaseAudioProcessor() {
     /**
-     * Vrai quand la piste qui joue est de l'AAC à 6 ou 8 canaux (le cas de Frozen 2), renseigné par le moteur avant le
-     * décodage. Tout autre son (stéréo, AC-3, E-AC-3, DTS… en 5.1) passe sans aucun changement, comme avant 1.5.30 :
-     * les films qui sonnaient bien ne sont pas touchés (demande du 12 déc.).
+     * Vrai quand la piste qui joue est CONNUE comme un multicanal autre que l'AAC (AC-3, E-AC-3, DTS…), renseigné par le
+     * moteur dès la sélection des pistes : ce son passe sans aucun changement, comme avant 1.5.30 (les films qui sonnaient
+     * bien ne sont pas touchés, demande du 12 déc.). Inconnu ou AAC : réduit par l'app (cas de Frozen 2).
+     * 1.5.34 faisait l'inverse (réduit seulement si l'AAC était CONFIRMÉ, et seulement si la sortie HDMI ne déclarait pas
+     * 8 canaux) : sur le Fire Stick, Frozen 2 n'était plus réduit (aucune ligne « audio downmix »), son « en canne » revenu.
      */
-    @Volatile var aacMultichannel = false
+    @Volatile var otherMultichannel = false
     private var channels = 0
     private var stats: StereoDownmix.Stats? = null
     private var surround = true
@@ -36,15 +38,17 @@ class StereoDownmixProcessor(private val context: android.content.Context? = nul
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
-        if (!aacMultichannel || !StereoDownmix.handles(inputAudioFormat.channelCount) ||
-            (enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) ||
-            StereoDownmix.outputTakesChannels(context, inputAudioFormat.channelCount)
-        ) {
+        if (!StereoDownmix.handles(inputAudioFormat.channelCount) || (enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT)) {
             channels = 0
             return AudioProcessor.AudioFormat.NOT_SET
         }
+        if (otherMultichannel) {
+            if (channels != -1) com.ultratv.tv.nativeapp.RemoteLog.warn("play", "audio downmix skipped ${inputAudioFormat.channelCount}ch (non-AAC) hdmiCh=${StereoDownmix.hdmiChannels(context)}")
+            channels = -1
+            return AudioProcessor.AudioFormat.NOT_SET
+        }
         if (channels != inputAudioFormat.channelCount) {
-            com.ultratv.tv.nativeapp.RemoteLog.warn("play", "audio downmix ${inputAudioFormat.channelCount}ch -> stereo rate=${inputAudioFormat.sampleRate} enc=$enc")
+            com.ultratv.tv.nativeapp.RemoteLog.warn("play", "audio downmix ${inputAudioFormat.channelCount}ch -> stereo rate=${inputAudioFormat.sampleRate} enc=$enc hdmiCh=${StereoDownmix.hdmiChannels(context)}")
             stats = StereoDownmix.Stats(inputAudioFormat.channelCount, inputAudioFormat.sampleRate * 20L, inputAudioFormat.sampleRate)
             surround = true
         }
@@ -85,23 +89,22 @@ object StereoDownmix {
 
     fun handles(channelCount: Int): Boolean = channelCount == 6 || channelCount == 8
 
-    /** AAC (LC, HE, LATM) à 6 ou 8 canaux : seul son réduit par l'app. */
+    /** AAC (LC, HE, LATM) à 6 ou 8 canaux. */
     fun isAacMultichannel(mime: String?, channelCount: Int): Boolean =
         (mime == androidx.media3.common.MimeTypes.AUDIO_AAC || mime == androidx.media3.common.MimeTypes.AUDIO_MP4 ||
             mime == "audio/mp4a-latm") && handles(channelCount)
 
-    /**
-     * Sortie HDMI capable de recevoir ce nombre de canaux (barre de son, amplificateur) : le son multicanal lui est laissé
-     * tel quel. Télé en stéréo seulement (cas du Fire Stick de l'utilisateur) : faux, l'app réduit elle-même.
-     */
-    fun outputTakesChannels(context: android.content.Context?, channels: Int): Boolean = runCatching {
-        val am = context?.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return false
-        am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any { d ->
-            val hdmi = d.type == android.media.AudioDeviceInfo.TYPE_HDMI || d.type == android.media.AudioDeviceInfo.TYPE_HDMI_ARC ||
-                (android.os.Build.VERSION.SDK_INT >= 31 && d.type == android.media.AudioDeviceInfo.TYPE_HDMI_EARC)
-            hdmi && d.channelCounts.isNotEmpty() && d.channelCounts.max() >= channels
-        }
-    }.getOrDefault(false)
+    /** Multicanal connu et autre que l'AAC (AC-3, E-AC-3, DTS…) : laissé tel quel. Mime inconnu : faux (réduit). */
+    fun isOtherMultichannel(mime: String?, channelCount: Int): Boolean =
+        mime != null && handles(channelCount) && !isAacMultichannel(mime, channelCount)
+
+    /** Canaux déclarés par la sortie HDMI (journal seulement : le Fire Stick peut en déclarer 8 sur une télé stéréo). */
+    fun hdmiChannels(context: android.content.Context?): String = runCatching {
+        val am = context?.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return "-"
+        am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+            .filter { it.type == android.media.AudioDeviceInfo.TYPE_HDMI || it.type == android.media.AudioDeviceInfo.TYPE_HDMI_ARC }
+            .joinToString("/") { d -> if (d.channelCounts.isEmpty()) "any" else d.channelCounts.max().toString() }.ifEmpty { "none" }
+    }.getOrDefault("?")
 
     /** Écrit dans [out] (gauche, droite) la trame [f] de [ch] canaux ; au-delà de ±0,85, limiteur doux (jamais au-delà de ±1). */
     fun mix(f: FloatArray, ch: Int, out: FloatArray, surround: Boolean = true, bass: Bass? = null) {

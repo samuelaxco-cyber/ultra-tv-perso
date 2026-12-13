@@ -65,5 +65,11 @@ class StereoDownmixTest {
         assertFalse(StereoDownmix.isAacMultichannel(androidx.media3.common.MimeTypes.AUDIO_E_AC3, 6))
         assertFalse(StereoDownmix.isAacMultichannel(androidx.media3.common.MimeTypes.AUDIO_DTS, 6))
         assertFalse(StereoDownmix.isAacMultichannel(null, 6))
+        // Laissés tels quels : seulement un multicanal CONNU et autre que l'AAC ; l'AAC et l'inconnu sont réduits (Frozen 2).
+        assertTrue(StereoDownmix.isOtherMultichannel(androidx.media3.common.MimeTypes.AUDIO_E_AC3, 6))
+        assertTrue(StereoDownmix.isOtherMultichannel(androidx.media3.common.MimeTypes.AUDIO_AC3, 6))
+        assertFalse(StereoDownmix.isOtherMultichannel("audio/mp4a-latm", 8))
+        assertFalse(StereoDownmix.isOtherMultichannel(null, 8))
+        assertFalse(StereoDownmix.isOtherMultichannel(androidx.media3.common.MimeTypes.AUDIO_AC3, 2))
     }
 }

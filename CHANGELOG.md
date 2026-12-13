@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.35] — 2026-12-12 (Android) — Frozen 2 : correction du son rétablie
+
+### Corrigé
+- 1.5.34 avait défait la correction du son de Frozen 2 (journal : plus aucune ligne « audio downmix », son « en canne » revenu) : la réduction n'avait lieu que si l'AAC était confirmé à temps ET si la sortie HDMI ne déclarait pas 6 / 8 canaux. Désormais seul un multicanal CONNU et autre que l'AAC (AC-3, E-AC-3, DTS) est laissé tel quel ; l'AAC multicanal est toujours réduit. Décision au journal (« audio downmix … hdmiCh= » ou « audio downmix skipped … »).
+
 ## [1.5.34] — 2026-12-12 (Android) — réduction du son limitée à l'AAC multicanal
 
 ### Changé

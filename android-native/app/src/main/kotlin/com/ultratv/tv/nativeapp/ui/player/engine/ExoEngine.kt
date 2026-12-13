@@ -416,11 +416,11 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     }
 
     private fun markAudioSource(format: androidx.media3.common.Format) {
-        renderers.downmix.aacMultichannel = StereoDownmix.isAacMultichannel(format.sampleMimeType, format.channelCount)
+        renderers.downmix.otherMultichannel = StereoDownmix.isOtherMultichannel(format.sampleMimeType, format.channelCount)
     }
 
     private fun openItem(item: MediaItem, startPositionMs: Long, play: Boolean = true) {
-        renderers.downmix.aacMultichannel = false
+        renderers.downmix.otherMultichannel = false
         player.setMediaItem(item)
         player.prepare()
         if (startPositionMs > 5_000) player.seekTo(startPositionMs)
