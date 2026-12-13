@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.42] — 2026-12-12 (Android) — ▼ reste dans la colonne de la grille des films et séries
+
+### Corrigé
+- Films et séries, grille d'affiches : ▼ (et ▲) depuis une affiche du milieu va à l'affiche juste en dessous, même quand la rangée suivante entre à l'écran. Avant, dès que la grille devait défiler, le focus retombait sur la première affiche de la rangée (à gauche). Dernière rangée incomplète : ▼ va à la dernière affiche.
+
 ## [1.5.41] — 2026-12-12 (Android) — le bouton « Direct » de la télécommande ouvre le guide
 
 ### Ajouté

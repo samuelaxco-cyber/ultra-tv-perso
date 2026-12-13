@@ -479,7 +479,10 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
         val bleedX = if (touch) 0.dp else CatalogLayoutRules.focusOverflowX(cell0.value, 10.design.value).dp
         val bleedY = if (touch) 4.dp else CatalogLayoutRules.focusOverflowY(cell0.value, 10.design.value).dp
         PosterGridScrollSpec(if (touch) 0.dp else bleedY) {
+        val fullGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+        val fullColFocus = if (touch) null else rememberGridColumnFocus(fullGridState)
         LazyVerticalGrid(
+            state = fullGridState,
             columns = GridCells.Fixed(gridCols),
             horizontalArrangement = Arrangement.spacedBy(if (touch) 12.dp else 28.design),
             verticalArrangement = Arrangement.spacedBy(if (touch) 14.dp else 28.design),
@@ -488,7 +491,7 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
         ) {
             items(count = items.itemCount, key = safeKey0, contentType = { "poster" }) { i ->
                 val it = items.getOrNull(i)
-                if (it != null) PosterCell(it, if (i == 0) Modifier.focusRequester(first).onFocusChanged { f -> firstFocused = f.isFocused } else Modifier) { onOpen(it.id) }
+                if (it != null) PosterCell(it, (if (i == 0) Modifier.focusRequester(first).onFocusChanged { f -> firstFocused = f.isFocused } else Modifier).gridColumnFocus(fullColFocus, i, gridCols, items.itemCount)) { onOpen(it.id) }
                 else androidx.compose.foundation.layout.Spacer(Modifier.height(1.design))
             }
         }
@@ -664,6 +667,7 @@ private fun SplitBody(
             onClick = { c -> vm.select(c.remoteId); runCatching { gridReq.requestFocus() } },
         )
         val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+        val colFocus = rememberGridColumnFocus(gridState)
         // Défilement remis en haut quand la catégorie change (pas à la restauration d'une fiche : même catégorie).
         var shown by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(selected) }
         LaunchedEffect(selected) { if (shown != selected) { gridState.scrollToItem(0); shown = selected } }
@@ -699,7 +703,7 @@ private fun SplitBody(
                                 (selected != null && runCatching { selReq.requestFocus() }.isSuccess) || runCatching { listReq.requestFocus() }.isSuccess
                             else false
                         } else Modifier
-                        if (it != null) PosterCell(it, m, imageWidth = cell0) { onOpen(it.id) }
+                        if (it != null) PosterCell(it, m.gridColumnFocus(colFocus, i, columns, items.itemCount), imageWidth = cell0) { onOpen(it.id) }
                         else androidx.compose.foundation.layout.Spacer(Modifier.height(1.design))
                     }
                 }
@@ -715,7 +719,7 @@ private fun SplitBody(
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PosterGridScrollSpec(margin: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+internal fun PosterGridScrollSpec(margin: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
     // Tactile (marge nulle) : défilement par défaut inchangé.
     if (margin <= 0.dp) { content(); return }
     val base = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
