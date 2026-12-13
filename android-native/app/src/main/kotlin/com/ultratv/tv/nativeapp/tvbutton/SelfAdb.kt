@@ -26,20 +26,38 @@ object SelfAdb {
         data class Failed(val why: String) : Result
     }
 
-    fun enableTvButton(ctx: Context): Result = runCatching {
+    /**
+     * Jusqu'à 4 essais : au premier, la télé affiche « Autoriser le débogage ? » et l'ADB de Fire OS peut couper la connexion
+     * (EOF, 12 déc.) ; une fois « Autoriser » choisi, l'essai suivant passe. Lecture patiente (45 s) pour laisser le temps
+     * de répondre au message.
+     */
+    fun enableTvButton(ctx: Context): Result {
+        var last: Throwable? = null
+        for (attempt in 1..4) {
+            try {
+                enableOnce(ctx)
+                RemoteLog.info("keys", "tv service enabled by self adb (attempt $attempt)")
+                return Result.Done
+            } catch (e: Throwable) {
+                last = e
+                val where = e.stackTrace.filter { it.className.startsWith("dadb") }.take(3).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+                RemoteLog.warn("keys", "self adb attempt $attempt failed: ${e.javaClass.simpleName} ${e.message?.take(80)} at $where")
+                if (e is java.net.ConnectException) break   // rien n'écoute sur 5555 : Débogage ADB désactivé
+                Thread.sleep(2_500)
+            }
+        }
+        return Result.Failed(last?.javaClass?.simpleName ?: "?")
+    }
+
+    private fun enableOnce(ctx: Context) {
         val me = ComponentName(ctx, TvButtonService::class.java).flattenToString()
-        dadb.Dadb.create("127.0.0.1", 5555, keyPair(ctx), 15_000, 15_000).use { adb ->
+        dadb.Dadb.create("127.0.0.1", 5555, keyPair(ctx), 10_000, 45_000).use { adb ->
             val cur = adb.shell("settings get secure enabled_accessibility_services").output.trim()
             val list = cur.split(':').map { it.trim() }.filter { it.isNotEmpty() && it != "null" }
             val next = if (me in list) list else list + me
             adb.shell("settings put secure enabled_accessibility_services ${next.joinToString(":")}")
             adb.shell("settings put secure accessibility_enabled 1")
         }
-        RemoteLog.info("keys", "tv service enabled by self adb")
-        Result.Done as Result
-    }.getOrElse { e ->
-        RemoteLog.warn("keys", "self adb failed: ${e.javaClass.simpleName} ${e.message?.take(80)}")
-        Result.Failed(e.javaClass.simpleName)
     }
 
     private fun keyPair(ctx: Context): dadb.AdbKeyPair {

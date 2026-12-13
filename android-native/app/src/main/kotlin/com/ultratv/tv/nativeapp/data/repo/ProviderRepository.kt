@@ -443,11 +443,15 @@ class ProviderRepository @Inject constructor(
                 .use { c -> while (c.moveToNext()) bareRows += c.getLong(0) to c.getString(1) }
             var byName = 0
             if (bareRows.isNotEmpty()) {
-                val carriers = HashMap<String, MutableSet<Long>>()
-                w.query("SELECT c.id, c.name FROM channel c WHERE c.providerId = ? AND EXISTS (SELECT 1 FROM epg x WHERE x.channelId = c.id)", arrayOf<Any>(pid))
-                    .use { c -> while (c.moveToNext()) GuideNameKey.of(c.getString(1))?.let { k -> carriers.getOrPut(k) { HashSet() } += c.getLong(0) } }
+                // Clé de nom → chaînes porteuses ; plusieurs porteuses du MÊME identifiant de guide = une seule source (la première).
+                val carriers = HashMap<String, LinkedHashMap<String, Long>>()
+                w.query("SELECT c.id, c.name, c.epgChannelId FROM channel c WHERE c.providerId = ? AND EXISTS (SELECT 1 FROM epg x WHERE x.channelId = c.id)", arrayOf<Any>(pid))
+                    .use { c -> while (c.moveToNext()) GuideNameKey.of(c.getString(1))?.let { k ->
+                        val src = c.getString(2)?.lowercase()?.takeIf { it.isNotBlank() } ?: "#${c.getLong(0)}"
+                        carriers.getOrPut(k) { LinkedHashMap() }.putIfAbsent(src, c.getLong(0))
+                    } }
                 for ((id, name) in bareRows) {
-                    val src = GuideNameKey.of(name)?.let { carriers[it] }?.singleOrNull() ?: continue
+                    val src = GuideNameKey.of(name)?.let { carriers[it] }?.values?.singleOrNull() ?: continue
                     w.execSQL("INSERT OR IGNORE INTO epg (channelId, title, description, startMs, endMs) SELECT ?, title, description, startMs, endMs FROM epg WHERE channelId = ?", arrayOf<Any>(id, src))
                     byName++
                 }

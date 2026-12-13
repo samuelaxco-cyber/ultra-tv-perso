@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.44] — 2026-12-12 (Android) — activation du bouton « Direct » patiente ; guide des chaînes « PRIME: … ᴿᴬᵂ »
+
+### Corrigé
+- Bouton « Direct » : l'activation attend la réponse au message « Autoriser le débogage ? » (45 s) et réessaie seule jusqu'à 4 fois. Avant : l'ADB de Fire OS coupait la connexion pendant le message et la ligne affichait « Échec ».
+- Guide : le rattachement par nom reconnaît les préfixes de bouquet (« PRIME: ») et les lettres surélevées (« ᴿᴬᵂ ») ; « PRIME: AMC CANADA ᴿᴬᵂ » reprend les programmes de « CA: AMC CANADA HD ». Plusieurs chaînes porteuses du même identifiant de guide comptent pour une.
+
 ## [1.5.43] — 2026-12-12 (Android) — bouton « Direct » activable depuis l'appli
 
 ### Corrigé
