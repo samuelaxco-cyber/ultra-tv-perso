@@ -35,44 +35,90 @@ object CatalogLists {
     fun isList(code: String) = code in LISTS
     fun isDecade(code: String) = code in DECADES
     /** Listes et décennies (refaites en SQL à chaque passage, lvl = -1). */
-    fun isUltra(code: String) = isList(code) || isDecade(code)
+    fun isUltra(code: String) = isList(code) || isDecade(code) || isYear(code)
 
-    /** Tout sauf les genres : listes, décennies, thèmes, pays. */
-    fun isExtra(code: String) = isUltra(code) || UltraThemes.isTheme(code) || UltraThemes.isCountry(code)
+    /** Année récente (« Y_2025 ») : les [RECENT_YEARS] dernières années, la plus récente d'abord. */
+    fun isYear(code: String) = code.length == 6 && code.startsWith("Y_") && code.drop(2).all(Char::isDigit)
+    const val RECENT_YEARS = 3
+    fun recentYears(nowMs: Long = System.currentTimeMillis()): List<Int> {
+        val y = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }.get(java.util.Calendar.YEAR)
+        return (0 until RECENT_YEARS).map { y - it }
+    }
 
-    /** Rang d'une famille : listes, thèmes, pays, genres, décennies, « Autres ». */
-    private fun family(c: String): Int = when {
-        isList(c) -> 0; UltraThemes.isTheme(c) -> 1; UltraThemes.isCountry(c) -> 2; isDecade(c) -> 4; c == GenreGrouping.OTHER_CODE -> 5; else -> 3
+    // ── Familles ajoutées par la fiche TMDB complète et Wikidata ──────────────────────────────────────────────────
+    /** Prix gagnés (Wikidata) : Oscars, Golden Globes, Emmy, César, Palme d'or, prix canadiens, prix québécois. */
+    val PRIZES = listOf("PR_OSCAR", "PR_PALME", "PR_GLOBE", "PR_EMMY", "PR_CESAR", "PR_CANADA", "PR_QUEBEC")
+    /** Adaptations (Wikidata) : d'un livre, d'une BD ou d'un manga, d'un jeu vidéo. */
+    val ADAPTATIONS = listOf("AD_BOOK", "AD_COMIC", "AD_GAME")
+    /** Âge conseillé (classement canadien, sinon américain). */
+    val AGES = listOf("AG_ALL", "AG_13", "AG_16")
+
+    /** Seuils d'affichage (titres du catalogue) : en dessous, la catégorie n'aide pas à choisir. */
+    const val MIN_SAGA_TITLES = 2
+    const val MIN_DIRECTOR_TITLES = 3
+    const val MIN_ACTOR_TITLES = 4
+    const val MIN_PLATFORM_TITLES = 5
+    const val MIN_ADAPTATION_TITLES = 3
+
+    /** Catégories dont le nom vient des données (saga, réalisateur, acteur, plateforme) : table cat_name. */
+    fun isDynamic(c: String) = c.startsWith("SG_") || c.startsWith("RE_") || c.startsWith("AC_") || c.startsWith("PF_")
+
+    /** Tout sauf les genres : listes, décennies, thèmes, pays, prix, adaptations, âge, plateformes, sagas, équipe. */
+    fun isExtra(code: String) = isUltra(code) || UltraThemes.isTheme(code) || UltraThemes.isCountry(code) || familyIndex(code) >= 5
+
+    /** Rang d'affichage : listes, prix, adaptations, thèmes, pays, genres, âge, plateformes, décennies, sagas, réalisateurs, acteurs, « Autres ». */
+    private fun displayRank(c: String): Int = if (isYear(c)) 0 else when (familyIndex(c)) {
+        0 -> 0; 5 -> 1; 6 -> 2; 1 -> 3; 2 -> 4; 3 -> if (c == GenreGrouping.OTHER_CODE) 12 else 5; 7 -> 6; 8 -> 7; 4 -> 8; 9 -> 9; 10 -> 10; else -> 11
+    }
+
+    private fun fixedOrder(c: String): Int = when {
+        isList(c) -> LISTS.indexOf(c); isYear(c) -> 100 + (9999 - c.drop(2).toInt()); isDecade(c) -> DECADES.indexOf(c); c in PRIZES -> PRIZES.indexOf(c); c in AGES -> AGES.indexOf(c); else -> -1
+    }
+
+    private fun minTitles(c: String): Int = when {
+        UltraThemes.isCountry(c) -> UltraThemes.MIN_COUNTRY_TITLES
+        UltraThemes.isTheme(c) -> UltraThemes.MIN_THEME_TITLES
+        c.startsWith("SG_") -> MIN_SAGA_TITLES
+        c.startsWith("RE_") -> MIN_DIRECTOR_TITLES
+        c.startsWith("AC_") -> MIN_ACTOR_TITLES
+        c.startsWith("PF_") -> MIN_PLATFORM_TITLES
+        c.startsWith("AD_") -> MIN_ADAPTATION_TITLES
+        else -> 0
     }
 
     /**
-     * Ordre d'affichage : listes (ordre fixe), thèmes, pays, genres (chacun du plus fourni au moins fourni), décennies (récentes
-     * d'abord), « Autres ». Les pays et thèmes trop peu fournis sont retirés.
+     * Ordre d'affichage : listes, prix, adaptations, thèmes, pays, genres, âge, plateformes, décennies, sagas, réalisateurs,
+     * acteurs, « Autres » ; dans une famille, ordre fixe s'il y en a un, sinon du plus fourni au moins fourni. Les catégories
+     * trop peu fournies (pays, thèmes, sagas, équipe, plateformes, adaptations) sont retirées.
      */
     fun <T> sorted(entries: List<T>, code: (T) -> String, count: (T) -> Int): List<T> =
-        entries.filter {
-            val c = code(it)
-            when { UltraThemes.isCountry(c) -> count(it) >= UltraThemes.MIN_COUNTRY_TITLES; UltraThemes.isTheme(c) -> count(it) >= UltraThemes.MIN_THEME_TITLES; else -> true }
-        }.sortedWith(compareBy<T>(
-            { family(code(it)) },
-            { val c = code(it); when { isList(c) -> LISTS.indexOf(c); isDecade(c) -> DECADES.indexOf(c); else -> -count(it) } },
-            { code(it) },
-        ))
+        entries.filter { count(it) >= minTitles(code(it)) }
+            .sortedWith(compareBy<T>(
+                { displayRank(code(it)) },
+                { val c = code(it); fixedOrder(c).takeIf { o -> o >= 0 } ?: -count(it) },
+                { code(it) },
+            ))
 
     /**
-     * Catégories combinées, rangées par famille (listes, thèmes, pays, genres, décennies) : un titre doit appartenir à AU MOINS
-     * une catégorie de chaque famille choisie. « Canada + Action » = canadiens ET d'action ; « Canada + France » = l'un OU l'autre.
+     * Catégories combinées : un titre doit appartenir à AU MOINS une catégorie de chaque famille choisie (« Canada + Action »
+     * = canadiens ET d'action ; « Canada + France » = l'un OU l'autre). [nf] : nombre de familles distinctes ; la requête
+     * compte, pour chaque titre, les familles distinctes trouvées parmi [codes] (même découpage que [familyIndex], en SQL).
      */
-    data class Combo(val g1: List<String>, val g2: List<String>, val g3: List<String>, val g4: List<String>, val g5: List<String>) {
-        val n1 get() = g1.size; val n2 get() = g2.size; val n3 get() = g3.size; val n4 get() = g4.size; val n5 get() = g5.size
-    }
+    data class Combo(val codes: List<String>, val nf: Int)
 
     fun combo(codes: Collection<String>): Combo {
-        val by = codes.distinct().groupBy { familyIndex(it) }
-        fun f(i: Int) = by[i].orEmpty()
-        return Combo(f(0), f(1), f(2), f(3), f(4))
+        val c = codes.distinct()
+        return Combo(c, c.map(::familyIndex).distinct().size)
     }
 
-    /** 0 listes, 1 thèmes, 2 pays, 3 genres (et « Autres »), 4 décennies. */
-    fun familyIndex(c: String): Int = when { isList(c) -> 0; UltraThemes.isTheme(c) -> 1; UltraThemes.isCountry(c) -> 2; isDecade(c) -> 4; else -> 3 }
+    /**
+     * Famille d'un code, par son préfixe (même découpage que les requêtes SQL de GenreDao / Daos) : 0 listes, 1 thèmes, 2 pays,
+     * 3 genres et « Autres », 4 décennies et années, 5 prix, 6 adaptations, 7 âge, 8 plateformes, 9 sagas, 10 réalisateurs, 11 acteurs.
+     */
+    fun familyIndex(c: String): Int = when {
+        c.startsWith("L_") -> 0; c.startsWith("T_") -> 1; c.startsWith("C_") -> 2; c.startsWith("D_") || c.startsWith("Y_") -> 4
+        c.startsWith("PR_") -> 5; c.startsWith("AD_") -> 6; c.startsWith("AG_") -> 7; c.startsWith("PF_") -> 8
+        c.startsWith("SG_") -> 9; c.startsWith("RE_") -> 10; c.startsWith("AC_") -> 11
+        else -> 3
+    }
 }

@@ -81,7 +81,9 @@ class TmdbHttpApi @Inject constructor(
     }
 
     override suspend fun metaDetails(kind: TmdbKind, id: Int, lang: String): TmdbSearchMeta? =
-        get("${kind.path}/$id?append_to_response=keywords&language=$lang")?.let(TmdbParser::metaDetails)
+        // Fiche complète allégée par le Worker (slim=1) : mots-clés, IMDb, distribution, âge, plateformes.
+        (get("${kind.path}/$id?append_to_response=credits,external_ids,keywords,${if (kind == TmdbKind.MOVIE) "release_dates" else "content_ratings"},watch/providers&language=$lang&slim=1")
+            ?: get("${kind.path}/$id?append_to_response=keywords&language=$lang"))?.let(TmdbParser::metaDetails)
 
     override suspend fun searchPoster(kind: TmdbKind, query: TmdbQuery, lang: String): String? {
         val yearParam = query.year?.let { (if (kind == TmdbKind.MOVIE) "&year=" else "&first_air_date_year=") + it } ?: ""

@@ -88,9 +88,15 @@ class GenreDetector @Inject constructor(private val dao: GenreDao) {
         dao.deleteLists(providerId, kind)
         if (movies) { dao.insertDecadesMovies(providerId); dao.insertNewMovies(providerId, w.from, w.to, w.minYear) }
         else { dao.insertDecadesSeries(providerId); dao.insertNewSeries(providerId, w.from, w.to, w.minYear) }
+        // Années récentes (2026, 2025, 2024) : même famille que les décennies (2025 + 2026 = l'une OU l'autre).
+        val years = CatalogLists.recentYears(nowMs)
+        if (movies) dao.insertYearsMovies(providerId, years.last(), years.first()) else dao.insertYearsSeries(providerId, years.last(), years.first())
         val top = CatalogLists.topThreshold(movies)
         dao.insertTop(providerId, kind, top.first, top.second)
         dao.insertPopular(providerId, kind, CatalogLists.POPULAR_SIZE)
+        // Sagas, réalisateurs, acteurs, plateformes et âge (fiche TMDB complète), puis prix et adaptations (listes Wikidata).
+        dao.insertFacetLists(providerId, kind)
+        dao.insertWdLists(providerId, kind)
     }
 
     private suspend fun currentCoroutineContextActive() = kotlin.coroutines.coroutineContext[Job]?.isActive != false

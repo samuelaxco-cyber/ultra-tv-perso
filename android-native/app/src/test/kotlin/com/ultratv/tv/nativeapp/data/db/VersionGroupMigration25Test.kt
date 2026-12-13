@@ -42,6 +42,6 @@ class VersionGroupMigration25Test {
     /** Chaîne complète depuis la version 24 publiée : toutes les migrations suivantes s'enchaînent sans toucher aux autres tables. */
     @Test fun migrationsEnchainees_24vers25_laListeNAjouteQueCelleDesGroupes() {
         val added = ALL_MIGRATIONS.filter { it.startVersion >= 24 }
-        assertEquals(listOf(24 to 25, 25 to 26), added.map { it.startVersion to it.endVersion })
+        assertEquals(listOf(24 to 25, 25 to 26, 26 to 27), added.map { it.startVersion to it.endVersion })
     }
 }

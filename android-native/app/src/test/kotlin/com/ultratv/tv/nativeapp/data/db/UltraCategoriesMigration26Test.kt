@@ -27,4 +27,17 @@ class UltraCategoriesMigration26Test {
         db.query("SELECT genreIds, votes FROM title_meta WHERE remoteId = '9'").use { assertTrue(it.moveToFirst()); assertEquals("28,878", it.getString(0)); assertEquals(2100, it.getInt(1)) }
         db.query("SELECT COUNT(*) FROM movie").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
     }
+
+    /** 26 → 27 : IMDb et version de fiche dans title_meta (les fiches existantes passent en version 1, à compléter). */
+    @Test fun migrate26to27_fichesGardees_tablesAjoutees() {
+        helper.createDatabase("p27", 26).apply {
+            execSQL("INSERT INTO title_meta (providerId, kind, remoteId, tmdbId, fetchedAt) VALUES (1, 'MOVIE', '9', 22, 1)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("p27", 27, true, MIGRATION_26_27)
+        db.query("SELECT tmdbId, metaVer, imdbId FROM title_meta WHERE remoteId = '9'").use { assertTrue(it.moveToFirst()); assertEquals(22, it.getInt(0)); assertEquals(1, it.getInt(1)); assertTrue(it.isNull(2)) }
+        db.execSQL("INSERT INTO title_facet (providerId, kind, remoteId, code) VALUES (1, 'MOVIE', '9', 'SG_2344')")
+        db.execSQL("INSERT INTO wd_title (imdbId, list) VALUES ('tt0133093', 'PR_OSCAR')")
+        db.execSQL("INSERT INTO cat_name (code, name) VALUES ('SG_2344', 'Matrix')")
+    }
 }

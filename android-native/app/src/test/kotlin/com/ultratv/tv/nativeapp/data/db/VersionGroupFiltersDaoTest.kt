@@ -95,13 +95,13 @@ class VersionGroupFiltersDaoTest {
     @Test fun genre_laCopieDuGenreS_affiche() = runBlocking {
         seedFrEn()
         db.genreDao().insertAll(listOf(TitleGenreEntity(1, "MOVIE", "r1", "ACTION")))     // seule la copie FR porte le genre
-        assertEquals(listOf(1L), ids(drain(movies.pagedGenreByRecent(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("ACTION"), 1, emptyList(), 0, 0, listOf(""), 0, 0, 0), 50)))
-        assertEquals(listOf(1L), ids(drain(movies.pagedGenreByRating(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("ACTION"), 1, emptyList(), 0, 0, listOf(""), 0, 0, 0), 50)))
+        assertEquals(listOf(1L), ids(drain(movies.pagedGenreByRecent(1, listOf("ACTION"), 1, 0, listOf(""), 0, 0, 0), 50)))
+        assertEquals(listOf(1L), ids(drain(movies.pagedGenreByRating(1, listOf("ACTION"), 1, 0, listOf(""), 0, 0, 0), 50)))
         assertEquals(listOf(1L), ids(movies.observeGenreRow(1, "ACTION", 10).first()))
         assertEquals(listOf(1L), ids(movies.byAutoGenre(1, "ACTION", 99, 10)))
         // genre porté par les deux copies : une seule carte, la meilleure
         db.genreDao().insertAll(listOf(TitleGenreEntity(1, "MOVIE", "r2", "ACTION")))
-        assertEquals(listOf(2L), ids(drain(movies.pagedGenreByRecent(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("ACTION"), 1, emptyList(), 0, 0, listOf(""), 0, 0, 0), 50)))
+        assertEquals(listOf(2L), ids(drain(movies.pagedGenreByRecent(1, listOf("ACTION"), 1, 0, listOf(""), 0, 0, 0), 50)))
     }
 
     @Test fun ligneSansCle_toujoursAffichee() = runBlocking {
@@ -139,10 +139,10 @@ class VersionGroupFiltersDaoTest {
         db.genreDao().insertAll(listOf(TitleGenreEntity(1, "MOVIE", "r11", "ACTION"), TitleGenreEntity(1, "MOVIE", "r12", "ACTION"), TitleGenreEntity(1, "SERIES", "s21", "ACTION"), TitleGenreEntity(1, "SERIES", "s22", "ACTION")))
         assertEquals(listOf(12L, 11L, 13L), ids(drain(movies.pagedFilteredByYear(1, 0, listOf(""), 0, 0, 0), 50)))
         assertEquals(listOf(12L, 11L, 13L), ids(drain(movies.pagedFilteredInCategory(1, "c", 0, listOf(""), 4, 0, 0, 0), 50)))
-        assertEquals(listOf(12L, 11L), ids(drain(movies.pagedGenreByYear(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("ACTION"), 1, emptyList(), 0, 0, listOf(""), 0, 0, 0), 50)))
+        assertEquals(listOf(12L, 11L), ids(drain(movies.pagedGenreByYear(1, listOf("ACTION"), 1, 0, listOf(""), 0, 0, 0), 50)))
         assertEquals(listOf(22L, 21L, 23L), drain(series.pagedFilteredByYear(1, 0, listOf(""), 0, 0, 0), 50).map { it.id })
         assertEquals(listOf(22L, 21L, 23L), drain(series.pagedFilteredInCategory(1, "c", 0, listOf(""), 4, 0, 0, 0), 50).map { it.id })
-        assertEquals(listOf(22L, 21L), drain(series.pagedGenreByYear(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("ACTION"), 1, emptyList(), 0, 0, listOf(""), 0, 0, 0), 50).map { it.id })
+        assertEquals(listOf(22L, 21L), drain(series.pagedGenreByYear(1, listOf("ACTION"), 1, 0, listOf(""), 0, 0, 0), 50).map { it.id })
     }
 
     private fun repAll(): List<Long> = db.openHelper.writableDatabase.query("SELECT id FROM movie WHERE repAll = 1 ORDER BY id").use { c -> generateSequence { if (c.moveToNext()) c.getLong(0) else null }.toList() }

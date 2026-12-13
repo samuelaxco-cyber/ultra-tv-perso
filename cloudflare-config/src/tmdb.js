@@ -19,7 +19,10 @@ const ALLOWED_PATHS = [
   new RegExp(`^person/${ID}$`),
 ];
 // keywords : thèmes (Noël, super-héros, histoire vraie…) des catégories Ultra TV de l'application.
-const APPEND_OK = new Set(["credits", "videos", "images", "external_ids", "keywords"]);
+// release_dates / content_ratings : âge conseillé ; watch/providers : plateformes d'abonnement (« Aussi sur Netflix »).
+const APPEND_OK = new Set(["credits", "videos", "images", "external_ids", "keywords", "release_dates", "content_ratings", "watch/providers"]);
+// slim=1 (fiches lues en masse par les catégories Ultra TV) : réponse allégée côté serveur, voir slimDetails.
+const SLIM_REGIONS = new Set(["CA", "US", "FR"]);
 const LANG = /^[a-z]{2}(-[A-Z]{2})?$/;
 const YEAR = /^(19|20)[0-9]{2}$/;
 const IMG_LANG = /^[a-z]{2}(,[a-z]{2}|,null)*$/;
@@ -48,8 +51,45 @@ export function tmdbTarget(rest, searchParams) {
     if (!parts.every((p) => APPEND_OK.has(p))) return null;
     params.set("append_to_response", [...new Set(parts)].sort().join(","));
   }
+  const slim = searchParams.get("slim");
+  if (slim !== null) {
+    if (slim !== "1" || !/^(movie|tv)\/[0-9]+$/.test(path)) return null;
+    params.set("slim", "1");
+  }
   params.sort();
   return { path, params };
+}
+
+/**
+ * Fiche allégée (slim=1) : distribution réduite aux 8 premiers rôles, équipe aux seuls réalisateurs, plateformes, âges et
+ * dates de sortie limités au Canada, aux États-Unis et à la France ; images, vidéos et textes longs retirés. Une fiche de
+ * film passe d'environ 100 Ko à quelques Ko : la télé en lit des milliers par jour.
+ */
+export function slimDetails(o) {
+  const out = {};
+  for (const k of ["id", "imdb_id", "genres", "release_date", "first_air_date", "vote_average", "vote_count", "popularity",
+    "original_language", "origin_country", "production_countries", "belongs_to_collection", "created_by", "keywords", "external_ids"]) {
+    if (o[k] !== undefined) out[k] = o[k];
+  }
+  if (out.belongs_to_collection) out.belongs_to_collection = { id: out.belongs_to_collection.id, name: out.belongs_to_collection.name };
+  if (Array.isArray(out.created_by)) out.created_by = out.created_by.map((p) => ({ id: p.id, name: p.name }));
+  if (out.external_ids) out.external_ids = { imdb_id: out.external_ids.imdb_id ?? null };
+  if (o.credits) {
+    out.credits = {
+      cast: (o.credits.cast || []).slice(0, 8).map((p) => ({ id: p.id, name: p.name, order: p.order })),
+      crew: (o.credits.crew || []).filter((p) => p.job === "Director").map((p) => ({ id: p.id, name: p.name, job: p.job })),
+    };
+  }
+  const regions = (arr) => (arr || []).filter((r) => SLIM_REGIONS.has(r.iso_3166_1));
+  if (o.release_dates) out.release_dates = { results: regions(o.release_dates.results) };
+  if (o.content_ratings) out.content_ratings = { results: regions(o.content_ratings.results) };
+  const wp = o["watch/providers"];
+  if (wp && wp.results) {
+    const res = {};
+    for (const c of SLIM_REGIONS) if (wp.results[c]) res[c] = { flatrate: (wp.results[c].flatrate || []).map((p) => ({ provider_id: p.provider_id, provider_name: p.provider_name })) };
+    out["watch/providers"] = { results: res };
+  }
+  return out;
 }
 
 /** Clé de cache : ne contient jamais la clé d'API. */
@@ -69,13 +109,16 @@ export async function tmdbProxy(rest, searchParams, env, { fetchFn = fetch, cach
   const hit = cache ? await cache.match(key) : undefined;
   if (hit) return hit;
   const up = new URL(API + t.path);
-  for (const [k, v] of t.params) up.searchParams.set(k, v);
+  for (const [k, v] of t.params) if (k !== "slim") up.searchParams.set(k, v);
   const headers = { accept: "application/json" };
   if (env.TMDB_READ_TOKEN) headers.authorization = `Bearer ${env.TMDB_READ_TOKEN}`;
   else up.searchParams.set("api_key", env.TMDB_API_KEY);
   const r = await fetchFn(up.toString(), { headers, redirect: "manual" });
-  const body = await r.text();
+  let body = await r.text();
   const ok = r.status === 200;
+  if (ok && t.params.get("slim") === "1") {
+    try { body = JSON.stringify(slimDetails(JSON.parse(body))); } catch { /* réponse TMDB illisible : relayée telle quelle */ }
+  }
   const res = new Response(ok ? body : JSON.stringify({ error: r.status === 404 ? "not_found" : "upstream" }), {
     status: ok ? 200 : r.status === 404 ? 404 : 502,
     headers: { "content-type": "application/json", "cache-control": ok ? `public, max-age=${CACHE_TTL_S}` : "no-store" },

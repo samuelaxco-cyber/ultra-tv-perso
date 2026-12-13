@@ -133,7 +133,7 @@ class UltraCategoriesTest {
         assertEquals(0, enricher.run(1, "MOVIE", pauseMs = 0, reclassify = false))   // rien à refaire (l'inconnu est mémorisé)
 
         detector.runScan(1, "MOVIE", pauseMs = 0)
-        assertEquals(setOf("ACTION", "SCIFI", CatalogLists.NEW, CatalogLists.POPULAR, CatalogLists.TOP, "D_2020", "T_SUPERHERO", "T_CHRISTMAS", "C_QC"), codesOf("1"))
+        assertEquals(setOf("ACTION", "SCIFI", CatalogLists.NEW, CatalogLists.POPULAR, CatalogLists.TOP, "D_2020", "Y_${today.get(Calendar.YEAR)}", "T_SUPERHERO", "T_CHRISTMAS", "C_QC"), codesOf("1"))
         assertEquals(listOf(22, 33), api.details.sorted())
         // Date TMDB (1974) plutôt que l'année du fournisseur ; 1 500 votes à 8,1 : mieux notés.
         assertEquals(setOf("DRAMA", CatalogLists.POPULAR, CatalogLists.TOP, "D_OLD"), codesOf("2"))
@@ -158,13 +158,116 @@ class UltraCategoriesTest {
         g.insertAll(listOf(row("1", "C_CA"), row("1", "ACTION"), row("2", "C_CA"), row("2", "COMEDY"), row("3", "C_FR"), row("3", "ACTION"), row("4", "C_US"), row("4", "ACTION")))
         suspend fun ids(vararg codes: String): List<String> {
             val c = CatalogLists.combo(codes.toList())
-            val src = db.movieDao().pagedGenreByTitle(1, c.g1, c.n1, c.g2, c.n2, c.g3, c.n3, c.g4, c.n4, c.g5, c.n5, 0, emptyList(), 0, 0, 0)
+            val src = db.movieDao().pagedGenreByTitle(1, c.codes, c.nf, 0, emptyList(), 0, 0, 0)
             return (src.load(androidx.paging.PagingSource.LoadParams.Refresh(null, 50, false)) as androidx.paging.PagingSource.LoadResult.Page).data.map { it.remoteId }.sorted()
         }
         assertEquals(listOf("1"), ids("C_CA", "ACTION"))
         assertEquals(listOf("1", "3"), ids("C_CA", "C_FR", "ACTION"))
         assertEquals(listOf("1", "3", "4"), ids("ACTION"))
         val cc = CatalogLists.combo(listOf("C_CA", "ACTION"))
-        assertEquals(1, g.observeComboCountMovies(1, cc.g1, cc.n1, cc.g2, cc.n2, cc.g3, cc.n3, cc.g4, cc.n4, cc.g5, cc.n5).first())
+        assertEquals(1, g.observeComboCountMovies(1, cc.codes, cc.nf).first())
+    }
+
+    // ── Fiche complète (1.5.48) : sagas, équipe, âge, plateformes, IMDb ; listes Wikidata ─────────────────────────────
+
+    @Test fun ficheComplete_sagaEquipeAgePlateformesImdb() {
+        val json = """{"id":603,"imdb_id":"tt0133093","genres":[{"id":28}],"release_date":"1999-03-31","vote_average":8.2,"vote_count":26000,
+            "belongs_to_collection":{"id":2344,"name":"Matrix - Saga"},
+            "credits":{"cast":[{"id":6384,"name":"Keanu Reeves"},{"id":2975,"name":"Laurence Fishburne"},{"id":530,"name":"Carrie-Anne Moss"},{"id":1331,"name":"Hugo Weaving"}],
+                       "crew":[{"id":9340,"name":"Lana Wachowski","job":"Director"},{"id":9339,"name":"Lilly Wachowski","job":"Director"}]},
+            "release_dates":{"results":[{"iso_3166_1":"US","release_dates":[{"certification":"R"}]},{"iso_3166_1":"CA","release_dates":[{"certification":""},{"certification":"14A"}]}]},
+            "watch/providers":{"results":{"CA":{"flatrate":[{"provider_id":8,"provider_name":"Netflix"}]}}}}"""
+        val m = TmdbParser.metaDetails(json)!!
+        assertEquals("tt0133093", m.imdbId)
+        assertEquals(com.ultratv.tv.nativeapp.data.tmdb.TmdbNamed(2344, "Matrix - Saga"), m.collection)
+        assertEquals("AG_13", m.age)   // le Canada d'abord (14A), pas les États-Unis (R)
+        assertEquals(listOf("Netflix"), m.providers.map { it.name })
+        assertEquals(listOf(9340, 9339), m.directors.map { it.id })
+        assertEquals(listOf("Keanu Reeves", "Laurence Fishburne", "Carrie-Anne Moss"), m.cast.map { it.name })
+        // Série : créateurs comme réalisateurs, âge par content_ratings, IMDb par external_ids.
+        val tv = TmdbParser.metaDetails("""{"id":1399,"created_by":[{"id":9813,"name":"David Benioff"}],"external_ids":{"imdb_id":"tt0944947"},
+            "content_ratings":{"results":[{"iso_3166_1":"US","rating":"TV-MA"}]}}""")!!
+        assertEquals("tt0944947", tv.imdbId); assertEquals("AG_16", tv.age); assertEquals(listOf("David Benioff"), tv.directors.map { it.name })
+        assertEquals("AG_ALL", TmdbParser.ageBucket("PG")); assertEquals("AG_13", TmdbParser.ageBucket("13+")); assertEquals(null, TmdbParser.ageBucket("NR"))
+    }
+
+    @Test fun facettesEtWikidata_deviennentDesCategories_etSeCombinent() = runBlocking {
+        db.movieDao().upsertAll(listOf(movie("1", "La Matrice", 1999, 30), movie("2", "La Matrice rechargée", 2003, 20), movie("3", "Petit Film", 2010, 10)))
+        val api = FakeApi(mapOf("La Matrice|1999" to TmdbSearchMeta(603, listOf(28), "1999-03-31", 8.2, 26000, 80.0),
+            "La Matrice rechargée|2003" to TmdbSearchMeta(604, listOf(28), "2003-05-15", 7.0, 10000, 40.0),
+            "Petit Film|2010" to TmdbSearchMeta(700, listOf(18), "2010-01-01", 6.0, 50, 1.0)))
+        val keanu = com.ultratv.tv.nativeapp.data.tmdb.TmdbNamed(6384, "Keanu Reeves")
+        val saga = com.ultratv.tv.nativeapp.data.tmdb.TmdbNamed(2344, "Matrix - Saga")
+        api.fiches = mapOf(
+            603 to TmdbSearchMeta(603, listOf(28), "1999-03-31", 8.2, 26000, 80.0, imdbId = "tt0133093", collection = saga, age = "AG_13",
+                providers = listOf(com.ultratv.tv.nativeapp.data.tmdb.TmdbNamed(8, "Netflix")), cast = listOf(keanu)),
+            604 to TmdbSearchMeta(604, listOf(28), "2003-05-15", 7.0, 10000, 40.0, imdbId = "tt0234215", collection = saga, age = "AG_16", cast = listOf(keanu)),
+            700 to TmdbSearchMeta(700, listOf(18), "2010-01-01", 6.0, 50, 1.0, imdbId = "tt9999999", age = "AG_ALL"),
+        )
+        db.genreDao().replaceWd("PR_OSCAR", setOf("tt0133093"))
+        db.genreDao().replaceWd("AD_BOOK", emptySet())   // liste vide (panne) : rien n'est écrit
+        assertEquals(0, db.genreDao().wdCount("AD_BOOK"))
+        TitleMetaEnricher(ctx, api, db.genreDao(), repo(api), detector).run(1, "MOVIE", pauseMs = 0, reclassify = false)
+        detector.runScan(1, "MOVIE", pauseMs = 0)
+        assertTrue(codesOf("1").containsAll(setOf("SG_2344", "AC_6384", "PF_8", "AG_13", "PR_OSCAR", "ACTION")))
+        assertTrue(codesOf("2").containsAll(setOf("SG_2344", "AC_6384", "AG_16")) && "PR_OSCAR" !in codesOf("2"))
+        assertEquals("Matrix - Saga", db.genreDao().observeNames().first().first { it.code == "SG_2344" }.name)
+
+        suspend fun ids(vararg codes: String): List<String> {
+            val c = CatalogLists.combo(codes.toList())
+            val src = db.movieDao().pagedGenreByTitle(1, c.codes, c.nf, 0, emptyList(), 0, 0, 0)
+            return (src.load(androidx.paging.PagingSource.LoadParams.Refresh(null, 50, false)) as androidx.paging.PagingSource.LoadResult.Page).data.map { it.remoteId }.sorted()
+        }
+        assertEquals(listOf("1", "2"), ids("SG_2344"))
+        assertEquals(listOf("1"), ids("SG_2344", "PR_OSCAR"))          // saga ET oscarisé
+        assertEquals(listOf("1", "2"), ids("AG_13", "AG_16"))           // 13+ OU 16+
+        assertEquals(listOf("2"), ids("AG_16", "AC_6384"))              // 16+ ET Keanu Reeves
+    }
+
+    @Test fun ficheDeLa1547_relueUneFois_sansRecherche() = runBlocking {
+        db.movieDao().upsertAll(listOf(movie("1", "La Matrice", 1999, 30)))
+        db.genreDao().upsertMeta(listOf(TitleMetaEntity(1, "MOVIE", "1", 603, "28", "1999-03-31", 8.2, 26000, 80.0, 1L)))
+        assertEquals(0, db.genreDao().metaDone(1, "MOVIE"))
+        val api = FakeApi(emptyMap())
+        api.fiches = mapOf(603 to TmdbSearchMeta(603, listOf(28), "1999-03-31", 8.2, 26000, 80.0, imdbId = "tt0133093"))
+        val e = TitleMetaEnricher(ctx, api, db.genreDao(), repo(api), detector)
+        assertEquals(1, e.run(1, "MOVIE", pauseMs = 0, reclassify = false))
+        assertTrue(api.asked.isEmpty())
+        assertEquals(listOf(603), api.details)
+        assertEquals("tt0133093", db.genreDao().metaRow(1, "MOVIE", "1")!!.imdbId)
+        assertEquals(1, db.genreDao().metaDone(1, "MOVIE"))
+        assertEquals(0, e.run(1, "MOVIE", pauseMs = 0, reclassify = false))
+    }
+
+    @Test fun wikidata_tsv_etSeuils() {
+        assertEquals(setOf("tt0133093", "tt0944947"), com.ultratv.tv.nativeapp.data.repo.WikidataLists.parseTsv("?imdb\n\"tt0133093\"\n\"tt0944947\"\n\"nm123\"\n"))
+        data class C(val c: String, val n: Int)
+        val out = CatalogLists.sorted(listOf(C("SG_1", 1), C("SG_2", 2), C("RE_1", 2), C("RE_2", 3), C("PR_OSCAR", 1), C("ACTION", 9), C("L_NEW", 3)), { it.c }, { it.n }).map { it.c }
+        assertEquals(listOf("L_NEW", "PR_OSCAR", "ACTION", "SG_2", "RE_2"), out)
+        assertEquals(2, CatalogLists.combo(listOf("AG_13", "AG_16", "PF_8")).nf)
+    }
+
+    @Test fun anneesRecentes_troisDernieres_memeFamilleQueLesDecennies() = runBlocking {
+        db.movieDao().upsertAll(listOf(movie("1", "Neuf", 2026, 30), movie("2", "Récent", 2024, 20), movie("3", "Vieux", 2019, 10)))
+        val now = java.util.Calendar.getInstance().apply { set(2026, 11, 13) }.timeInMillis
+        assertEquals(listOf(2026, 2025, 2024), CatalogLists.recentYears(now))
+        detector.rebuildLists(1, "MOVIE", now)
+        assertTrue("Y_2026" in codesOf("1") && "Y_2024" in codesOf("2"))
+        assertTrue(codesOf("3").none { it.startsWith("Y_") })
+        assertEquals(CatalogLists.familyIndex("D_2020"), CatalogLists.familyIndex("Y_2025"))
+        assertEquals(1, CatalogLists.combo(listOf("Y_2026", "Y_2025")).nf)     // 2026 OU 2025
+        data class C(val c: String, val n: Int)
+        assertEquals(listOf("L_NEW", "Y_2026", "Y_2025", "ACTION", "D_2020"),
+            CatalogLists.sorted(listOf(C("D_2020", 5), C("ACTION", 9), C("Y_2025", 4), C("Y_2026", 2), C("L_NEW", 3)), { it.c }, { it.n }).map { it.c })
+    }
+
+    @Test fun panneau_famillesDansLOrdre_teteSansTitre() {
+        val chips = listOf(com.ultratv.tv.nativeapp.ui.catalog.CategoryChip("\u0000all", "Tous", 9),
+            com.ultratv.tv.nativeapp.ui.catalog.CategoryChip("L_NEW", "", 3, true), com.ultratv.tv.nativeapp.ui.catalog.CategoryChip("Y_2026", "", 2, true),
+            com.ultratv.tv.nativeapp.ui.catalog.CategoryChip("PR_OSCAR", "", 2, true), com.ultratv.tv.nativeapp.ui.catalog.CategoryChip("ACTION", "", 5, true),
+            com.ultratv.tv.nativeapp.ui.catalog.CategoryChip("DRAMA", "", 4, true))
+        val s = com.ultratv.tv.nativeapp.ui.catalog.categorySections(chips)
+        assertEquals(listOf(null, "L_NEW", "Y_2026", "PR_OSCAR", "ACTION"), s.map { it.first })
+        assertEquals(listOf("ACTION", "DRAMA"), s.last().second.map { it.remoteId })
     }
 }

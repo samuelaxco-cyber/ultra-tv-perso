@@ -14,6 +14,8 @@ describe("tmdbTarget : liste blanche", () => {
     ["tv/1399", "append_to_response=credits,videos&include_video_language=fr,en,null&language=fr"],
     ["movie/603", "append_to_response=keywords&language=fr-CA"],
     ["tv/1399", "append_to_response=keywords&language=en-US"],
+    ["movie/603", "append_to_response=credits,external_ids,keywords,release_dates,watch/providers&language=fr-CA&slim=1"],
+    ["tv/1399", "append_to_response=content_ratings,credits,external_ids,keywords,watch/providers&language=fr-CA&slim=1"],
     ["tv/1396/videos", ""],
     ["tv/1396/season/2", "language=fr"],
     ["movie/603/credits", ""],
@@ -123,5 +125,38 @@ describe("/api/tmdb/* : authentification et débit", () => {
     let last;
     for (let i = 0; i < 125; i++) last = await call("/api/tmdb/account", { ip: dev.ip, headers: bearer(dev.token) });
     expect(last.status).toBe(429);
+  });
+});
+
+describe("slim : fiche allégée des catégories Ultra TV", () => {
+  it("refuse slim ailleurs que sur une fiche, ou avec une autre valeur", () => {
+    expect(tmdbTarget("search/movie", sp("query=Alien&slim=1"))).toBeNull();
+    expect(tmdbTarget("movie/603", sp("slim=2"))).toBeNull();
+  });
+  it("garde l'essentiel et retire le reste", async () => {
+    const full = {
+      id: 603, imdb_id: "tt0133093", genres: [{ id: 28, name: "Action" }], release_date: "1999-03-31", vote_average: 8.2, vote_count: 26000,
+      popularity: 80, original_language: "en", overview: "long texte", belongs_to_collection: { id: 2344, name: "Matrix", poster_path: "/p.jpg" },
+      keywords: { keywords: [{ id: 1, name: "dystopia" }] }, images: { backdrops: [1, 2, 3] },
+      credits: { cast: Array.from({ length: 30 }, (_, i) => ({ id: i + 1, name: "Acteur " + i, order: i, character: "x" })),
+        crew: [{ id: 900, name: "Lana", job: "Director" }, { id: 901, name: "Bill", job: "Director of Photography" }] },
+      release_dates: { results: [{ iso_3166_1: "CA", release_dates: [{ certification: "14A" }] }, { iso_3166_1: "DE", release_dates: [{ certification: "16" }] }] },
+      "watch/providers": { results: { CA: { flatrate: [{ provider_id: 8, provider_name: "Netflix", logo_path: "/n.png" }] }, JP: { flatrate: [] } } },
+    };
+    const fetchFn = vi.fn(async (url) => {
+      expect(url).not.toContain("slim");
+      return new Response(JSON.stringify(full), { status: 200 });
+    });
+    const res = await tmdbProxy("movie/603", sp("append_to_response=credits,external_ids,keywords,release_dates,watch/providers&slim=1"), { TMDB_READ_TOKEN: "t" }, { fetchFn, cache: null });
+    const o = await res.json();
+    expect(o.overview).toBeUndefined();
+    expect(o.images).toBeUndefined();
+    expect(o.credits.cast).toHaveLength(8);
+    expect(o.credits.crew).toEqual([{ id: 900, name: "Lana", job: "Director" }]);
+    expect(o.belongs_to_collection).toEqual({ id: 2344, name: "Matrix" });
+    expect(o.release_dates.results.map((r) => r.iso_3166_1)).toEqual(["CA"]);
+    expect(Object.keys(o["watch/providers"].results)).toEqual(["CA"]);
+    expect(o["watch/providers"].results.CA.flatrate).toEqual([{ provider_id: 8, provider_name: "Netflix" }]);
+    expect(o.imdb_id).toBe("tt0133093");
   });
 });

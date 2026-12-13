@@ -169,3 +169,5 @@ es|dg_ch_sort_az
 fr|cat_theme_zombie
 fr|cat_theme_prison
 fr|cat_origin_quebec
+fr|cat_sec_adaptations
+fr|cat_sec_genres

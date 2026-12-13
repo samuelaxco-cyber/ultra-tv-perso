@@ -56,10 +56,27 @@ data class TitleMetaEntity(
     val countries: String? = null,
     /** Mots-clés TMDB en minuscules, séparés par « | » (thèmes : Noël, super-héros…). */
     val keywords: String? = null,
+    /** Identifiant IMDb (« tt0133093 ») : rapproche le titre des listes Wikidata (prix, adaptations). */
+    val imdbId: String? = null,
+    /** 1 : fiche de la 1.5.47 (sans sagas, équipe, âge ni plateformes) ; 2 : fiche complète. Une fiche 1 est relue une fois. */
+    @ColumnInfo(defaultValue = "1") val metaVer: Int = 1,
 )
 
+/** Facette d'un titre tirée de sa fiche TMDB : saga (SG_), réalisateur (RE_), acteur (AC_), plateforme (PF_), âge (AG_). */
+@Entity(tableName = "title_facet", primaryKeys = ["providerId", "kind", "remoteId", "code"])
+data class TitleFacetEntity(val providerId: Long, val kind: String, val remoteId: String, val code: String)
+
+/** Titre d'une liste Wikidata (prix gagnés, adaptations), repéré par son identifiant IMDb. Commune à toutes les sources. */
+@Entity(tableName = "wd_title", primaryKeys = ["imdbId", "list"])
+data class WdTitleEntity(val imdbId: String, val list: String)
+
+/** Nom affiché d'une catégorie dynamique (« Matrix - Saga », « Christopher Nolan », « Netflix »), par code. */
+@Entity(tableName = "cat_name")
+data class CatNameEntity(@androidx.room.PrimaryKey val code: String, val name: String)
+
 /** Titre à enrichir : nom brut et année du fournisseur (même requête que la fiche TMDB). */
-data class MetaPending(val remoteId: String, val name: String, val year: Int?)
+/** Titre à lire chez TMDB ; [tmdbId] connu (fiche 1 à compléter) : la recherche est sautée. */
+data class MetaPending(val remoteId: String, val name: String, val year: Int?, val tmdbId: Int? = null)
 
 /** Données brutes d'un titre à classer. [mask] est calculé en SQL (même expression que le test de péremption). */
 data class GenreSource(
@@ -149,10 +166,10 @@ interface GenreDao {
 
     // ── Fiches légères TMDB (catégories Ultra TV) ──────────────────────────────────────────────────────────────────────
     /** Titres sans fiche légère, les plus récemment ajoutés d'abord (une copie par groupe de versions). */
-    @Query("SELECT m.remoteId AS remoteId, m.name AS name, m.year AS year FROM movie m WHERE m.providerId = :pid AND m.repAll = 1 AND NOT EXISTS (SELECT 1 FROM title_meta x WHERE x.providerId = m.providerId AND x.kind = 'MOVIE' AND x.remoteId = m.remoteId) ORDER BY m.addedKey DESC, m.id DESC LIMIT :limit")
+    @Query("SELECT m.remoteId AS remoteId, m.name AS name, m.year AS year, x.tmdbId AS tmdbId FROM movie m LEFT JOIN title_meta x ON x.providerId = m.providerId AND x.kind = 'MOVIE' AND x.remoteId = m.remoteId WHERE m.providerId = :pid AND m.repAll = 1 AND (x.remoteId IS NULL OR (x.metaVer < 2 AND x.tmdbId IS NOT NULL)) ORDER BY m.addedKey DESC, m.id DESC LIMIT :limit")
     suspend fun metaPendingMovies(pid: Long, limit: Int): List<MetaPending>
 
-    @Query("SELECT s.remoteId AS remoteId, s.name AS name, s.year AS year FROM series s WHERE s.providerId = :pid AND s.repAll = 1 AND NOT EXISTS (SELECT 1 FROM title_meta x WHERE x.providerId = s.providerId AND x.kind = 'SERIES' AND x.remoteId = s.remoteId) ORDER BY s.addedKey DESC, s.id DESC LIMIT :limit")
+    @Query("SELECT s.remoteId AS remoteId, s.name AS name, s.year AS year, x.tmdbId AS tmdbId FROM series s LEFT JOIN title_meta x ON x.providerId = s.providerId AND x.kind = 'SERIES' AND x.remoteId = s.remoteId WHERE s.providerId = :pid AND s.repAll = 1 AND (x.remoteId IS NULL OR (x.metaVer < 2 AND x.tmdbId IS NOT NULL)) ORDER BY s.addedKey DESC, s.id DESC LIMIT :limit")
     suspend fun metaPendingSeries(pid: Long, limit: Int): List<MetaPending>
 
     @Query("SELECT COUNT(*) FROM movie m WHERE m.providerId = :pid AND m.repAll = 1")
@@ -161,14 +178,67 @@ interface GenreDao {
     @Query("SELECT COUNT(*) FROM series s WHERE s.providerId = :pid AND s.repAll = 1")
     suspend fun metaTotalSeries(pid: Long): Int
 
-    @Query("SELECT COUNT(*) FROM title_meta WHERE providerId = :pid AND kind = :kind")
+    @Query("SELECT COUNT(*) FROM title_meta WHERE providerId = :pid AND kind = :kind AND (metaVer >= 2 OR tmdbId IS NULL)")
     suspend fun metaDone(pid: Long, kind: String): Int
+
+    @Query("SELECT * FROM title_meta WHERE providerId = :pid AND kind = :kind AND remoteId = :remoteId")
+    suspend fun metaRow(pid: Long, kind: String, remoteId: String): TitleMetaEntity?
+
+    // ── Facettes (sagas, équipe, âge, plateformes), noms des catégories dynamiques, listes Wikidata ──────────────────
+    @Query("DELETE FROM title_facet WHERE providerId = :pid AND kind = :kind AND remoteId IN (:remoteIds)")
+    suspend fun deleteFacets(pid: Long, kind: String, remoteIds: List<String>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFacets(rows: List<TitleFacetEntity>)
+
+    /** Fiches et facettes d'un lot, en une transaction (les facettes d'un titre relu remplacent les anciennes). */
+    @androidx.room.Transaction
+    suspend fun saveMeta(pid: Long, kind: String, meta: List<TitleMetaEntity>, facets: List<TitleFacetEntity>, names: List<CatNameEntity>) {
+        upsertMeta(meta)
+        deleteFacets(pid, kind, meta.map { it.remoteId })
+        insertFacets(facets)
+        upsertNames(names)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNames(rows: List<CatNameEntity>)
+
+    @Query("SELECT * FROM cat_name")
+    fun observeNames(): kotlinx.coroutines.flow.Flow<List<CatNameEntity>>
+
+    @Query("DELETE FROM title_facet WHERE providerId = :pid")
+    suspend fun deleteFacetsForProvider(pid: Long)
+
+    @Query("DELETE FROM wd_title WHERE list = :list")
+    suspend fun deleteWd(list: String)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertWd(rows: List<WdTitleEntity>)
+
+    /** Remplace une liste Wikidata en entier (rien n'est touché si la nouvelle est vide : panne, pas une liste vidée). */
+    @androidx.room.Transaction
+    suspend fun replaceWd(list: String, imdbIds: Collection<String>) {
+        if (imdbIds.isEmpty()) return
+        deleteWd(list)
+        imdbIds.chunked(500).forEach { c -> insertWd(c.map { WdTitleEntity(it, list) }) }
+    }
+
+    @Query("SELECT COUNT(*) FROM wd_title WHERE list = :list")
+    suspend fun wdCount(list: String): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMeta(rows: List<TitleMetaEntity>)
 
     @Query("DELETE FROM title_meta WHERE providerId = :pid")
     suspend fun deleteMetaForProvider(pid: Long)
+
+    /** Facettes (sagas, réalisateurs, acteurs, plateformes, âge) rangées comme catégories, refaites à chaque passage. */
+    @Query("INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl) SELECT providerId, kind, remoteId, code, -1 FROM title_facet WHERE providerId = :pid AND kind = :kind")
+    suspend fun insertFacetLists(pid: Long, kind: String)
+
+    /** Prix et adaptations : titres dont l'identifiant IMDb figure dans une liste Wikidata. */
+    @Query("INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl) SELECT x.providerId, x.kind, x.remoteId, w.list, -1 FROM title_meta x JOIN wd_title w ON w.imdbId = x.imdbId WHERE x.providerId = :pid AND x.kind = :kind AND x.imdbId IS NOT NULL")
+    suspend fun insertWdLists(pid: Long, kind: String)
 
     // ── Listes Ultra TV (lignes de title_genre avec lvl = -1, refaites à chaque passage du détecteur) ──────────────────
     @Query("DELETE FROM title_genre WHERE providerId = :pid AND kind = :kind AND lvl = -1")
@@ -197,6 +267,27 @@ interface GenreDao {
     """)
     suspend fun insertDecadesSeries(pid: Long)
 
+    /** Années récentes (Y_2026, Y_2025…) : année de sortie TMDB, sinon celle du fournisseur, entre [minYear] et [maxYear]. */
+    @Query("""
+        INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl)
+        SELECT m.providerId, 'MOVIE', m.remoteId, 'Y_' || y, -1
+        FROM (SELECT m.providerId AS providerId, m.remoteId AS remoteId, COALESCE(CAST(NULLIF(SUBSTR(x.releaseDate, 1, 4), '') AS INTEGER), m.year) AS y
+              FROM movie m LEFT JOIN title_meta x ON x.providerId = m.providerId AND x.kind = 'MOVIE' AND x.remoteId = m.remoteId
+              WHERE m.providerId = :pid) m
+        WHERE y BETWEEN :minYear AND :maxYear
+    """)
+    suspend fun insertYearsMovies(pid: Long, minYear: Int, maxYear: Int)
+
+    @Query("""
+        INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl)
+        SELECT m.providerId, 'SERIES', m.remoteId, 'Y_' || y, -1
+        FROM (SELECT s.providerId AS providerId, s.remoteId AS remoteId, COALESCE(CAST(NULLIF(SUBSTR(x.releaseDate, 1, 4), '') AS INTEGER), s.year) AS y
+              FROM series s LEFT JOIN title_meta x ON x.providerId = s.providerId AND x.kind = 'SERIES' AND x.remoteId = s.remoteId
+              WHERE s.providerId = :pid) m
+        WHERE y BETWEEN :minYear AND :maxYear
+    """)
+    suspend fun insertYearsSeries(pid: Long, minYear: Int, maxYear: Int)
+
     /** Nouveautés : sortie TMDB entre [from] et [to] (AAAA-MM-JJ) ; sans date TMDB, année du fournisseur ≥ [minYear]. */
     @Query("""
         INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl)
@@ -223,9 +314,9 @@ interface GenreDao {
     suspend fun insertPopular(pid: Long, kind: String, limit: Int)
 
     // ── Catégories combinées (voir CatalogLists.Combo) : nombre de titres, une copie par groupe de versions ──────────────
-    @Query("SELECT COUNT(*) FROM movie m WHERE m.providerId = :pid AND m.repAll = 1 AND (:n1 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre IN (:g1))) AND (:n2 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre IN (:g2))) AND (:n3 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre IN (:g3))) AND (:n4 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre IN (:g4))) AND (:n5 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre IN (:g5)))")
-    fun observeComboCountMovies(pid: Long, g1: List<String>, n1: Int, g2: List<String>, n2: Int, g3: List<String>, n3: Int, g4: List<String>, n4: Int, g5: List<String>, n5: Int): Flow<Int>
+    @Query("SELECT COUNT(*) FROM movie m WHERE m.providerId = :pid AND m.repAll = 1 AND (:nf = 0 OR (SELECT COUNT(DISTINCT CASE WHEN substr(g.genre, 1, 2) = 'L_' THEN 0 WHEN substr(g.genre, 1, 2) = 'T_' THEN 1 WHEN substr(g.genre, 1, 2) = 'C_' THEN 2 WHEN substr(g.genre, 1, 2) = 'D_' THEN 4 WHEN substr(g.genre, 1, 2) = 'Y_' THEN 4 WHEN substr(g.genre, 1, 3) = 'PR_' THEN 5 WHEN substr(g.genre, 1, 3) = 'AD_' THEN 6 WHEN substr(g.genre, 1, 3) = 'AG_' THEN 7 WHEN substr(g.genre, 1, 3) = 'PF_' THEN 8 WHEN substr(g.genre, 1, 3) = 'SG_' THEN 9 WHEN substr(g.genre, 1, 3) = 'RE_' THEN 10 WHEN substr(g.genre, 1, 3) = 'AC_' THEN 11 ELSE 3 END) FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre IN (:codes)) = :nf)")
+    fun observeComboCountMovies(pid: Long, codes: List<String>, nf: Int): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM series m WHERE m.providerId = :pid AND m.repAll = 1 AND (:n1 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre IN (:g1))) AND (:n2 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre IN (:g2))) AND (:n3 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre IN (:g3))) AND (:n4 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre IN (:g4))) AND (:n5 = 0 OR EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre IN (:g5)))")
-    fun observeComboCountSeries(pid: Long, g1: List<String>, n1: Int, g2: List<String>, n2: Int, g3: List<String>, n3: Int, g4: List<String>, n4: Int, g5: List<String>, n5: Int): Flow<Int>
+    @Query("SELECT COUNT(*) FROM series m WHERE m.providerId = :pid AND m.repAll = 1 AND (:nf = 0 OR (SELECT COUNT(DISTINCT CASE WHEN substr(g.genre, 1, 2) = 'L_' THEN 0 WHEN substr(g.genre, 1, 2) = 'T_' THEN 1 WHEN substr(g.genre, 1, 2) = 'C_' THEN 2 WHEN substr(g.genre, 1, 2) = 'D_' THEN 4 WHEN substr(g.genre, 1, 2) = 'Y_' THEN 4 WHEN substr(g.genre, 1, 3) = 'PR_' THEN 5 WHEN substr(g.genre, 1, 3) = 'AD_' THEN 6 WHEN substr(g.genre, 1, 3) = 'AG_' THEN 7 WHEN substr(g.genre, 1, 3) = 'PF_' THEN 8 WHEN substr(g.genre, 1, 3) = 'SG_' THEN 9 WHEN substr(g.genre, 1, 3) = 'RE_' THEN 10 WHEN substr(g.genre, 1, 3) = 'AC_' THEN 11 ELSE 3 END) FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre IN (:codes)) = :nf)")
+    fun observeComboCountSeries(pid: Long, codes: List<String>, nf: Int): Flow<Int>
 }

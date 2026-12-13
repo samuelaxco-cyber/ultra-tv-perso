@@ -93,8 +93,27 @@ fun DesignStrings.genreName(code: String): String = when (code) {
     "T_COURTROOM" -> tx(R.string.cat_theme_courtroom)
     "T_MEDICAL" -> tx(R.string.cat_theme_medical)
     com.ultratv.tv.nativeapp.data.repo.UltraThemes.QUEBEC -> tx(R.string.cat_origin_quebec)
+    "PR_OSCAR" -> tx(R.string.cat_prize_oscar)
+    "PR_PALME" -> tx(R.string.cat_prize_palme)
+    "PR_GLOBE" -> tx(R.string.cat_prize_globe)
+    "PR_EMMY" -> tx(R.string.cat_prize_emmy)
+    "PR_CESAR" -> tx(R.string.cat_prize_cesar)
+    "PR_CANADA" -> tx(R.string.cat_prize_canada)
+    "PR_QUEBEC" -> tx(R.string.cat_prize_quebec)
+    "AD_BOOK" -> tx(R.string.cat_adapt_book)
+    "AD_COMIC" -> tx(R.string.cat_adapt_comic)
+    "AD_GAME" -> tx(R.string.cat_adapt_game)
+    "AG_ALL" -> tx(R.string.cat_age_all)
+    "AG_13" -> tx(R.string.cat_age_13)
+    "AG_16" -> tx(R.string.cat_age_16)
     else -> when {
+        // Sagas, réalisateurs, acteurs, plateformes : nom lu sur la fiche TMDB (table cat_name), gardé en mémoire.
+        code.startsWith("SG_") -> com.ultratv.tv.nativeapp.data.repo.CatalogNames.of(code) ?: code
+        code.startsWith("RE_") -> com.ultratv.tv.nativeapp.data.repo.CatalogNames.of(code)?.let { tx(R.string.cat_by_director, it) } ?: code
+        code.startsWith("AC_") -> com.ultratv.tv.nativeapp.data.repo.CatalogNames.of(code)?.let { tx(R.string.cat_with_actor, it) } ?: code
+        code.startsWith("PF_") -> com.ultratv.tv.nativeapp.data.repo.CatalogNames.of(code)?.let { tx(R.string.cat_also_on, it) } ?: code
         code.startsWith("D_") && code.length == 6 -> tx(R.string.cat_list_decade, code.drop(2).toInt())
+        com.ultratv.tv.nativeapp.data.repo.CatalogLists.isYear(code) -> code.drop(2)
         // Pays d'origine : nom du pays dans la langue de l'application (Locale Java).
         code.startsWith("C_") && code.length == 4 -> java.util.Locale("", code.drop(2)).getDisplayCountry(if (lang == AppLang.System) java.util.Locale.getDefault() else java.util.Locale(lang.code)).ifBlank { code.drop(2) }
         else -> genreOnlyName(code)
@@ -123,4 +142,19 @@ private fun DesignStrings.genreOnlyName(code: String): String = when (runCatchin
     Genre.WESTERN -> tx(R.string.cat_genre_name_western)
     Genre.OTHER -> tx(R.string.cat_genre_name_other)
     null -> code
+}
+
+/** Titre du panneau de toutes les catégories (Films / Séries). */
+val DesignStrings.catPanelTitle: String get() = tx(R.string.cat_panel_title)
+
+/** Titre de la famille d'une catégorie dans le panneau (code représentatif : « L_NEW », « Y_2026 », « PR_OSCAR »…). */
+fun DesignStrings.catSection(code: String): String = when {
+    com.ultratv.tv.nativeapp.data.repo.CatalogLists.isYear(code) -> tx(R.string.cat_sec_years)
+    code.startsWith("L_") -> tx(R.string.cat_sec_lists)
+    else -> when (com.ultratv.tv.nativeapp.data.repo.CatalogLists.familyIndex(code)) {
+        1 -> tx(R.string.cat_sec_themes); 2 -> tx(R.string.cat_sec_countries); 4 -> tx(R.string.cat_sec_decades)
+        5 -> tx(R.string.cat_sec_prizes); 6 -> tx(R.string.cat_sec_adaptations); 7 -> tx(R.string.cat_sec_ages)
+        8 -> tx(R.string.cat_sec_platforms); 9 -> tx(R.string.cat_sec_sagas); 10 -> tx(R.string.cat_sec_directors)
+        11 -> tx(R.string.cat_sec_actors); else -> tx(R.string.cat_sec_genres)
+    }
 }

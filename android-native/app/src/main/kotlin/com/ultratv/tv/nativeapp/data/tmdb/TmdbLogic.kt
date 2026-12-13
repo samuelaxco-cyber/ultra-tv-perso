@@ -31,7 +31,17 @@ fun isFresh(row: TmdbInfoEntity, lang: String, nowMs: Long): Boolean {
 data class TmdbSearchMeta(
     val tmdbId: Int, val genreIds: List<Int>, val releaseDate: String?, val vote: Double?, val votes: Int?, val popularity: Double?,
     val origLang: String? = null, val countries: List<String> = emptyList(), val keywords: List<String> = emptyList(),
+    /** Fiche complète seulement : IMDb, saga, âge conseillé (AG_ALL / AG_13 / AG_16), plateformes au Canada, réalisateurs, 3 premiers rôles. */
+    val imdbId: String? = null,
+    val collection: TmdbNamed? = null,
+    val age: String? = null,
+    val providers: List<TmdbNamed> = emptyList(),
+    val directors: List<TmdbNamed> = emptyList(),
+    val cast: List<TmdbNamed> = emptyList(),
 )
+
+/** Identifiant et nom TMDB (saga, personne, plateforme). */
+data class TmdbNamed(val id: Int, val name: String)
 
 object TmdbParser {
     /** Même choix que [searchBest] (bonne année à un an près, sinon le premier), avec les champs du résultat retenu. */
@@ -63,7 +73,47 @@ object TmdbParser {
         val countries = (codes(o.optJSONArray("origin_country")) + prod).distinct()
         val kw = o.optJSONObject("keywords")?.let { k -> k.optJSONArray("keywords") ?: k.optJSONArray("results") }
         val words = kw?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name")?.trim()?.lowercase()?.takeIf { w -> w.isNotEmpty() } } }.orEmpty()
-        return metaOf(o, g, countries, words)
+        val imdb = (o.optString("imdb_id").takeIf { it.startsWith("tt") } ?: o.optJSONObject("external_ids")?.optString("imdb_id")?.takeIf { it.startsWith("tt") })
+        val coll = o.optJSONObject("belongs_to_collection")?.let { named(it) }
+        val credits = o.optJSONObject("credits")
+        val directors = (credits?.optJSONArray("crew")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.takeIf { p -> p.optString("job") == "Director" }?.let(::named) } }.orEmpty() +
+            o.optJSONArray("created_by")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::named) } }.orEmpty()).distinctBy { it.id }
+        val cast = credits?.optJSONArray("cast")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::named) } }.orEmpty().take(3)
+        val providers = o.optJSONObject("watch/providers")?.optJSONObject("results")?.optJSONObject("CA")?.optJSONArray("flatrate")?.let { a ->
+            (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { p -> p.optInt("provider_id", 0).takeIf { it > 0 }?.let { id -> TmdbNamed(id, p.optString("provider_name")) } } }
+        }.orEmpty().filter { it.name.isNotBlank() }
+        return metaOf(o, g, countries, words).copy(imdbId = imdb, collection = coll, age = ageOf(o), providers = providers, directors = directors, cast = cast)
+    }
+
+    private fun named(p: JSONObject): TmdbNamed? = p.optInt("id", 0).takeIf { it > 0 }?.let { id -> p.optString("name").trim().takeIf { it.isNotEmpty() }?.let { TmdbNamed(id, it) } }
+
+    /**
+     * Âge conseillé : classement du Canada, sinon des États-Unis, sinon de la France (films : release_dates ; séries :
+     * content_ratings), ramené à trois paliers — tous publics, 13 ans et plus, 16 ans et plus. Inconnu : null.
+     */
+    fun ageOf(o: JSONObject): String? {
+        fun certs(country: String): List<String> {
+            val out = ArrayList<String>()
+            o.optJSONObject("release_dates")?.optJSONArray("results")?.let { a ->
+                for (i in 0 until a.length()) { val r = a.optJSONObject(i) ?: continue; if (r.optString("iso_3166_1") != country) continue
+                    val d = r.optJSONArray("release_dates") ?: continue
+                    for (j in 0 until d.length()) d.optJSONObject(j)?.optString("certification")?.trim()?.takeIf { it.isNotEmpty() }?.let(out::add) }
+            }
+            o.optJSONObject("content_ratings")?.optJSONArray("results")?.let { a ->
+                for (i in 0 until a.length()) { val r = a.optJSONObject(i) ?: continue; if (r.optString("iso_3166_1") == country) r.optString("rating").trim().takeIf { it.isNotEmpty() }?.let(out::add) }
+            }
+            return out
+        }
+        for (c in listOf("CA", "US", "FR")) certs(c).firstNotNullOfOrNull(::ageBucket)?.let { return it }
+        return null
+    }
+
+    /** Une cote (« 14A », « PG-13 », « TV-MA », « 13+ », « 12 »…) → AG_ALL / AG_13 / AG_16, ou null si inconnue. */
+    fun ageBucket(cert: String): String? = when (cert.uppercase().replace(" ", "")) {
+        "G", "PG", "E", "U", "TP", "TV-Y", "TV-Y7", "TV-Y7-FV", "TV-G", "TV-PG", "C", "C8", "8+", "TOUS", "TOUSPUBLICS", "10", "0", "6" -> "AG_ALL"
+        "PG-13", "14A", "13+", "14+", "TV-14", "12", "PG13" -> "AG_13"
+        "R", "18A", "16+", "18+", "NC-17", "A", "TV-MA", "16", "18", "X" -> "AG_16"
+        else -> null
     }
 
     private fun codes(a: org.json.JSONArray?): List<String> = a?.let { (0 until it.length()).map { i -> it.optString(i) }.filter { c -> c.length == 2 } }.orEmpty()

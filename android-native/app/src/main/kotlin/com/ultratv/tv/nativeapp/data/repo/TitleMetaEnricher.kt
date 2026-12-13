@@ -36,6 +36,7 @@ class TitleMetaEnricher @Inject constructor(
     private val dao: GenreDao,
     private val tmdb: TmdbRepository,
     private val detector: GenreDetector,
+    private val wikidata: WikidataLists? = null,
 ) {
     /** Avancement par type ("MOVIE" / "SERIES") : fiches lues sur titres à lire ; clé absente = rien en cours. */
     private val _progress = MutableStateFlow<Map<String, GenreDetector.Progress>>(emptyMap())
@@ -50,6 +51,8 @@ class TitleMetaEnricher @Inject constructor(
         val key = "$providerId:$kind"
         if (jobs[key]?.isActive == true) return
         jobs[key] = scope.launch {
+            // Listes Wikidata (prix, adaptations) : relues au plus une fois par semaine, avant les fiches.
+            runCatching { wikidata?.refreshIfStale() }
             try { run(providerId, kind) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             finally { _progress.value = _progress.value - kind; detector.ensure(providerId, kind) }
         }
@@ -70,8 +73,20 @@ class TitleMetaEnricher @Inject constructor(
             if (batch.isEmpty()) break
             _progress.value = _progress.value + (kind to GenreDetector.Progress(done, total))
             val out = ArrayList<TitleMetaEntity>(batch.size)
+            val facets = ArrayList<com.ultratv.tv.nativeapp.data.db.TitleFacetEntity>()
+            val names = HashMap<String, String>()
             try {
                 for (t in batch) {
+                    // Fiche 1.5.47 à compléter : l'identifiant TMDB est connu, la recherche est sautée.
+                    val known = t.tmdbId
+                    if (known != null) {
+                        val d = try { api.metaDetails(tk, known, lang) } catch (e: java.io.IOException) { if (e is com.ultratv.tv.nativeapp.data.tmdb.TmdbRateLimitedException) throw e; null }
+                        if (d != null) { out += row(providerId, kind, t.remoteId, d); facets += facetsOf(providerId, kind, t.remoteId, d, names) }
+                        else dao.metaRow(providerId, kind, t.remoteId)?.let { out += it.copy(metaVer = 2) }
+                        countToday(today)
+                        delay(pauseMs)
+                        continue
+                    }
                     val q = tmdbQueryFor(t.name, t.year)
                     if (q.title.isBlank()) { out += row(providerId, kind, t.remoteId, null); continue }
                     var m: TmdbSearchMeta? = api.searchMeta(tk, q, lang)
@@ -85,15 +100,16 @@ class TitleMetaEnricher @Inject constructor(
                         m = d?.let { it.copy(popularity = it.popularity ?: found.popularity) } ?: found
                     }
                     out += row(providerId, kind, t.remoteId, m)
+                    if (m != null) facets += facetsOf(providerId, kind, t.remoteId, m, names)
                     countToday(today)
                     delay(pauseMs)
                 }
             } catch (e: java.io.IOException) {
                 // Réseau, Worker ou 429 : ce qui est lu est gardé, le reste attendra le prochain passage.
-                if (out.isNotEmpty()) dao.upsertMeta(out)
+                if (out.isNotEmpty()) save(providerId, kind, out, facets, names)
                 return written + out.size
             }
-            dao.upsertMeta(out)
+            save(providerId, kind, out, facets, names)
             written += out.size
             done = (done + out.size).coerceAtMost(total)
             _progress.value = _progress.value + (kind to GenreDetector.Progress(done, total))
@@ -102,12 +118,16 @@ class TitleMetaEnricher @Inject constructor(
         return written
     }
 
+    private suspend fun save(pid: Long, kind: String, out: List<TitleMetaEntity>, facets: List<com.ultratv.tv.nativeapp.data.db.TitleFacetEntity>, names: Map<String, String>) =
+        dao.saveMeta(pid, kind, out, facets, names.map { (c, n) -> com.ultratv.tv.nativeapp.data.db.CatNameEntity(c, n) })
+
     private fun row(pid: Long, kind: String, rid: String, m: TmdbSearchMeta?) = TitleMetaEntity(
         providerId = pid, kind = kind, remoteId = rid, tmdbId = m?.tmdbId,
         genreIds = m?.genreIds?.takeIf { it.isNotEmpty() }?.joinToString(","), releaseDate = m?.releaseDate,
         vote = m?.vote, votes = m?.votes, popularity = m?.popularity, fetchedAt = System.currentTimeMillis(),
         origLang = m?.origLang, countries = m?.countries?.takeIf { it.isNotEmpty() }?.joinToString(","),
         keywords = m?.keywords?.takeIf { it.isNotEmpty() }?.joinToString("|"),
+        imdbId = m?.imdbId, metaVer = 2,
     )
 
     private fun usedToday(day: String): Int = if (store.getString("day", "") == day) store.getInt("n", 0) else 0
@@ -124,5 +144,15 @@ class TitleMetaEnricher @Inject constructor(
         const val BATCH = 40
         const val RECLASSIFY_EVERY = 400
         fun today(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
+        /** Facettes d'une fiche (saga, réalisateurs, 3 premiers rôles, plateformes, âge) ; les noms vont dans [names]. */
+        fun facetsOf(pid: Long, kind: String, rid: String, m: TmdbSearchMeta, names: MutableMap<String, String>): List<com.ultratv.tv.nativeapp.data.db.TitleFacetEntity> {
+            val codes = ArrayList<String>()
+            m.collection?.let { codes += "SG_${it.id}"; names["SG_${it.id}"] = it.name }
+            m.directors.forEach { codes += "RE_${it.id}"; names["RE_${it.id}"] = it.name }
+            m.cast.forEach { codes += "AC_${it.id}"; names["AC_${it.id}"] = it.name }
+            m.providers.forEach { codes += "PF_${it.id}"; names["PF_${it.id}"] = it.name }
+            m.age?.let { codes += it }
+            return codes.distinct().map { com.ultratv.tv.nativeapp.data.db.TitleFacetEntity(pid, kind, rid, it) }
+        }
     }
 }

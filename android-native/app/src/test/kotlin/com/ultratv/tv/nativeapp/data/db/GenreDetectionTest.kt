@@ -76,13 +76,13 @@ class GenreDetectionTest {
         ))
         detector.runScan(1, "MOVIE", pauseMs = 0)
         val dao = db.movieDao()
-        assertEquals(listOf("1", "2", "3"), page(dao.pagedGenreByProvider(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("DRAMA"), 1, emptyList(), 0, 0, emptyList(), 0, 0, 0)))
-        assertEquals(listOf("1", "3", "2"), page(dao.pagedGenreByRecent(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("DRAMA"), 1, emptyList(), 0, 0, emptyList(), 0, 0, 0)))
-        assertEquals(listOf("2", "3", "1"), page(dao.pagedGenreByRating(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("DRAMA"), 1, emptyList(), 0, 0, emptyList(), 0, 0, 0)))
+        assertEquals(listOf("1", "2", "3"), page(dao.pagedGenreByProvider(1, listOf("DRAMA"), 1, 0, emptyList(), 0, 0, 0)))
+        assertEquals(listOf("1", "3", "2"), page(dao.pagedGenreByRecent(1, listOf("DRAMA"), 1, 0, emptyList(), 0, 0, 0)))
+        assertEquals(listOf("2", "3", "1"), page(dao.pagedGenreByRating(1, listOf("DRAMA"), 1, 0, emptyList(), 0, 0, 0)))
         // Filtres : note minimale 7 et années avant 1990.
-        assertEquals(listOf("2", "3"), page(dao.pagedGenreByRating(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("DRAMA"), 1, emptyList(), 0, 0, emptyList(), 7, 0, 0)))
-        assertEquals(listOf("3"), page(dao.pagedGenreByRating(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("DRAMA"), 1, emptyList(), 0, 0, emptyList(), 0, 0, 1989)))
-        assertTrue(page(dao.pagedGenreByProvider(1, emptyList(), 0, emptyList(), 0, emptyList(), 0, listOf("WAR"), 1, emptyList(), 0, 0, emptyList(), 0, 0, 0)).isEmpty())
+        assertEquals(listOf("2", "3"), page(dao.pagedGenreByRating(1, listOf("DRAMA"), 1, 0, emptyList(), 7, 0, 0)))
+        assertEquals(listOf("3"), page(dao.pagedGenreByRating(1, listOf("DRAMA"), 1, 0, emptyList(), 0, 0, 1989)))
+        assertTrue(page(dao.pagedGenreByProvider(1, listOf("WAR"), 1, 0, emptyList(), 0, 0, 0)).isEmpty())
     }
 
     @Test fun series_genreFournisseur() = runBlocking {

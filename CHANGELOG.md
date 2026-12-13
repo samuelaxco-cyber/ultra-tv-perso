@@ -4,6 +4,31 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.48] — 2026-12-13 (Android) — Catégories Ultra TV : prix, adaptations, sagas, réalisateurs, acteurs, âge et plateformes
+
+### Ajouté
+- Films et Séries (catégories Ultra TV) : nouvelles familles, toutes combinables avec « Combiner ▾ » (ET entre familles, OU dans une famille) :
+  - **Prix gagnés**, d'après Wikidata (base ouverte, sans compte) : Oscarisés, Palme d'or, Golden Globes, Emmy, César, primés au Canada (Écrans canadiens, Génie), primés au Québec (Iris, Gémeaux).
+  - **Adaptations**, d'après Wikidata : adapté d'un livre, d'une BD ou d'un manga, d'un jeu vidéo.
+  - **Sagas** (TMDB) : « Matrix - Saga », « Harry Potter - Saga »… dès 2 titres de la saga dans le catalogue.
+  - **Réalisateurs** (« De Christopher Nolan », dès 3 titres) et **acteurs** (« Avec Keanu Reeves », 3 premiers rôles, dès 4 titres).
+  - **Âge conseillé** : pour toute la famille, 13 ans et plus, 16 ans et plus (classement canadien, sinon américain, sinon français).
+  - **Plateformes** : « Aussi sur Netflix », « Aussi sur Crave »… (abonnements au Canada, d'après TMDB), dès 5 titres.
+- **Toutes les catégories d'un coup** : la bande qui défilait en haut de Films / Séries est remplacée par un bouton « ☰ catégorie ▾ » qui ouvre un panneau rangé par famille (À découvrir, Années récentes, Prix, Adaptations, Thèmes, Pays, Genres, Âge, Plateformes, Décennies, Sagas, Réalisateurs, Acteurs) — téléphone et télé.
+- **Années récentes** : 2026, 2025 et 2024 (les trois dernières années), combinables entre elles (OU) et avec le reste (ET).
+- Les titres déjà lus en 1.5.47 sont relus une fois, sans nouvelle recherche (une requête par titre), dans la limite des 5 000 titres par jour.
+
+### Technique
+- Base de données 26 → 27 : `title_meta.imdbId` et `metaVer` ; tables `title_facet` (facettes d'un titre), `wd_title` (listes Wikidata par identifiant IMDb), `cat_name` (noms des catégories dynamiques).
+- Listes Wikidata relues au plus une fois par semaine (requêtes SPARQL directes, identifiants vérifiés le 13 déc. 2026, voir WikidataLists).
+- Combinaison : une seule condition SQL (familles distinctes trouvées = familles choisies) au lieu d'une par famille ; douze familles.
+- Worker : le proxy TMDB accepte `release_dates`, `content_ratings`, `watch/providers` et `slim=1` (fiche allégée : 8 premiers rôles, réalisateurs, Canada / États-Unis / France seulement).
+
+### In English
+- All categories at once: the scrolling strip is replaced by a button that opens a panel grouped by family (phone and TV).
+- Recent years (the last three) as categories.
+- Ultra TV categories now include award winners and adaptations (from Wikidata), franchises, directors, actors, age ratings and streaming services (from TMDB), all combinable.
+
 ## [1.5.47] — 2026-12-13 (Android) — Catégories Ultra TV : thèmes et pays d'origine, indépendants du fournisseur
 
 ### Ajouté
