@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.32] — 2026-12-12 (Android) — son 5.1 / 7.1 : basses, volume, mesure
+
+### Changé (à confirmer sur l'appareil)
+- Frozen 2 (trois pistes AAC 7.1 / 5.1) : son « en canne » et faible. La réduction en stéréo garde maintenant les basses du caisson (0,5) et joue à plein volume avec un limiteur doux (au lieu de 0,7 et d'un écrêtage). Mesure de 20 s au journal (« audio levels » : niveau de chaque canal, corrélation avant / arrière) ; un arrière en opposition de phase avec l'avant (il annulerait la voix) est retiré du mélange (« surround dropped »).
+
 ## [1.5.31] — 2026-12-12 (Android) — « Ajuster » sur les films 2,39:1
 
 ### Corrigé (à confirmer sur l'appareil)

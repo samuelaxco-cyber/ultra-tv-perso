@@ -7,17 +7,22 @@ import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 
 /**
- * Son 5.1 / 7.1 décodé par l'app (FFmpeg) ramené en STÉRÉO par l'app, avec la voix (canal central) gardée forte.
+ * Son 5.1 / 7.1 décodé par l'app (FFmpeg) ramené en STÉRÉO par l'app, voix (centre) et basses (caisson) gardées.
  *
- * Constat (12 déc., A Frozen Christmas 2, Fire Stick 4K + télé Samsung + barre de son) : son « dans une boîte de conserve, et moins
- * fort ». Le PCM multicanal était remis tel quel au système, qui le réduisait lui-même en stéréo (télé / ARC) en perdant la voix du
- * centre. Ici la réduction est faite avant la sortie, selon la matrice habituelle (ITU-R BS.775) : gauche = avant gauche + 0,707 ×
- * centre + 0,707 × arrière gauche (idem à droite), caisson de basses omis, gain 0,7 puis écrêtage. Mono, stéréo, PCM autre que 16 bits
- * ou flottant, et dispositions autres que 6 ou 8 canaux : inchangés.
+ * Constat (12 déc., Frozen 2 : trois pistes AAC 7.1 / 5.1, Fire Stick 4K + télé Samsung) : son « dans une boîte de conserve,
+ * et moins fort », déjà avant que l'app fasse elle-même la réduction (1.5.27, réduction par le système). 1.5.32 :
+ *  - le caisson de basses entre dans le mélange (il était omis : son creux sur les haut-parleurs d'une télé) ;
+ *  - gain plein (1,0) avec un limiteur doux au lieu d'un gain 0,7 et d'un écrêtage (son plus faible) ;
+ *  - mesure sur 20 s de son : niveau de chaque canal et corrélation avant / arrière, au journal (« audio levels »).
+ *    Une corrélation négative entre l'avant et l'arrière signale des canaux en opposition de phase, qui s'annulent une
+ *    fois additionnés (son creux et faible) : l'arrière est alors retiré du mélange (« surround dropped »).
+ * Mono, stéréo, PCM autre que 16 bits ou flottant, et dispositions autres que 6 ou 8 canaux : inchangés.
  */
 @UnstableApi
 class StereoDownmixProcessor : BaseAudioProcessor() {
     private var channels = 0
+    private var stats: StereoDownmix.Stats? = null
+    private var surround = true
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
@@ -25,7 +30,11 @@ class StereoDownmixProcessor : BaseAudioProcessor() {
             channels = 0
             return AudioProcessor.AudioFormat.NOT_SET
         }
-        if (channels != inputAudioFormat.channelCount) com.ultratv.tv.nativeapp.RemoteLog.warn("play", "audio downmix ${inputAudioFormat.channelCount}ch -> stereo rate=${inputAudioFormat.sampleRate} enc=$enc")
+        if (channels != inputAudioFormat.channelCount) {
+            com.ultratv.tv.nativeapp.RemoteLog.warn("play", "audio downmix ${inputAudioFormat.channelCount}ch -> stereo rate=${inputAudioFormat.sampleRate} enc=$enc")
+            stats = StereoDownmix.Stats(inputAudioFormat.channelCount, inputAudioFormat.sampleRate * 20L)
+            surround = true
+        }
         channels = inputAudioFormat.channelCount
         return AudioProcessor.AudioFormat(inputAudioFormat.sampleRate, 2, enc)
     }
@@ -37,9 +46,15 @@ class StereoDownmixProcessor : BaseAudioProcessor() {
         val out = replaceOutputBuffer(frames * 2 * bytes)
         val frame = FloatArray(channels)
         val lr = FloatArray(2)
+        val st = stats
         repeat(frames) {
             for (c in 0 until channels) frame[c] = if (float) inputBuffer.getFloat() else inputBuffer.getShort() / 32768f
-            StereoDownmix.mix(frame, channels, lr)
+            if (st != null && st.add(frame)) {
+                surround = st.keepSurround()
+                com.ultratv.tv.nativeapp.RemoteLog.warn("play", "audio levels ${st.report()}" + if (surround) "" else " surround dropped")
+                com.ultratv.tv.nativeapp.RemoteLog.flushNow()
+            }
+            StereoDownmix.mix(frame, channels, lr, surround)
             for (v in lr) if (float) out.putFloat(v) else out.putShort((v * 32767f).toInt().toShort())
         }
         inputBuffer.position(inputBuffer.limit())
@@ -50,16 +65,62 @@ class StereoDownmixProcessor : BaseAudioProcessor() {
 /** Matrice de réduction en stéréo (pure, testée). Ordre des canaux Android : AG, AD, C, LFE, ArG, ArD, (CôtéG, CôtéD). */
 object StereoDownmix {
     private const val K = 0.7071f
-    const val GAIN = 0.7f
+    private const val LFE = 0.5f
+    const val GAIN = 1.0f
+    private const val KNEE = 0.85f
 
     fun handles(channelCount: Int): Boolean = channelCount == 6 || channelCount == 8
 
-    /** Écrit dans [out] (gauche, droite) la trame [f] de [ch] canaux, écrêtée à ±1. */
-    fun mix(f: FloatArray, ch: Int, out: FloatArray) {
-        var l = f[0] + K * f[2] + K * f[4]
-        var r = f[1] + K * f[2] + K * f[5]
-        if (ch == 8) { l += K * f[6]; r += K * f[7] }
-        out[0] = (l * GAIN).coerceIn(-1f, 1f)
-        out[1] = (r * GAIN).coerceIn(-1f, 1f)
+    /** Écrit dans [out] (gauche, droite) la trame [f] de [ch] canaux ; au-delà de ±0,85, limiteur doux (jamais au-delà de ±1). */
+    fun mix(f: FloatArray, ch: Int, out: FloatArray, surround: Boolean = true) {
+        val common = K * f[2] + LFE * f[3]
+        var l = f[0] + common
+        var r = f[1] + common
+        if (surround) {
+            l += K * f[4]; r += K * f[5]
+            if (ch == 8) { l += K * f[6]; r += K * f[7] }
+        }
+        out[0] = limit(l * GAIN)
+        out[1] = limit(r * GAIN)
+    }
+
+    /** Limiteur doux : linéaire jusqu'à [KNEE], puis courbe vers ±1 sans jamais l'atteindre brutalement. */
+    fun limit(x: Float): Float {
+        val a = kotlin.math.abs(x)
+        if (a <= KNEE) return x
+        val room = 1f - KNEE
+        val y = KNEE + room * kotlin.math.tanh((a - KNEE) / room)
+        return if (x < 0) -y else y
+    }
+
+    /** Mesure sur [frames] trames : niveau par canal (dBFS) et corrélations avant / arrière. */
+    class Stats(private val ch: Int, private val frames: Long) {
+        private val sq = DoubleArray(ch)
+        private val pairs = listOf(0 to 1, 0 to 4, 1 to 5, 2 to 0, 4 to 5) + (if (ch == 8) listOf(0 to 6, 1 to 7) else emptyList())
+        private val cross = DoubleArray(pairs.size)
+        private var n = 0L
+        private var done = false
+
+        /** Vrai une seule fois, quand la mesure est complète. */
+        fun add(f: FloatArray): Boolean {
+            if (done) return false
+            for (c in 0 until ch) sq[c] += (f[c] * f[c]).toDouble()
+            for ((i, p) in pairs.withIndex()) cross[i] += (f[p.first] * f[p.second]).toDouble()
+            if (++n < frames) return false
+            done = true
+            return true
+        }
+
+        fun db(c: Int): Double = if (n == 0L || sq[c] <= 0.0) -120.0 else 10 * kotlin.math.log10(sq[c] / n)
+        fun corr(a: Int, b: Int): Double {
+            val i = pairs.indexOf(a to b); if (i < 0) return 0.0
+            val d = kotlin.math.sqrt(sq[a] * sq[b]); return if (d <= 0.0) 0.0 else cross[i] / d
+        }
+
+        /** L'arrière est gardé sauf s'il est franchement en opposition de phase avec l'avant (il annulerait la voix). */
+        fun keepSurround(): Boolean = !(corr(0, 4) < -0.3 && corr(1, 5) < -0.3)
+
+        fun report(): String = (0 until ch).joinToString(" ", prefix = "db=[", postfix = "]") { "%.0f".format(java.util.Locale.ROOT, db(it)) } +
+            pairs.joinToString(" ", prefix = " corr=") { (a, b) -> "$a$b:" + "%.2f".format(java.util.Locale.ROOT, corr(a, b)) }
     }
 }
