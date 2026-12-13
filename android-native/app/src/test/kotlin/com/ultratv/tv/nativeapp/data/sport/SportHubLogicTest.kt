@@ -140,6 +140,24 @@ class SportHubLogicTest {
         assertEquals(listOf(nba), nbaOnly.flatMap { it.entries })
     }
 
+    @Test fun aVenir_nhl_lesMatchsAbsentsDuGuideApparaissentAussi() {
+        val c = ch(1, "RDS", 3)
+        val onTv = entry(c, "NHL : Canadiens - Bruins", NOW + 60 * M)
+        val days = listOf(SportDay(0, listOf(onTv)))
+        fun pre(id: String, h: String, a: String, start: Long) = LeagueMatch(id, start, null, h, a, null, null, null, null, MatchState.PRE, null, null)
+        val mtl = pre("es-nhl-1", "Montréal Canadiens", "Boston Bruins", NOW + 60 * M)
+        val sea = pre("es-nhl-2", "Seattle Kraken", "Vegas Golden Knights", NOW + 240 * M)
+        val late = pre("es-nhl-3", "Anaheim Ducks", "San Jose Sharks", NOW + 72 * 60 * M)
+        val done = LeagueMatch("es-nhl-4", NOW - 200 * M, null, "Dallas Stars", "St. Louis Blues", null, null, 3, 1, MatchState.POST, null, null)
+        val all = listOf(mtl, sea, late, done)
+        val shown = SportHubLogic.filterUpcoming("nhl", all, listOf(onTv), days)
+        assertEquals(listOf(onTv), shown.flatMap { it.entries })
+        // Celui du guide n'est pas doublé ; celui hors guide apparaît ; au-delà de l'horizon et terminé : non.
+        assertEquals(listOf("es-nhl-2"), SportHubLogic.unlistedMatches("nhl", all, listOf(onTv), shown, NOW, NOW + 48 * 60 * M).map { it.id })
+        // « Tout » : le guide seul, comme avant.
+        assertEquals(emptyList<LeagueMatch>(), SportHubLogic.unlistedMatches(null, all, listOf(onTv), shown, NOW, NOW + 48 * 60 * M))
+    }
+
     @Test fun classement_derniereJournee() {
         fun r(p: Int?) = StandingRow(1, "A", null, null, p, null, null, null, null, null, null)
         assertEquals(14, SportHubLogic.roundOf(listOf(r(13), r(14), r(null))))

@@ -149,6 +149,28 @@ object SportHubLogic {
         }.filter { it.entries.isNotEmpty() }
     }
 
+    /**
+     * Matchs à venir de la ligue choisie qu'aucun programme retenu dans [shown] ne diffuse : le calendrier de la ligue
+     * fait foi, un match absent du guide apparaît quand même (sans chaîne confirmée). Seulement ceux qui commencent
+     * avant [untilMs] (fin de « aujourd'hui et demain ») ; un match prévu mais pas encore commencé reste visible 3 h.
+     */
+    fun unlistedMatches(
+        leagueKey: String?, matches: List<LeagueMatch>, entries: List<SportEntry>, shown: List<SportDay>, nowMs: Long, untilMs: Long,
+    ): List<LeagueMatch> {
+        if (leagueKey == null) return emptyList()
+        val shownKeys = HashSet<String>()
+        for (d in shown) for (e in d.entries) shownKeys.add(entryKey(e))
+        return matches.asSequence()
+            .filter { it.state == MatchState.PRE }
+            .filter { val t = it.startMs; t != null && t < untilMs && t > nowMs - UNSTARTED_GRACE_MS }
+            .filter { m -> LeagueChannels.channelsFor(m, entries).none { entryKey(it) in shownKeys } }
+            .distinctBy { it.id }
+            .sortedBy { it.startMs }
+            .toList()
+    }
+
+    private const val UNSTARTED_GRACE_MS = 3 * 3_600_000L
+
     /** Dernière journée jouée, pour le sous-titre du classement (« J14 »). */
     fun roundOf(rows: List<StandingRow>): Int? = rows.mapNotNull { it.played }.maxOrNull()?.takeIf { it > 0 }
 

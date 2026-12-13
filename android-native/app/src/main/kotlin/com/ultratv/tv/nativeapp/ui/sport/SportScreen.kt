@@ -246,8 +246,14 @@ internal fun kindLabel(D: DesignStrings, k: SportKind): String = when (k) {
 
 internal fun kindOf(e: SportEntry): SportKind? = SportKind.ofProgramme(e.prog.title, e.prog.description)
 
-/** Un programme à venir avec son jour (liste à plat de « À venir »). */
-internal data class UpcomingItem(val dayStartMs: Long, val entry: SportEntry)
+/**
+ * Une ligne de « À venir » avec son jour (liste à plat) : un programme du guide ([entry]), ou un match du calendrier de la
+ * ligue choisie qu'aucun programme du guide n'annonce ([match], sans chaîne confirmée).
+ */
+internal data class UpcomingItem(val dayStartMs: Long, val entry: SportEntry?, val match: com.ultratv.tv.nativeapp.data.sport.LeagueMatch? = null) {
+    val startMs: Long get() = entry?.prog?.startMs ?: match?.startMs ?: 0L
+    val key: String get() = entry?.let { "u${com.ultratv.tv.nativeapp.data.sport.SportHubLogic.entryKey(it)}" } ?: "um${match?.id}"
+}
 
 /** Jour court d'une ligne « À venir » : « Ce soir »-style de la maquette → Aujourd'hui / Demain / « sam. 14 ». */
 internal fun shortDay(D: DesignStrings, dayStartMs: Long, nowMs: Long, locale: Locale): String = when (SportLogic.dayOffset(dayStartMs, nowMs)) {

@@ -48,6 +48,7 @@ import com.ultratv.tv.nativeapp.data.db.ChannelEntity
 import com.ultratv.tv.nativeapp.data.sport.FormLogic
 import com.ultratv.tv.nativeapp.data.sport.LeagueCatalog
 import com.ultratv.tv.nativeapp.data.sport.LeagueMatch
+import com.ultratv.tv.nativeapp.data.sport.SportLogic
 import com.ultratv.tv.nativeapp.data.sport.LiveCardModel
 import com.ultratv.tv.nativeapp.data.sport.SportEntry
 import com.ultratv.tv.nativeapp.data.sport.SportHubLogic
@@ -93,6 +94,8 @@ import com.ultratv.tv.nativeapp.i18n.sportTblPts
 import com.ultratv.tv.nativeapp.i18n.sportTblTeam
 import com.ultratv.tv.nativeapp.i18n.sportUpcomingShort
 import com.ultratv.tv.nativeapp.i18n.sportUpcomingSub
+import com.ultratv.tv.nativeapp.i18n.sportMatchNoChannel
+import com.ultratv.tv.nativeapp.i18n.sportMatchWatch
 import com.ultratv.tv.nativeapp.ui.common.EpgClock
 import com.ultratv.tv.nativeapp.ui.common.design
 import com.ultratv.tv.nativeapp.ui.design.FocusSurface
@@ -294,7 +297,7 @@ private fun HubUpcomingRow(
     u: UpcomingItem, D: DesignStrings, locale: Locale, nowMs: Long, reminded: Boolean, st: SportState, stacked: Boolean,
     onRemind: () -> Unit, onRecord: () -> Unit,
 ) {
-    val e = u.entry
+    val e = u.entry ?: return
     val line = remember(e.prog.title) { matchLineOf(e.prog.title) }
     val kind = remember(e.prog.title, e.prog.description) { kindOf(e) }
     val sub = line.competition ?: kind?.let { kindLabel(D, it) } ?: D.sportProgramme
@@ -334,6 +337,48 @@ private fun HubUpcomingRow(
             titleBlock(Modifier.weight(1f))
             Row(Modifier.widthIn(max = 300.design), horizontalArrangement = Arrangement.spacedBy(8.design)) { ChanChips(channels, max = 2, fontSp = 17) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.design)) { actions() }
+        }
+    }
+}
+
+/**
+ * Ligne « À venir » d'un match du calendrier de la ligue qu'aucun programme du guide n'annonce : heure, équipes, ligue,
+ * « Aucune chaîne confirmée », et un bouton qui ouvre la feuille du match (chaînes suggérées pour la NHL).
+ */
+@Composable
+private fun HubMatchRow(u: UpcomingItem, m: LeagueMatch, D: DesignStrings, locale: Locale, nowMs: Long, hub: HubState, stacked: Boolean) {
+    val league = remember(hub.lg.selected) { hub.lg.selected?.let { LeagueCatalog.of(it)?.name } }
+    val title = if (m.home != null && m.away != null) "${m.home} – ${m.away}" else m.title
+    val sub = listOfNotNull(league, D.sportMatchNoChannel).joinToString(" · ")
+    val timeBlock: @Composable () -> Unit = {
+        Column {
+            Text(EpgClock.hm(m.startMs ?: u.dayStartMs), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.spx, maxLines = 1)
+            Text(shortDay(D, u.dayStartMs, nowMs, locale), color = Ux.Text2, fontFamily = Manrope, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    val titleBlock: @Composable (Modifier) -> Unit = { mod ->
+        Column(mod) {
+            Text(title, color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 25.spx, maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, color = Ux.Text2, fontFamily = Manrope, fontSize = 18.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    val open: () -> Unit = { hub.onOpenMatch(m) }
+    if (stacked) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.design)).background(Ux.Card).padding(horizontal = 22.design, vertical = 16.design), verticalArrangement = Arrangement.spacedBy(12.design)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(18.design), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(96.design)) { timeBlock() }
+                titleBlock(Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.design)) { SportPill(D.sportMatchWatch, open) }
+        }
+    } else {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.design)).background(Ux.Card).padding(horizontal = 26.design, vertical = 18.design),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.design),
+        ) {
+            Box(Modifier.width(120.design)) { timeBlock() }
+            titleBlock(Modifier.weight(1f))
+            SportPill(D.sportMatchWatch, open)
         }
     }
 }
@@ -437,7 +482,12 @@ private fun rememberHubLists(st: SportState, D: DesignStrings, hub: HubState, cl
             kindOf(e)?.let { kindLabel(D, it) } ?: programme
         }
         val days = SportHubLogic.filterUpcoming(leagueKey, matches, st.entries, st.upcoming)
-        HubLists(cards, days.flatMap { d -> d.entries.map { UpcomingItem(d.dayStartMs, it) } })
+        // Fin de « aujourd'hui et demain » (minuit après-demain, heure locale).
+        val until = SportLogic.dayStart(SportLogic.dayStart(now) + 50 * 3_600_000L)
+        val extra = SportHubLogic.unlistedMatches(leagueKey, matches, st.entries, days, now, until)
+            .map { m -> UpcomingItem(SportLogic.dayStart(m.startMs ?: now), null, m) }
+        val rows = days.flatMap { d -> d.entries.map { UpcomingItem(d.dayStartMs, it) } }
+        HubLists(cards, if (extra.isEmpty()) rows else (rows + extra).sortedBy { it.startMs })
     }
 }
 
@@ -498,9 +548,11 @@ internal fun SportTvContent(
                             !st.hasGuide -> StateCard(D.sportNoGuideTitle, D.sportNoGuideBody, SportIcons.Trophy, D.sportOpenSync, onGoSettings, Modifier.fillMaxWidth())
                             lists.upcoming.isEmpty() -> Text(D.sportEmptyUpcoming, color = Ux.Text2, fontFamily = Manrope, fontSize = 24.spx)
                             else -> LazyColumn(Modifier.weight(1f, fill = false).focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(12.design), contentPadding = PaddingValues(bottom = 24.design)) {
-                                val upKeys = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(lists.upcoming) { "u${entryKey(it.entry)}" }
-                                items(lists.upcoming.size, key = { upKeys[it] }, contentType = { "upcoming" }) { ui -> val u = lists.upcoming[ui]
-                                    HubUpcomingRow(u, D, locale, clock.value, entryKey(u.entry) in reminded, st, stacked = false, onRemind = { onRemind(u.entry) }, onRecord = { onRecord(u.entry) })
+                                val upKeys = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(lists.upcoming) { it.key }
+                                items(lists.upcoming.size, key = { upKeys[it] }, contentType = { if (lists.upcoming[it].entry != null) "upcoming" else "upcoming-match" }) { ui -> val u = lists.upcoming[ui]
+                                    val e = u.entry
+                                    if (e != null) HubUpcomingRow(u, D, locale, clock.value, entryKey(e) in reminded, st, stacked = false, onRemind = { onRemind(e) }, onRecord = { onRecord(e) })
+                                    else u.match?.let { m -> HubMatchRow(u, m, D, locale, clock.value, hub, stacked = false) }
                                 }
                             }
                         }
@@ -558,8 +610,10 @@ internal fun SportTouchContent(
                 when {
                     !st.hasGuide -> item(key = "noguide") { StateCard(D.sportNoGuideTitle, D.sportNoGuideBody, SportIcons.Trophy, D.sportOpenSync, onGoSettings, Modifier.fillMaxWidth()) }
                     lists.upcoming.isEmpty() -> item(key = "up-empty") { Text(D.sportEmptyUpcoming, color = Ux.Text2, fontFamily = Manrope, fontSize = 26.spx) }
-                    else -> { val upKeys = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(lists.upcoming) { "u${entryKey(it.entry)}" }; items(lists.upcoming.size, key = { upKeys[it] }, contentType = { "upcoming" }) { ui -> val u = lists.upcoming[ui]
-                        HubUpcomingRow(u, D, locale, clock.value, entryKey(u.entry) in reminded, st, stacked = true, onRemind = { onRemind(u.entry) }, onRecord = { onRecord(u.entry) })
+                    else -> { val upKeys = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(lists.upcoming) { it.key }; items(lists.upcoming.size, key = { upKeys[it] }, contentType = { if (lists.upcoming[it].entry != null) "upcoming" else "upcoming-match" }) { ui -> val u = lists.upcoming[ui]
+                        val e = u.entry
+                        if (e != null) HubUpcomingRow(u, D, locale, clock.value, entryKey(e) in reminded, st, stacked = true, onRemind = { onRemind(e) }, onRecord = { onRecord(e) })
+                        else u.match?.let { m -> HubMatchRow(u, m, D, locale, clock.value, hub, stacked = true) }
                     } }
                 }
                 item(key = "table") { MiniTable(D, hub, Modifier.fillMaxWidth()) }

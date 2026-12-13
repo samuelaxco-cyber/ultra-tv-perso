@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.45] — 2026-12-13 (Android) — Sport : tous les matchs de la ligue choisie dans « À venir »
+
+### Corrigé
+- Sport, ligue choisie (NHL, NBA, NFL, MLB…) : « À venir » montre tous les matchs d'aujourd'hui et de demain du calendrier de la ligue, plus seulement ceux que le guide annonce sur une de vos chaînes. Un match absent du guide porte « Aucune chaîne confirmée pour ce match. » et le bouton « Regarder sur vos chaînes » ouvre sa feuille (chaînes de hockey suggérées pour la NHL). « Tout » ne change pas.
+
+### In English
+- Sports, selected league: "Upcoming" lists every game today and tomorrow from the league schedule, including games no guide programme announces.
+
 ## [1.5.44] — 2026-12-12 (Android) — activation du bouton « Direct » patiente ; guide des chaînes « PRIME: … ᴿᴬᵂ »
 
 ### Corrigé
