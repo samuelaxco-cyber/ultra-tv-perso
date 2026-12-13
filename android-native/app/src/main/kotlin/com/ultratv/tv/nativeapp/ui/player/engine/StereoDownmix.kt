@@ -23,6 +23,9 @@ class StereoDownmixProcessor : BaseAudioProcessor() {
     private var channels = 0
     private var stats: StereoDownmix.Stats? = null
     private var surround = true
+    private var bass: StereoDownmix.Bass? = null
+
+    override fun onFlush() { bass?.reset() }
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
@@ -32,10 +35,11 @@ class StereoDownmixProcessor : BaseAudioProcessor() {
         }
         if (channels != inputAudioFormat.channelCount) {
             com.ultratv.tv.nativeapp.RemoteLog.warn("play", "audio downmix ${inputAudioFormat.channelCount}ch -> stereo rate=${inputAudioFormat.sampleRate} enc=$enc")
-            stats = StereoDownmix.Stats(inputAudioFormat.channelCount, inputAudioFormat.sampleRate * 20L)
+            stats = StereoDownmix.Stats(inputAudioFormat.channelCount, inputAudioFormat.sampleRate * 20L, inputAudioFormat.sampleRate)
             surround = true
         }
         channels = inputAudioFormat.channelCount
+        bass = StereoDownmix.Bass(inputAudioFormat.sampleRate)
         return AudioProcessor.AudioFormat(inputAudioFormat.sampleRate, 2, enc)
     }
 
@@ -54,7 +58,7 @@ class StereoDownmixProcessor : BaseAudioProcessor() {
                 com.ultratv.tv.nativeapp.RemoteLog.warn("play", "audio levels ${st.report()}" + if (surround) "" else " surround dropped")
                 com.ultratv.tv.nativeapp.RemoteLog.flushNow()
             }
-            StereoDownmix.mix(frame, channels, lr, surround)
+            StereoDownmix.mix(frame, channels, lr, surround, bass)
             for (v in lr) if (float) out.putFloat(v) else out.putShort((v * 32767f).toInt().toShort())
         }
         inputBuffer.position(inputBuffer.limit())
@@ -72,7 +76,7 @@ object StereoDownmix {
     fun handles(channelCount: Int): Boolean = channelCount == 6 || channelCount == 8
 
     /** Écrit dans [out] (gauche, droite) la trame [f] de [ch] canaux ; au-delà de ±0,85, limiteur doux (jamais au-delà de ±1). */
-    fun mix(f: FloatArray, ch: Int, out: FloatArray, surround: Boolean = true) {
+    fun mix(f: FloatArray, ch: Int, out: FloatArray, surround: Boolean = true, bass: Bass? = null) {
         val common = K * f[2] + LFE * f[3]
         var l = f[0] + common
         var r = f[1] + common
@@ -80,8 +84,25 @@ object StereoDownmix {
             l += K * f[4]; r += K * f[5]
             if (ch == 8) { l += K * f[6]; r += K * f[7] }
         }
+        if (bass != null) { l = bass.left(l); r = bass.right(r) }
         out[0] = limit(l * GAIN)
         out[1] = limit(r * GAIN)
+    }
+
+    /** Filtre passe-bas à un pôle (coefficient pour [hz] à [rate]). */
+    fun lowPassCoef(hz: Double, rate: Int): Float = (1 - kotlin.math.exp(-2 * Math.PI * hz / rate)).toFloat()
+
+    /**
+     * Renfort des basses (+6 dB sous ~150 Hz) sur la stéréo réduite. Mesure Frozen 2 (12 déc., 1.5.32) : caisson à -61 dB,
+     * avant gauche / droit à -41 / -45 dB, centre à -27 dB : presque tout le son passe par le centre, presque sans basses.
+     */
+    class Bass(rate: Int) {
+        private val a = lowPassCoef(150.0, rate)
+        private var yl = 0f
+        private var yr = 0f
+        fun reset() { yl = 0f; yr = 0f }
+        fun left(x: Float): Float { yl += a * (x - yl); return x + yl }
+        fun right(x: Float): Float { yr += a * (x - yr); return x + yr }
     }
 
     /** Limiteur doux : linéaire jusqu'à [KNEE], puis courbe vers ±1 sans jamais l'atteindre brutalement. */
@@ -94,9 +115,17 @@ object StereoDownmix {
     }
 
     /** Mesure sur [frames] trames : niveau par canal (dBFS) et corrélations avant / arrière. */
-    class Stats(private val ch: Int, private val frames: Long) {
+    class Stats(private val ch: Int, private val frames: Long, rate: Int = 48000) {
         private val sq = DoubleArray(ch)
-        private val pairs = listOf(0 to 1, 0 to 4, 1 to 5, 2 to 0, 4 to 5) + (if (ch == 8) listOf(0 to 6, 1 to 7) else emptyList())
+        // Répartition des fréquences par canal : part sous 200 Hz (graves) et au-dessus de 4 kHz (aigus). Une voix
+        // « en canne » (téléphone) n'a presque ni l'un ni l'autre.
+        private val aLow = lowPassCoef(200.0, rate)
+        private val aHigh = lowPassCoef(4000.0, rate)
+        private val yLow = FloatArray(ch)
+        private val yHigh = FloatArray(ch)
+        private val sqLow = DoubleArray(ch)
+        private val sqHigh = DoubleArray(ch)
+        private val pairs = listOf(0 to 1, 0 to 4, 1 to 5, 2 to 0, 2 to 1, 4 to 5) + (if (ch == 8) listOf(0 to 6, 1 to 7) else emptyList())
         private val cross = DoubleArray(pairs.size)
         private var n = 0L
         private var done = false
@@ -104,7 +133,12 @@ object StereoDownmix {
         /** Vrai une seule fois, quand la mesure est complète. */
         fun add(f: FloatArray): Boolean {
             if (done) return false
-            for (c in 0 until ch) sq[c] += (f[c] * f[c]).toDouble()
+            for (c in 0 until ch) {
+                val x = f[c]
+                sq[c] += (x * x).toDouble()
+                yLow[c] += aLow * (x - yLow[c]); sqLow[c] += (yLow[c] * yLow[c]).toDouble()
+                yHigh[c] += aHigh * (x - yHigh[c]); val h = x - yHigh[c]; sqHigh[c] += (h * h).toDouble()
+            }
             for ((i, p) in pairs.withIndex()) cross[i] += (f[p.first] * f[p.second]).toDouble()
             if (++n < frames) return false
             done = true
@@ -121,6 +155,10 @@ object StereoDownmix {
         fun keepSurround(): Boolean = !(corr(0, 4) < -0.3 && corr(1, 5) < -0.3)
 
         fun report(): String = (0 until ch).joinToString(" ", prefix = "db=[", postfix = "]") { "%.0f".format(java.util.Locale.ROOT, db(it)) } +
-            pairs.joinToString(" ", prefix = " corr=") { (a, b) -> "$a$b:" + "%.2f".format(java.util.Locale.ROOT, corr(a, b)) }
+            pairs.joinToString(" ", prefix = " corr=") { (a, b) -> "$a$b:" + "%.2f".format(java.util.Locale.ROOT, corr(a, b)) } +
+            (0 until ch).joinToString(" ", prefix = " low%=[", postfix = "]") { pct(sqLow[it], sq[it]) } +
+            (0 until ch).joinToString(" ", prefix = " high%=[", postfix = "]") { pct(sqHigh[it], sq[it]) }
+
+        private fun pct(part: Double, all: Double): String = if (all <= 0.0) "-" else "%.0f".format(java.util.Locale.ROOT, 100 * part / all)
     }
 }

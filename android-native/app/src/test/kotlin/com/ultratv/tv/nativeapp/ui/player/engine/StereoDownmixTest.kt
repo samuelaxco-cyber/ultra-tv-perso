@@ -40,4 +40,19 @@ class StereoDownmixTest {
         repeat(10) { ok.add(floatArrayOf(0.5f, 0.5f, 0.2f, 0f, 0.3f, 0.3f)) }
         assertTrue(ok.keepSurround())
     }
+
+    /** Basses : un son très grave (continu) double (+6 dB), un son aigu reste presque inchangé. */
+    @Test fun renfort_des_basses() {
+        val b = StereoDownmix.Bass(48000)
+        var y = 0f
+        repeat(48000) { y = b.left(0.1f) }
+        assertEquals(0.2f, y, 1e-3f)
+        val h = StereoDownmix.Bass(48000)
+        var maxOut = 0f
+        repeat(4800) { i -> val x = if (i % 2 == 0) 0.1f else -0.1f; maxOut = maxOf(maxOut, kotlin.math.abs(h.right(x))) }
+        assertTrue(maxOut < 0.11f)
+        val st = StereoDownmix.Stats(6, 10)
+        repeat(10) { st.add(floatArrayOf(0.5f, 0.5f, 0.2f, 0f, 0.3f, 0.3f)) }
+        assertTrue(st.report().contains("low%=[") && st.report().contains("high%=["))
+    }
 }

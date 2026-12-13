@@ -4,6 +4,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.33] — 2026-12-12 (Android) — son réduit en stéréo : renfort des basses, mesure des fréquences
+
+### Changé (à confirmer sur l'appareil)
+- Mesure 1.5.32 sur Frozen 2 (piste 7.1) : centre -27 dB, avant gauche / droit -41 / -45 dB, arrières -54 dB, caisson -61 dB ; avant gauche et droit presque sans lien (0,05), centre très lié à l'avant gauche (0,68). Presque tout le son passe par le centre, presque sans basses : la stéréo réduite reçoit +6 dB sous ~150 Hz. La mesure ajoute la part des graves (< 200 Hz) et des aigus (> 4 kHz) de chaque canal (« low% », « high% ») : une voix coupée en haut et en bas (effet téléphone) y sera visible.
+
 ## [1.5.32] — 2026-12-12 (Android) — son 5.1 / 7.1 : basses, volume, mesure
 
 ### Changé (à confirmer sur l'appareil)
