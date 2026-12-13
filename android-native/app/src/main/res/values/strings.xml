@@ -2132,4 +2132,10 @@
     <string name="vpn_offer_no">Later</string>
     <string name="ds_all_movies_chip">All movies</string>
     <string name="ds_all_series_chip">All series</string>
+    <string name="tvbtn_label">“Live” button opens the guide</string>
+    <string name="tvbtn_hint">Press the TV button on the remote to open the Ultra TV guide. Turn on “Ultra TV — TV button” in the system Accessibility settings (OK opens them).</string>
+    <string name="tvbtn_on">On</string>
+    <string name="tvbtn_off">Off — OK to turn on</string>
+    <string name="tvbtn_service_label">Ultra TV — TV button</string>
+    <string name="tvbtn_service_desc">Opens the Ultra TV guide when you press the “Live” (TV) button on the remote. Reads no screen content; every other key passes through.</string>
 </resources>

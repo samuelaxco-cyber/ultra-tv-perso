@@ -296,6 +296,9 @@ class MainActivity : ComponentActivity() {
         if (requestCode == REQ_CHANNEL_BROWSABLE) runCatching { googleTv.get().onBrowsableResult(resultCode == RESULT_OK) }
     }
 
+    override fun onResume() { super.onResume(); com.ultratv.tv.nativeapp.tvbutton.TvButton.foreground = java.lang.ref.WeakReference(this) }
+    override fun onPause() { com.ultratv.tv.nativeapp.tvbutton.TvButton.foreground = null; super.onPause() }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         handleDebugIntent(intent)
@@ -380,6 +383,14 @@ class MainActivity : ComponentActivity() {
         if (event.action == android.view.KeyEvent.ACTION_DOWN) {
             com.ultratv.tv.nativeapp.ui.common.InputClock.lastKeyCode = event.keyCode
             com.ultratv.tv.nativeapp.ui.common.InputClock.lastKeyMs = android.os.SystemClock.uptimeMillis()
+        }
+        // Touche Guide / Télé (ou bouton « Direct » repris par le service d'accessibilité) hors du lecteur : écran Guide.
+        // Dans le lecteur, elle va au lecteur (guide par-dessus l'image).
+        if ((event.keyCode == android.view.KeyEvent.KEYCODE_GUIDE || event.keyCode == android.view.KeyEvent.KEYCODE_TV) && !com.ultratv.tv.nativeapp.ui.design.Ux.playerActive) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                com.ultratv.tv.nativeapp.nav.DeepLink.resolve("ultratv://guide")?.let { link -> lifecycleScope.launch(Dispatchers.IO) { runCatching { deepLinks.get().handle(link) } } }
+            }
+            return true
         }
         if (event.keyCode == android.view.KeyEvent.KEYCODE_SEARCH || event.keyCode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST) {
             if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) StartupNav.searchRequest.value += 1

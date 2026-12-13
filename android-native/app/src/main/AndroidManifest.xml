@@ -107,6 +107,18 @@
             <meta-data android:name="android.app.searchable" android:resource="@xml/searchable" />
         </activity>
 
+        <!-- Bouton « Direct » (télé) de la télécommande Fire TV → guide : service d'accessibilité, filtre des touches seulement. -->
+        <service
+            android:name=".tvbutton.TvButtonService"
+            android:exported="true"
+            android:label="@string/tvbtn_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/tv_button_service" />
+        </service>
+
         <!-- FileProvider for the auto-update flow: exposes our internal
              filesDir/updates/*.apk as a content:// URI so the system installer
              can read it across the package boundary. -->

@@ -113,6 +113,10 @@ import com.ultratv.tv.nativeapp.i18n.screenEdgesHint
 import com.ultratv.tv.nativeapp.i18n.tvChannelsCount
 import com.ultratv.tv.nativeapp.i18n.tvChannelsHint
 import com.ultratv.tv.nativeapp.i18n.tvChannelsLabel
+import com.ultratv.tv.nativeapp.i18n.tvButtonLabel
+import com.ultratv.tv.nativeapp.i18n.tvButtonHint
+import com.ultratv.tv.nativeapp.i18n.tvButtonOn
+import com.ultratv.tv.nativeapp.i18n.tvButtonOff
 import com.ultratv.tv.nativeapp.i18n.screenEdgesLabel
 import com.ultratv.tv.nativeapp.i18n.screenEdgesName
 import com.ultratv.tv.nativeapp.i18n.updateChannel
@@ -914,6 +918,11 @@ private fun DisplayPane(vm: SettingsViewModel, panes: SettingsPanesViewModel, ap
         if (!com.ultratv.tv.nativeapp.ui.mobile.LocalTouch.current) {
             val tvch = remember(p.tvHomeChannels) { com.ultratv.tv.nativeapp.data.tv.TvChannelsChoice.parse(p.tvHomeChannels) }
             PrefRow(D.tvChannelsLabel, D.tvChannelsCount(tvch.count(p.sportSection)), hint = D.tvChannelsHint) { choice = "tvch" }
+            // Bouton « Direct » (télé) de la télécommande → guide : service d'accessibilité à activer dans le système.
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var tvBtnOn by remember { mutableStateOf(com.ultratv.tv.nativeapp.tvbutton.TvButton.enabled(ctx)) }
+            androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { tvBtnOn = com.ultratv.tv.nativeapp.tvbutton.TvButton.enabled(ctx); kotlinx.coroutines.delay(2_000) } }
+            PrefRow(D.tvButtonLabel, if (tvBtnOn) D.tvButtonOn else D.tvButtonOff, hint = D.tvButtonHint) { com.ultratv.tv.nativeapp.tvbutton.TvButton.openSystemSettings(ctx) }
         }
         // (« Colonne des chaînes du guide » retiré : largeur normale pour tous, un réglage de moins.)
         SwitchPrefRow(D.launchAtBoot, p.launchAtBoot) { app.setLaunchAtBoot(it) }

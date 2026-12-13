@@ -164,3 +164,9 @@ fun DesignStrings.tvChannelPublishedName(c: com.ultratv.tv.nativeapp.data.tv.TvH
     com.ultratv.tv.nativeapp.data.tv.TvHomeChannel.MY_LIST -> tx(R.string.tvch_my_list).substringBefore(" (").trim()
     else -> tvChannelName(c)
 }
+
+// Bouton « Direct » de la télécommande → guide (1.5.41).
+val DesignStrings.tvButtonLabel get() = tx(R.string.tvbtn_label)
+val DesignStrings.tvButtonHint get() = tx(R.string.tvbtn_hint)
+val DesignStrings.tvButtonOn get() = tx(R.string.tvbtn_on)
+val DesignStrings.tvButtonOff get() = tx(R.string.tvbtn_off)

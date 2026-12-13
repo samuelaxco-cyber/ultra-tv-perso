@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.41] — 2026-12-12 (Android) — le bouton « Direct » de la télécommande ouvre le guide
+
+### Ajouté
+- Bouton « Direct » (icône de télé) de la télécommande Fire TV : ouvre le guide d'Ultra TV, même appli fermée ; dans le lecteur, le guide s'ouvre par-dessus l'image. Fire OS garde ce bouton pour son onglet Direct : il faut activer une fois « Ultra TV — bouton télé » dans Paramètres › Accessibilité (Réglages › Personnalisation › « Bouton « Direct » : ouvre le guide », OK y mène). Le service ne lit rien à l'écran et laisse passer toutes les autres touches.
+- Touches Guide et TV des autres télécommandes : ouvrent aussi l'écran Guide hors du lecteur.
+
 ## [1.5.40] — 2026-12-12 (Android) — « Tous les films » et « Toutes les séries » en tête des catégories
 
 ### Ajouté
