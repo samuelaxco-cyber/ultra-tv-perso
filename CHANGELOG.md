@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.39] — 2026-12-12 (Android) — guide des chaînes en double ; « Réessayer avec VLC »
+
+### Corrigé
+- Guide : une chaîne sans aucun programme reprend ceux de sa jumelle du même fournisseur — même identifiant de guide, ou même nom une fois retirés le pays et la qualité (« CA: TVA HD RAW 60FPS » ↔ « CA FR: TVA HD »). Fait après chaque mise à jour des chaînes et du guide, et dès qu'on ouvre une catégorie vide du guide. Une ligne au journal dit combien de chaînes ont été rattachées.
+- Lecture : quand une chaîne ne donne aucune image (« la résolution ou le codec dépasse ce que l'appareil sait lire »), l'écran d'erreur propose « Réessayer · VLC ». Sur le Fire Stick 4K, VLC n'est jamais pris tout seul (il y bloquait la télécommande) : c'est un choix.
+
 ## [1.5.38] — 2026-12-12 (Android) — barres du lecteur avec le nom des boutons ; guide des catégories sans programme
 
 ### Changé

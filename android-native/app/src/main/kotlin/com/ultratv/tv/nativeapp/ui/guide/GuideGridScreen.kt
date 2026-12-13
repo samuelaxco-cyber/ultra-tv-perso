@@ -309,6 +309,9 @@ class GuideGridViewModel @Inject constructor(
 
     /** « Réessayer » : relance SEULEMENT le guide de la source active. */
     fun retryGuide() { viewModelScope.launch { pid.first()?.let { providerRepo.retryEpg(it) } } }
+    /** Catégorie sans programme affichée : les chaînes en double reprennent ceux de leur jumelle (une fois par catégorie). */
+    private val repaired = HashSet<String>()
+    fun repairGroup(group: String) { if (repaired.add(group)) viewModelScope.launch { pid.first()?.let { providerRepo.repairGuideLinks(it) } } }
 
     private val pid = providerRepo.observeProviders().map { ps -> (ps.firstOrNull { it.active } ?: ps.firstOrNull())?.id }.distinctUntilChanged()
 
@@ -525,6 +528,7 @@ fun GuideGridScreen(onPlayChannel: (ChannelEntity) -> Unit, onPlayUrl: (url: Str
         groupLabel = groupLabel, onGroup = { groupOpen = true },
     ) else GuideTvContent(
         noGuideChannels = vm.groupChannels.collectAsState().value,
+        onNoGuideGroup = { g -> vm.repairGroup(g) },
         channelCount = channels.itemCount, channelAt = { channels.getOrNull(it) }, peekAt = { channels.peekOrNull(it) },
         itemKey = com.ultratv.tv.nativeapp.ui.common.rememberSafeItemKey(channels) { it.id },
         progsFor = { id -> programmesState.value[id].orEmpty() },
@@ -1075,6 +1079,7 @@ private fun GuideCell(
 internal fun GuideTvContent(
     /** Chaînes de la catégorie quand aucune n'a de guide : liste simple, OK les regarde (vide : message habituel). */
     noGuideChannels: List<ChannelEntity> = emptyList(),
+    onNoGuideGroup: (String) -> Unit = {},
     channelCount: Int, channelAt: (Int) -> ChannelEntity?, peekAt: (Int) -> ChannelEntity?, itemKey: (Int) -> Any,
     /** Programmes d'une chaîne : lu DANS l'élément de la liste (lecture d'état suivie ligne par ligne) : l'arrivée des programmes d'une chaîne ne recompose que sa ligne. */
     progsFor: (Long) -> List<EpgEntity>, windowStart: Long, day: Int,
@@ -1265,6 +1270,7 @@ internal fun GuideTvContent(
             }
 
             if (channelCount == 0 && noGuideChannels.isNotEmpty() && day == 0) {
+                LaunchedEffect(group) { onNoGuideGroup(group) }
                 NoGuideChannelList(noGuideChannels, group, D, onWatch)
                 return@Column
             }

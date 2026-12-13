@@ -1681,6 +1681,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                         if (state.phase == Phase.ERROR) ErrorPanel(
                             kind = state.error ?: PlayErrorKind.UNKNOWN, http = state.errorHttp, canNext = isLive, D = D,
                             onRetry = { session.retry() }, onNext = { scope.launch { vm.zap(true)?.let { currentUrl = it } } }, onClose = leave,
+                            onVlc = if (state.combo.engine != EngineKind.VLC && !state.isProtected) ({ session.switchTo(Combo(EngineKind.VLC, DecoderMode.AUTO)) }) else null,
                         )
                         if (overlayVisible && state.phase != Phase.ERROR && !drawerOpen && panel == Panel.None) run {
                             // Direct paysage : l'OSD (étage haut, récents, pilules défilantes) remplace les commandes habituelles.
@@ -1728,6 +1729,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
             onRetry = { session.retry() },
             onNext = { scope.launch { vm.zap(true)?.let { currentUrl = it } } },
             onClose = leave,
+            onVlc = if (state.combo.engine != EngineKind.VLC && !state.isProtected) ({ session.switchTo(Combo(EngineKind.VLC, DecoderMode.AUTO)) }) else null,
         )
 
         // Titre et sur-titre : « Série · S02E04 · Titre » → sur-titre « SÉRIE · S02E04 », titre de l'épisode ; film → sur-titre « FILM ».
@@ -1915,7 +1917,11 @@ private fun LoadingVisual(logo: String?, name: String) {
 }
 
 @Composable
-internal fun ErrorPanel(kind: PlayErrorKind, canNext: Boolean, D: DesignStrings, http: Int? = null, onRetry: () -> Unit, onNext: () -> Unit, onClose: () -> Unit) {
+internal fun ErrorPanel(
+    kind: PlayErrorKind, canNext: Boolean, D: DesignStrings, http: Int? = null, onRetry: () -> Unit, onNext: () -> Unit, onClose: () -> Unit,
+    /** « Réessayer · VLC » (1.5.39) : image illisible par ExoPlayer ; null = pas proposé (déjà VLC, flux protégé, autre panne). */
+    onVlc: (() -> Unit)? = null,
+) {
     // Chaque cas a un titre (la cause) et une aide (quoi faire) : jamais d'écran d'erreur sans explication.
     val case = PlayErrorText.case(kind, http)
     val code = PlayErrorText.code(case, http)
@@ -1947,6 +1953,8 @@ internal fun ErrorPanel(kind: PlayErrorKind, canNext: Boolean, D: DesignStrings,
             code?.let { Text(it, color = Ux.Text3, fontFamily = Manrope, fontSize = 20.spx, maxLines = 1) }
             Row(horizontalArrangement = Arrangement.spacedBy(24.design)) {
                 PillButton(LocalDs.current.retry, onRetry, bg = Ux.Cta, weight = FontWeight.Bold, modifier = Modifier.focusRequester(first))
+                // Fire Stick AFTMM : VLC n'est jamais pris tout seul (il y bloquait la télécommande) ; ici c'est un choix.
+                if (onVlc != null && kind in VLC_RESCUE) PillButton("${LocalDs.current.retry} · ${D.engineVlc}", onVlc, weight = FontWeight.Bold)
                 if (canNext) PillButton(D.nextChannel, onNext)
                 PillButton(D.close, onClose)
             }
@@ -1980,6 +1988,9 @@ private fun StatsCard(session: PlaybackSession, D: DesignStrings, modifier: Modi
 }
 
 private fun Int.sp() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)
+
+/** Pannes d'image ou de décodage : VLC (décodeur logiciel complet) lit souvent ce qu'ExoPlayer refuse (H.264 4:2:2, 10 bits…). */
+private val VLC_RESCUE = setOf(PlayErrorKind.NO_PICTURE, PlayErrorKind.DECODER, PlayErrorKind.FORMAT)
 
 // ───────────────────────── Panneau de réglages (maquette LecteurReglages) ─────────────────────────
 

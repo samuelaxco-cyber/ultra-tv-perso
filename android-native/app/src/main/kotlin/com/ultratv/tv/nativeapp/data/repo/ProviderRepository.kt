@@ -400,6 +400,7 @@ class ProviderRepository @Inject constructor(
             // chaîne rapprochée n'est pas une panne (chaînes « sans programme », pas de relecture en boucle).
             if (plan.extraOnly && extra == 0) extraError?.let { throw it }
             if (total == 0 && !plan.extraOnly) throw EmptyGuideException()
+            shareEpgWithSiblings(p.id, "guide")
             syncStatus.setEpg(EpgState.Idle)
             return total
         } catch (c: kotlinx.coroutines.CancellationException) {
@@ -411,6 +412,50 @@ class ProviderRepository @Inject constructor(
             com.ultratv.tv.nativeapp.RemoteLog.warn("EPG", EpgErrors.logLine(t, attempts))
             throw t
         }
+    }
+
+    /**
+     * Chaînes en double (1.5.39) : une chaîne SANS aucun programme reprend ceux d'une autre chaîne du même fournisseur qui a le
+     * MÊME identifiant de guide (`epg_channel_id`). Ex. : « CA Canada HD RAW 60 fps » reprend les chaînes de « CA Général FR » ;
+     * une chaîne ajoutée ou réactivée après le dernier guide restait vide jusqu'au guide suivant (la mise à jour manuelle ne
+     * relit pas un guide encore à jour). Jamais bloquant ; une ligne au journal dit combien de programmes ont été repris.
+     */
+    /** Même réparation, demandée par le guide quand une catégorie n'a aucune chaîne avec programme. */
+    suspend fun repairGuideLinks(pid: Long) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { shareEpgWithSiblings(pid, "categorie vide") }
+
+    private fun shareEpgWithSiblings(pid: Long, why: String) {
+        runCatching {
+            val w = db.openHelper.writableDatabase
+            w.execSQL(
+                """INSERT OR IGNORE INTO epg (channelId, title, description, startMs, endMs)
+                   SELECT c.id, e.title, e.description, e.startMs, e.endMs FROM channel c
+                   JOIN channel s ON s.providerId = c.providerId AND s.epgChannelId = c.epgChannelId COLLATE NOCASE AND s.id != c.id
+                   JOIN epg e ON e.channelId = s.id
+                   WHERE c.providerId = ? AND c.epgChannelId IS NOT NULL AND c.epgChannelId != ''
+                     AND NOT EXISTS (SELECT 1 FROM epg x WHERE x.channelId = c.id)""",
+                arrayOf<Any>(pid),
+            )
+            val n = w.query("SELECT changes()").use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+            // Puis par NOM : « CA: TVA HD RAW 60FPS » (sans identifiant, ou un identifiant que le guide ne connaît pas) reprend
+            // « CA FR: TVA HD ». Seulement un nom normalisé identique et sans ambiguïté (une seule chaîne porteuse distincte).
+            val bareRows = ArrayList<Pair<Long, String>>()
+            w.query("SELECT c.id, c.name FROM channel c WHERE c.providerId = ? AND c.junk = 0 AND c.isSeparator = 0 AND NOT EXISTS (SELECT 1 FROM epg x WHERE x.channelId = c.id)", arrayOf<Any>(pid))
+                .use { c -> while (c.moveToNext()) bareRows += c.getLong(0) to c.getString(1) }
+            var byName = 0
+            if (bareRows.isNotEmpty()) {
+                val carriers = HashMap<String, MutableSet<Long>>()
+                w.query("SELECT c.id, c.name FROM channel c WHERE c.providerId = ? AND EXISTS (SELECT 1 FROM epg x WHERE x.channelId = c.id)", arrayOf<Any>(pid))
+                    .use { c -> while (c.moveToNext()) GuideNameKey.of(c.getString(1))?.let { k -> carriers.getOrPut(k) { HashSet() } += c.getLong(0) } }
+                for ((id, name) in bareRows) {
+                    val src = GuideNameKey.of(name)?.let { carriers[it] }?.singleOrNull() ?: continue
+                    w.execSQL("INSERT OR IGNORE INTO epg (channelId, title, description, startMs, endMs) SELECT ?, title, description, startMs, endMs FROM epg WHERE channelId = ?", arrayOf<Any>(id, src))
+                    byName++
+                }
+            }
+            val sample = bareRows.take(6).joinToString(" ; ") { it.second.take(40) }
+            val bare = w.query("SELECT COUNT(*) FROM channel c WHERE c.providerId = ? AND c.junk = 0 AND c.isSeparator = 0 AND NOT EXISTS (SELECT 1 FROM epg x WHERE x.channelId = c.id)", arrayOf<Any>(pid)).use { c -> if (c.moveToFirst()) c.getInt(0) else -1 }
+            com.ultratv.tv.nativeapp.RemoteLog.warn("guide", "jumelles ($why) : $n programmes repris par identifiant, $byName chaines par nom ; sans programme : $bare ; ex. $sample")
+        }.onFailure { com.ultratv.tv.nativeapp.RemoteLog.warn("guide", "jumelles ($why) : ${it.javaClass.simpleName}") }
     }
 
     /**
@@ -806,6 +851,7 @@ class ProviderRepository @Inject constructor(
                         }
                         com.ultratv.tv.nativeapp.UtvLog.i(com.ultratv.tv.nativeapp.UtvLog.SYNC, "fin $kind0 '$name': compte=$it$lib ${com.ultratv.tv.nativeapp.UtvLog.ms(t0)} ms")
                         com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "sync total kind=$kind0 force=$force items=$it ms=${com.ultratv.tv.nativeapp.UtvLog.ms(t0)}")
+                        shareEpgWithSiblings(providerId, "sync")
                         // Relevé demandé (qualité des chaînes de sport québécoises) : NOMS seulement, jamais d'adresse.
                         runCatching {
                             val names = ArrayList<String>()
