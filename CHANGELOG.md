@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.51] — 2026-12-13 (Android) — Films / Séries : le tri d'abord
+
+### Modifié
+- Films et Séries (télé et téléphone) : le bouton « Catégories Ultra TV / Catégories du fournisseur » passe à la FIN de la rangée de tri. Le tri, la note et la période viennent d'abord : on n'a plus à repasser devant ce choix, rarement utilisé, pour trier.
+
+### In English
+- Movies / Series: the "Ultra TV / provider categories" switch moved to the end of the sort row, so sorting comes first.
+
 ## [1.5.50] — 2026-12-13 (Android) — Direct : catégories maison des chaînes, meilleure copie et autres sources
 
 ### Ajouté

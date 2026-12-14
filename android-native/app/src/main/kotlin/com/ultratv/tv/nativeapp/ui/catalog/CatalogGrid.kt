@@ -480,12 +480,13 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
         if (catsOpen) CategoryPanel(listOf(CategoryChip(ALL_TITLES_KEY, D.allChip, 0)) + chips, selected ?: ALL_TITLES_KEY, { vm.select(it.takeIf { k -> k != ALL_TITLES_KEY }); catsOpen = false }, { catsOpen = false })
         // Tri et filtres : Tri · Note minimale · Période. Un filtre actif sur « Tous » affiche la grille filtrée.
         LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 14.design), contentPadding = PaddingValues(start = RowBleed)) {
-            item(key = "source", contentType = "chip") { val src = lp?.source ?: CategorySource.PROVIDER; Chip(D.catalogSourceName(src) + " ⇄", src == CategorySource.GENRES) { vm.setSource(if (src == CategorySource.GENRES) CategorySource.PROVIDER else CategorySource.GENRES) } }
             if (lp?.source == CategorySource.GENRES) item(key = "combo", contentType = "chip") { val cb by vm.combo.collectAsState(); Chip(if (cb.isEmpty()) "${D.comboPill} ▾" else comboLabel(cb), cb.isNotEmpty()) { comboOpen = true } }
             item(key = "flat", contentType = "chip") { Chip(D.flatChip, filter.flat) { vm.select(null); vm.setFilter(filter.copy(flat = !filter.flat)) } }
             items(CatalogFilter.Sort.entries, key = { "s-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.catalogSortName(o), filter.sort == o) { vm.setFilter(filter.copy(sort = o)) } }
             items(CatalogFilter.RATINGS, key = { "r-$it" }, contentType = { "chip" }) { r -> Chip(if (r == 0) D.anyRating else "★ $r+", filter.minRating == r) { vm.setFilter(filter.copy(minRating = r)) } }
             items(CatalogFilter.Period.entries, key = { "p-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.periodName(o), filter.period == o) { vm.setFilter(filter.copy(period = o)) } }
+            // Choix Ultra TV / fournisseur : en dernier (peu utilisé ; le tri vient d'abord).
+            item(key = "source", contentType = "chip") { val src = lp?.source ?: CategorySource.PROVIDER; Chip(D.catalogSourceName(src) + " ⇄", src == CategorySource.GENRES) { vm.setSource(if (src == CategorySource.GENRES) CategorySource.PROVIDER else CategorySource.GENRES) } }
         }
         }
         // Chargement : squelette de rangées à taille fixe (la mise en page ne saute plus quand les données arrivent).
@@ -581,12 +582,13 @@ private fun CatalogHeroHost(
                 // Plusieurs sources (IPTV + Plex / Jellyfin / Emby / NAS) : choix de la source affichée, en tête.
                 item(key = "cats", contentType = "chip") { CategoryPickerPill(chips, null, D.catPanelTitle, Modifier) { catsOpen = true } }
                 items(sourceChoices, key = { "src-${it.first}" }, contentType = { "chip" }) { c -> Chip(c.second, currentSource == c.first) { vm.pickSource(c.first) } }
-                item(key = "source", contentType = "chip") { val src = lp?.source ?: CategorySource.PROVIDER; Chip(D.catalogSourceName(src) + " ⇄", src == CategorySource.GENRES) { vm.setSource(if (src == CategorySource.GENRES) CategorySource.PROVIDER else CategorySource.GENRES) } }
             if (lp?.source == CategorySource.GENRES) item(key = "combo", contentType = "chip") { val cb by vm.combo.collectAsState(); Chip(if (cb.isEmpty()) "${D.comboPill} ▾" else comboLabel(cb), cb.isNotEmpty()) { comboOpen = true } }
             item(key = "flat", contentType = "chip") { Chip(D.flatChip, filter.flat) { vm.select(null); vm.setFilter(filter.copy(flat = !filter.flat)) } }
                 items(CatalogFilter.Sort.entries, key = { "s-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.catalogSortName(o), filter.sort == o) { vm.setFilter(filter.copy(sort = o)) } }
                 items(CatalogFilter.RATINGS, key = { "r-$it" }, contentType = { "chip" }) { r -> Chip(if (r == 0) D.anyRating else "★ $r+", filter.minRating == r) { vm.setFilter(filter.copy(minRating = r)) } }
                 items(CatalogFilter.Period.entries, key = { "p-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.periodName(o), filter.period == o) { vm.setFilter(filter.copy(period = o)) } }
+                // Choix Ultra TV / fournisseur : en dernier (peu utilisé ; le tri vient d'abord).
+                item(key = "source", contentType = "chip") { val src = lp?.source ?: CategorySource.PROVIDER; Chip(D.catalogSourceName(src) + " ⇄", src == CategorySource.GENRES) { vm.setSource(if (src == CategorySource.GENRES) CategorySource.PROVIDER else CategorySource.GENRES) } }
                 if (detecting && progress != null) item(key = "detect") { GenreProgressBanner(progress, false) }
             }
         },
@@ -665,13 +667,14 @@ private fun TouchFilterRow(vm: CatalogGridViewModel, chips: List<CategoryChip>, 
     LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = RowBleed)) {
         // Catégories : un seul bouton qui ouvre le panneau de toutes les catégories (fini la bande qui défile).
         item(key = "cats") { CategoryPickerPill(chips, selected, D.allChip, Modifier) { open = "cats" } }
-        item(key = "source") { Chip("${D.catalogSourceName(lp?.source ?: CategorySource.PROVIDER)} ▾", lp?.source == CategorySource.GENRES) { open = "source" } }
         if (lp?.source == CategorySource.GENRES) item(key = "combo") { Chip("${D.comboPill} ▾", combo.isNotEmpty()) { open = "combo" } }
         if (combo.isNotEmpty()) item(key = "combo-sel") { Chip(comboLabel(combo), selected == COMBO_KEY) { vm.setCombo(combo) } }
         item(key = "flat") { Chip(D.flatChip, filter.flat) { vm.select(null); vm.setFilter(filter.copy(flat = !filter.flat)) } }
         item(key = "sort") { Chip("${D.catalogSortName(filter.sort)} ▾", filter.sort != CatalogFilter.Sort.entries.first()) { open = "sort" } }
         item(key = "rating") { Chip("${if (filter.minRating == 0) D.anyRating else "★ ${filter.minRating}+"} ▾", filter.minRating != 0) { open = "rating" } }
         item(key = "period") { Chip("${D.periodName(filter.period)} ▾", filter.period != CatalogFilter.Period.entries.first()) { open = "period" } }
+        // Choix Ultra TV / fournisseur : en dernier (peu utilisé ; le tri vient d'abord).
+        item(key = "source") { Chip("${D.catalogSourceName(lp?.source ?: CategorySource.PROVIDER)} ▾", lp?.source == CategorySource.GENRES) { open = "source" } }
     }
     when (open) {
         "cats" -> CategoryPanel(listOf(CategoryChip(ALL_TITLES_KEY, D.allChip, 0)) + chips, selected ?: ALL_TITLES_KEY, { vm.select(it.takeIf { k -> k != ALL_TITLES_KEY }); open = "" }, { open = "" })
@@ -707,11 +710,12 @@ private fun ChoiceBar(vm: CatalogGridViewModel, lp: CatalogLayoutPrefs, filter: 
     val srcReq = remember { FocusRequester() }
     LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 16.design), contentPadding = PaddingValues(start = RowBleed), verticalAlignment = Alignment.CenterVertically) {
         // Catégories du fournisseur ou catégories Ultra TV (genres, nouveautés, décennies… d'après TMDB).
-        item(key = "source", contentType = "pill") { Chip("${D.catalogSourceName(lp.source)} ▾", lp.source == CategorySource.GENRES, m.focusRequester(srcReq)) { open = "source" } }
         if (lp.source == CategorySource.GENRES) item(key = "combo", contentType = "pill") { val cb by vm.combo.collectAsState(); Chip("${D.comboPill} ▾", cb.isNotEmpty()) { open = "combo" } }
         item(key = "sort", contentType = "pill") { Chip("${D.catalogSortName(filter.sort)} ▾", filter.sort != CatalogFilter.Sort.entries.first(), m.focusRequester(sortReq)) { open = "sort" } }
         item(key = "rating", contentType = "pill") { Chip("${if (filter.minRating == 0) D.anyRating else "★ ${filter.minRating}+"} ▾", filter.minRating != 0, m.focusRequester(ratingReq)) { open = "rating" } }
         item(key = "period", contentType = "pill") { Chip("${D.periodName(filter.period)} ▾", filter.period != CatalogFilter.Period.entries.first(), m.focusRequester(periodReq)) { open = "period" } }
+        // Choix Ultra TV / fournisseur : en dernier (peu utilisé ; le tri vient d'abord).
+        item(key = "source", contentType = "pill") { Chip("${D.catalogSourceName(lp.source)} ▾", lp.source == CategorySource.GENRES, m.focusRequester(srcReq)) { open = "source" } }
         item(key = "count", contentType = "count") {
             Text(D.categoriesCount(categoryCount), color = Ux.Text3, fontFamily = Manrope, fontSize = if (touch) 13.sp else 24.spx, maxLines = 1, modifier = Modifier.padding(start = if (touch) 4.dp else 8.design))
         }
