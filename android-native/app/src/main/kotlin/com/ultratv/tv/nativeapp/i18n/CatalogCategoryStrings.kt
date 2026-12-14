@@ -158,3 +158,20 @@ fun DesignStrings.catSection(code: String): String = when {
         11 -> tx(R.string.cat_sec_actors); else -> tx(R.string.cat_sec_genres)
     }
 }
+
+/** Catégories maison du Direct (1.5.50) : chaînes connues, la meilleure copie de chacune. */
+fun DesignStrings.liveUltraName(g: com.ultratv.tv.nativeapp.data.repo.LiveReference.Group): String = when (g) {
+    com.ultratv.tv.nativeapp.data.repo.LiveReference.Group.QC -> tx(R.string.live_u_qc)
+    com.ultratv.tv.nativeapp.data.repo.LiveReference.Group.SPORT_FR -> tx(R.string.live_u_sport_fr)
+    com.ultratv.tv.nativeapp.data.repo.LiveReference.Group.SPORT_EN -> tx(R.string.live_u_sport_en)
+    com.ultratv.tv.nativeapp.data.repo.LiveReference.Group.FILMS_FR -> tx(R.string.live_u_films_fr)
+    com.ultratv.tv.nativeapp.data.repo.LiveReference.Group.FILMS_EN -> tx(R.string.live_u_films_en)
+    com.ultratv.tv.nativeapp.data.repo.LiveReference.Group.NEWS -> tx(R.string.live_u_news)
+    com.ultratv.tv.nativeapp.data.repo.LiveReference.Group.KIDS -> tx(R.string.live_u_kids)
+    com.ultratv.tv.nativeapp.data.repo.LiveReference.Group.DOCS -> tx(R.string.live_u_docs)
+    com.ultratv.tv.nativeapp.data.repo.LiveReference.Group.FRANCE -> tx(R.string.live_u_france)
+    com.ultratv.tv.nativeapp.data.repo.LiveReference.Group.CANADA_EN -> tx(R.string.live_u_canada_en)
+}
+
+/** Menu d'une chaîne : la même chaîne dans d'autres flux du fournisseur (remplacement). */
+val DesignStrings.otherSources: String get() = tx(R.string.live_other_sources)

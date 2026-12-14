@@ -171,3 +171,7 @@ fr|cat_theme_prison
 fr|cat_origin_quebec
 fr|cat_sec_adaptations
 fr|cat_sec_genres
+fr|live_u_qc
+fr|live_u_sport_fr
+fr|live_u_sport_en
+fr|live_u_france

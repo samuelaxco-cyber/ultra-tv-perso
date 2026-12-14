@@ -171,6 +171,13 @@ interface ChannelDao {
     @Query("SELECT * FROM channel WHERE providerId = :pid AND remoteId = :rid LIMIT 1")
     suspend fun byRemoteId(pid: Long, rid: String): ChannelEntity?
 
+    /**
+     * Catégories maison du Direct (1.5.50) : colonnes du rapprochement par nom, JAMAIS l'adresse du flux. Chaînes visibles
+     * du profil, pays de préfixe utiles seulement (Canada, États-Unis, France, Belgique, Suisse, Royaume-Uni) ou sans pays.
+     */
+    @Query("SELECT id, name, title, country, quality, flags, categoryId FROM channel WHERE providerId = :pid AND junk = 0 AND isSeparator = 0 AND (country IS NULL OR country IN ('CA','US','FR','BE','CH','UK','GB')) AND ${Hid.T}")
+    suspend fun ultraCandidates(pid: Long): List<com.ultratv.tv.nativeapp.data.repo.LiveUltra.Cand>
+
     /** Rubrique Sport : chaînes de ces identifiants (non séparateurs, non masquées). À appeler par paquets de 400 au plus. */
     @Query("SELECT * FROM channel WHERE id IN (:ids) AND junk = 0 AND isSeparator = 0 AND ${Hid.T}")
     suspend fun byIds(ids: List<Long>): List<ChannelEntity>

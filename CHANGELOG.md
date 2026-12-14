@@ -4,6 +4,19 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.50] — 2026-12-13 (Android) — Direct : catégories maison des chaînes, meilleure copie et autres sources
+
+### Ajouté
+- Direct (télé et téléphone) : **catégories maison** juste après « Tout » : Québec, Sports FR, Sports EN, Films FR, Films EN, Nouvelles, Jeunesse, Découverte, France, Canada anglais. Seule une catégorie qui a au moins une chaîne apparaît.
+- Une **référence** de chaînes connues (TVA, ICI Télé, Noovo, Télé-Québec, LCN, RDI, RDS, TVA Sports, Super Écran, TSN, Sportsnet, ESPN, beIN, Canal+, Crave, HBO, CNN, BFM TV, Télétoon, Canal D, TF1…) rapproche les chaînes du fournisseur par leur nom, leur pays de préfixe (« CA: », « CA FR: », « FR| ») et, au besoin, la langue (Télétoon français ≠ Télétoon anglais).
+- **Une seule ligne par chaîne, la meilleure copie** : 4K, puis Full HD, puis HD, puis qualité non annoncée, puis SD ; 50/60 images/s et RAW en plus ; copies de secours (BACKUP) et LQ en dernier. Le réglage « Qualité préférée » et les box à mémoire basse plafonnent la 4K.
+- **Autres sources** : dans le menu d'une chaîne (appui long, ou bouton menu), « Autres sources (n) » propose la même chaîne dans les autres flux du fournisseur, de la meilleure à la moins bonne, avec la qualité, le nom d'origine et la catégorie du fournisseur.
+- Le zapping (haut / bas) dans le lecteur suit la liste de la catégorie maison.
+
+### In English
+- Live TV: home-made channel categories (Québec, Sports FR/EN, Movies FR/EN, News, Kids, Discovery, France, English Canada) built from a reference list of known channels.
+- Each channel is shown once, using its best copy (4K > Full HD > HD > unknown > SD; backups last); the other copies are offered under "Other sources".
+
 ## [1.5.49] — 2026-12-13 (Android) — Mise à jour dans l'appli : version 64 bits pour les téléphones
 
 ### Corrigé

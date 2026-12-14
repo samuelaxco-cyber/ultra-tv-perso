@@ -75,6 +75,8 @@ import com.ultratv.tv.nativeapp.ui.common.prettyCategoryName
 import com.ultratv.tv.nativeapp.ui.design.FocusSurface
 import com.ultratv.tv.nativeapp.ui.design.LiveBadge
 import com.ultratv.tv.nativeapp.i18n.liveHeaderCount
+import com.ultratv.tv.nativeapp.i18n.liveUltraName
+import com.ultratv.tv.nativeapp.i18n.otherSources
 import com.ultratv.tv.nativeapp.i18n.nextWord
 import androidx.compose.ui.graphics.luminance
 import com.ultratv.tv.nativeapp.ui.design.designT
@@ -254,7 +256,7 @@ fun LiveScreen(onPlay: (url: String, title: String) -> Unit, vm: LiveViewModel =
                 items(cats.size, key = { catKeys[it] }, contentType = { "cat" }) { ci ->
                     val c = cats[ci]
                     CategoryRow(
-                        label = (if (c.fav) "★ " else "") + when (c.id) { CATEGORY_FAVORITES -> D.catFavorites; CATEGORY_ALL -> D.catAll; else -> prettyCategoryName(c.name.orEmpty()) },
+                        label = (if (c.fav) "★ " else "") + directCategoryLabel(D, c.id, c.name),
                         count = c.count, selected = c.id == selected, locked = c.locked,
                         modifier = if (c.id == selected) Modifier.focusRequester(selectedCatFocus) else Modifier,
                         onFocus = { if (userMoved) vm.selectCategory(c.id) },
@@ -274,7 +276,7 @@ fun LiveScreen(onPlay: (url: String, title: String) -> Unit, vm: LiveViewModel =
                 .onPreviewKeyEvent { e -> if (holdAfterReturn && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && (e.key == androidx.compose.ui.input.key.Key.DirectionUp || e.key == androidx.compose.ui.input.key.Key.DirectionDown)) holdAfterReturn = false; false },
             verticalArrangement = Arrangement.spacedBy(12.design),
         ) {
-            val name = when (selected) { CATEGORY_FAVORITES -> D.catFavorites; CATEGORY_ALL -> D.catAll; else -> prettyCategoryName(current?.name.orEmpty()) }
+            val name = directCategoryLabel(D, selected, current?.name)
             // « <Catégorie> · <N> chaînes » : le nom (tel quel, éventuellement dans une autre écriture) et le compteur (langue
             // de l'interface) sont deux textes distincts — jamais de mélange d'écritures dans une même ligne de texte, le
             // nom long est coupé (…) sans jamais masquer le compteur. Sections affichées seulement s'il y en a plusieurs.
@@ -357,17 +359,30 @@ fun LiveScreen(onPlay: (url: String, title: String) -> Unit, vm: LiveViewModel =
         val isLocked = "${ch.providerId}:${ch.remoteId}" in locked
         var variants by remember(ch.id) { mutableStateOf<List<ChannelEntity>>(emptyList()) }
         var variantPicker by remember(ch.id) { mutableStateOf(false) }
-        LaunchedEffect(ch.id) { variants = vm.variantsOf(ch) }
-        if (variantPicker) com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.otherQualities, variants.map { it.id }.zip(variantLabels(variants.map { it.quality to it.title })), ch.id, { id -> variants.firstOrNull { it.id == id }?.let { play(it, exact = true) }; variantPicker = false; actionsFor = null }, { variantPicker = false })
+        // Autres sources (catégories maison) : la même chaîne dans d'autres flux, la meilleure d'abord.
+        var sources by remember(ch.id) { mutableStateOf<List<ChannelEntity>>(emptyList()) }
+        var sourceLabels by remember(ch.id) { mutableStateOf<List<String>>(emptyList()) }
+        var sourcePicker by remember(ch.id) { mutableStateOf(false) }
+        LaunchedEffect(ch.id) {
+            variants = vm.variantsOf(ch)
+            sources = vm.sourcesOf(ch)
+            if (sources.isNotEmpty()) {
+                val names = vm.liveCategoryNames(ch.providerId)
+                sourceLabels = sourceLabels(sources.map { Triple(it.quality, it.name, names[it.categoryId]) })
+            }
+        }
+        if (sourcePicker) com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.otherSources, sources.map { it.id }.zip(sourceLabels), ch.id, { id -> sources.firstOrNull { it.id == id }?.let { play(it, exact = true) }; sourcePicker = false; actionsFor = null }, { sourcePicker = false })
+        else if (variantPicker) com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.otherQualities, variants.map { it.id }.zip(variantLabels(variants.map { it.quality to it.title })), ch.id, { id -> variants.firstOrNull { it.id == id }?.let { play(it, exact = true) }; variantPicker = false; actionsFor = null }, { variantPicker = false })
         else ModalFocusScope(onBack = { actionsFor = null }, modifier = Modifier.background(Ux.Scrim)) {
             Column(Modifier.clip(RoundedCornerShape(28.design)).background(Ux.SurfaceDeep).padding(48.design), verticalArrangement = Arrangement.spacedBy(16.design)) {
                 Text(ch.title, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 36.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(560.design))
                 PillButton(if (isFav) D.removeFavorite else D.addFavorite, onClick = { vm.toggleFavorite(ch); actionsFor = null }, bg = Ux.Surface2, modifier = Modifier.width(560.design))
                 PillButton(if (isLocked) D.unlockChannel else D.lockChannel, onClick = { vm.toggleLock(ch); actionsFor = null }, bg = Ux.Surface2, modifier = Modifier.width(560.design))
-                if (variants.size > 1) PillButton(D.otherQualities, onClick = { variantPicker = true }, bg = Ux.Surface2, modifier = Modifier.width(560.design))
+                if (sources.size > 1) PillButton(D.otherSources + " (" + com.ultratv.tv.nativeapp.ui.home.formatCount(sources.size - 1, D.locale) + ")", onClick = { sourcePicker = true }, bg = Ux.Surface2, modifier = Modifier.width(560.design))
+                else if (variants.size > 1) PillButton(D.otherQualities, onClick = { variantPicker = true }, bg = Ux.Surface2, modifier = Modifier.width(560.design))
                 // Ordre personnel du profil : pas dans « Tout » (liste mélangée de toutes les catégories) ni sous un filtre de langue
                 // (le rang d'un déplacement serait faussé par les chaînes masquées).
-                if (selected != CATEGORY_ALL && langView.useLang == 0) {
+                if (selected != CATEGORY_ALL && !com.ultratv.tv.nativeapp.data.repo.LiveUltra.isUltra(selected) && langView.useLang == 0) {
                     PillButton(orderStrings.move, onClick = { vm.startMove(ch); actionsFor = null }, bg = Ux.Surface2, modifier = Modifier.width(560.design))
                     if (selected in customScopes) PillButton(orderStrings.reset, onClick = { vm.resetOrder(); actionsFor = null }, bg = Ux.Surface2, modifier = Modifier.width(560.design))
                 }
@@ -803,6 +818,18 @@ internal fun durationText(D: DesignStrings, ms: Long): String {
 
 private fun qualityName(q: Int) = com.ultratv.tv.nativeapp.data.quality.MeasuredQuality.label(q) ?: "—"
 
+/** Nom affiché d'une entrée de la colonne des catégories : Favoris, Tout, catégorie maison, ou nom du fournisseur. */
+internal fun directCategoryLabel(D: DesignStrings, id: String, name: String?): String = when {
+    id == CATEGORY_FAVORITES -> D.catFavorites
+    id == CATEGORY_ALL -> D.catAll
+    com.ultratv.tv.nativeapp.data.repo.LiveUltra.isUltra(id) -> com.ultratv.tv.nativeapp.data.repo.LiveUltra.groupOf(id)?.let { D.liveUltraName(it) } ?: prettyCategoryName(name.orEmpty())
+    else -> prettyCategoryName(name.orEmpty())
+}
+
+/** Libellés de « Autres sources » : « Full HD · CA FR: RDS HD · Canada Sports » (catégorie du fournisseur si connue). */
+internal fun sourceLabels(v: List<Triple<Int, String, String?>>): List<String> =
+    v.map { (q, raw, cat) -> qualityName(q) + " · " + raw.trim() + (cat?.takeIf { it.isNotBlank() }?.let { " · " + prettyCategoryName(it) } ?: "") }
+
 /** Libellés de « Autres qualités » (« HD · M6 », « — · M6 » si la qualité est inconnue) : peuvent se répéter, jamais une clé de liste brute. */
 internal fun variantLabels(v: List<Pair<Int, String>>): List<String> = v.map { (q, title) -> qualityName(q) + " · " + title }
 
@@ -848,7 +875,7 @@ private fun MobileLiveLayout(
     selectedChannel: ChannelEntity?, onTapChannel: (ChannelEntity) -> Unit, onWatch: (ChannelEntity) -> Unit, onActions: (ChannelEntity) -> Unit,
 ) {
     val current = cats.firstOrNull { it.id == selected }
-    val name = when (selected) { CATEGORY_FAVORITES -> D.catFavorites; CATEGORY_ALL -> D.catAll; else -> prettyCategoryName(current?.name.orEmpty()) }
+    val name = directCategoryLabel(D, selected, current?.name)
     val shown = selectedChannel ?: channels.itemSnapshotList.firstOrNull { it?.isSeparator == false }
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.then(if (twoPane) Modifier.width(420.dp) else Modifier.weight(1f)).fillMaxHeight().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -858,7 +885,7 @@ private fun MobileLiveLayout(
                     com.ultratv.tv.nativeapp.ui.mobile.SearchAction()
                 }
             }
-            val chipLabel = { c: DirectCategory -> (if (c.fav) "★ " else "") + (if (c.locked) "🔒 " else "") + when (c.id) { CATEGORY_FAVORITES -> D.catFavorites; CATEGORY_ALL -> D.catAll; else -> prettyCategoryName(c.name.orEmpty()) } }
+            val chipLabel = { c: DirectCategory -> (if (c.fav) "★ " else "") + (if (c.locked) "🔒 " else "") + directCategoryLabel(D, c.id, c.name) }
             if (twoPane) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.heightIn(max = 120.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 cats.forEach { c -> CatChip(chipLabel(c), c.id == selected) { onSelect(c.id) } }
             } else androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

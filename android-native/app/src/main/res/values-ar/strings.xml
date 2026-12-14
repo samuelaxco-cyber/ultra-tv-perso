@@ -2265,6 +2265,17 @@
     <string name="cat_with_actor">بطولة %1$s</string>
     <string name="cat_also_on">متوفر أيضًا على %1$s</string>
     <string name="cat_panel_title">كل الفئات</string>
+    <string name="live_u_qc">كيبيك</string>
+    <string name="live_u_sport_fr">رياضة FR</string>
+    <string name="live_u_sport_en">رياضة EN</string>
+    <string name="live_u_films_fr">أفلام FR</string>
+    <string name="live_u_films_en">أفلام EN</string>
+    <string name="live_u_news">أخبار</string>
+    <string name="live_u_kids">أطفال</string>
+    <string name="live_u_docs">اكتشاف</string>
+    <string name="live_u_france">فرنسا</string>
+    <string name="live_u_canada_en">كندا الناطقة بالإنجليزية</string>
+    <string name="live_other_sources">مصادر أخرى</string>
     <string name="cat_sec_lists">اكتشف</string>
     <string name="cat_sec_years">السنوات الأخيرة</string>
     <string name="cat_sec_prizes">الجوائز</string>

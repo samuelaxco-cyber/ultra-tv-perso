@@ -2218,6 +2218,17 @@
     <string name="cat_with_actor">With %1$s</string>
     <string name="cat_also_on">Also on %1$s</string>
     <string name="cat_panel_title">All categories</string>
+    <string name="live_u_qc">Québec</string>
+    <string name="live_u_sport_fr">Sports FR</string>
+    <string name="live_u_sport_en">Sports EN</string>
+    <string name="live_u_films_fr">Movies FR</string>
+    <string name="live_u_films_en">Movies EN</string>
+    <string name="live_u_news">News</string>
+    <string name="live_u_kids">Kids</string>
+    <string name="live_u_docs">Discovery</string>
+    <string name="live_u_france">France</string>
+    <string name="live_u_canada_en">English Canada</string>
+    <string name="live_other_sources">Other sources</string>
     <string name="cat_sec_lists">Discover</string>
     <string name="cat_sec_years">Recent years</string>
     <string name="cat_sec_prizes">Awards</string>

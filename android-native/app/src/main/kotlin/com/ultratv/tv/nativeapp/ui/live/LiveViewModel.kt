@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -102,7 +103,7 @@ class LiveViewModel @Inject constructor(
     fun selectCategory(id: String) { _selected.value = id; if (id != CATEGORY_ALL) landing.edit().putString("last", id).apply() }
 
     /** Favoris, Tout, puis les catégories NON vides avec leur compteur réel (SQL, servi par l'index). */
-    val categories: StateFlow<List<DirectCategory>> = combine(pid, hiddenStore.hidden, favCats.keys) { id, hidden, fk -> Triple(id, hidden, fk) }
+    private val providerCategories: Flow<List<DirectCategory>> = combine(pid, hiddenStore.hidden, favCats.keys) { id, hidden, fk -> Triple(id, hidden, fk) }
         .flatMapLatest { (id, hidden, fk) ->
             if (id == null) flowOf(emptyList())
             else combine(
@@ -113,6 +114,31 @@ class LiveViewModel @Inject constructor(
                 buildDirectCategories(cats, counts, favCount, id, hidden, FavoriteCategoriesStore.idsOf(fk, id, "LIVE"))
             }
         }
+
+    /** Catégories maison recalculées : fin de synchro, chaînes modifiées hors synchro (voir [allInvalidations]). */
+    private val ultraTick = MutableStateFlow(0)
+
+    /**
+     * Catégories maison du Direct (1.5.50) : Québec, Sports FR / EN, Films… Une seule ligne par chaîne connue de la
+     * référence ([com.ultratv.tv.nativeapp.data.repo.LiveReference]), sa meilleure copie ; les autres copies sont ses
+     * « autres sources ». Calcul hors thread principal, sur les colonnes du nom seulement.
+     */
+    val ultra: StateFlow<UltraLive> = combine(
+        pid, hiddenStore.hidden, profiles.currentId, ultraTick, prefs.flow.map { it.preferredQuality }.distinctUntilChanged(),
+    ) { id, hidden, _, _, q -> Triple(id, hidden, q) }
+        .mapLatest { (id, hidden, q) -> if (id == null) UltraLive.EMPTY else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { loadUltra(id, hidden, q) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UltraLive.EMPTY)
+
+    private suspend fun loadUltra(id: Long, hidden: Set<String>, pref: String): UltraLive {
+        val cap = com.ultratv.tv.nativeapp.data.repo.LiveUltra.capOf(effectiveQualityPref(pref, adaptive.state.value.auto.lowRam))
+        val res = com.ultratv.tv.nativeapp.data.repo.LiveUltra.build(channelDao.ultraCandidates(id), cap) { cat -> "LIVE:$id:$cat" in hidden }
+        val byId = res.groups.flatMap { it.second }.distinct().chunked(400).flatMap { channelDao.byIds(it) }.associateBy { it.id }
+        val lists = res.groups.associate { (g, l) -> com.ultratv.tv.nativeapp.data.repo.LiveUltra.categoryId(g) to l.mapNotNull { byId[it] } }
+        return UltraLive(res, lists.filterValues { it.isNotEmpty() })
+    }
+
+    /** Favoris, Tout, les catégories maison, puis celles du fournisseur. */
+    val categories: StateFlow<List<DirectCategory>> = combine(providerCategories, ultra) { base, u -> withUltraCategories(base, u) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val selectedCategory: StateFlow<String> = combine(_selected, categories) { sel, cats -> sel ?: pickLanding(cats, landing.getString("last", null)) }
@@ -150,7 +176,7 @@ class LiveViewModel @Inject constructor(
     /** « Déplacer » : la liste affichée (catégorie ou favoris, pas « Tout ») devient modifiable. */
     fun startMove(channel: ChannelEntity) {
         val scope = selectedCategory.value
-        if (scope == CATEGORY_ALL) return
+        if (scope == CATEGORY_ALL || com.ultratv.tv.nativeapp.data.repo.LiveUltra.isUltra(scope)) return
         viewModelScope.launch {
             moveLock.withLock {
                 movePid = channel.providerId
@@ -191,7 +217,7 @@ class LiveViewModel @Inject constructor(
     /** « Réinitialiser l'ordre » de la liste affichée (catégorie ou favoris) : retour à l'ordre naturel. */
     fun resetOrder() {
         val scope = selectedCategory.value
-        if (scope == CATEGORY_ALL) return
+        if (scope == CATEGORY_ALL || com.ultratv.tv.nativeapp.data.repo.LiveUltra.isUltra(scope)) return
         val id = providers.value.let { ps -> (ps.firstOrNull { it.active } ?: ps.firstOrNull())?.id } ?: return
         viewModelScope.launch { channelOrder.reset(id, scope); com.ultratv.tv.nativeapp.data.config.DisplayPrefsEvents.changed(id) }
     }
@@ -205,6 +231,7 @@ class LiveViewModel @Inject constructor(
         .flatMapLatest { arr ->
             @Suppress("UNCHECKED_CAST") val id = arr[0] as Long?; val cat = arr[1] as String; val hidden = arr[2] as Set<String>; val lv = arr[3] as com.ultratv.tv.nativeapp.data.repo.LangView; val custom = arr[6] as Set<String>; val ss = arr[7] as com.ultratv.tv.nativeapp.data.repo.ChannelOrderRepository.SortSettings; val profileId = profiles.currentIdNow
             if (id == null) flowOf(PagingData.empty())
+            else if (com.ultratv.tv.nativeapp.data.repo.LiveUltra.isUltra(cat)) ultra.map { u -> PagingData.from(lv.filter(u.lists[cat].orEmpty()) { it.lang }) }
             else Pager(com.ultratv.tv.nativeapp.data.repo.PagingMemory.config(40, 24, 60)) {
                 when {
                     cat == CATEGORY_FAVORITES -> if (com.ultratv.tv.nativeapp.data.repo.ChannelOrder.FAVORITES_SCOPE in custom) channelDao.pagedFavoritesOrdered(id, lv.useLang, lv.langs, profiles.currentIdNow)
@@ -281,7 +308,7 @@ class LiveViewModel @Inject constructor(
     init {
         // Base migrée depuis la version 17 : l'ordre précalculé est rempli en tâche de fond (sans effet sinon).
         viewModelScope.launch { ranked.collect { if (!it) backfill.ensure() } }
-        viewModelScope.launch { allInvalidations.collect { allSource?.invalidate() } }
+        viewModelScope.launch { allInvalidations.collect { allSource?.invalidate(); ultraTick.value++ } }
         viewModelScope.launch { visibleIds.debounce(120).collect { loadNowNext(it) } }
         viewModelScope.launch { while (true) { delay(60_000); loadNowNext(visibleIds.value) } }
         // Lien `ultratv://live?category=…` (Kairo) : catégorie appliquée une fois les catégories connues, sinon ignorée.
@@ -340,6 +367,20 @@ class LiveViewModel @Inject constructor(
     suspend fun variantsOf(c: ChannelEntity): List<ChannelEntity> =
         channelDao.variantsOf(c.providerId, c.title, c.lang).takeIf { v -> v.size > 1 && v.any { it.id == c.id } }.orEmpty()
 
+    /**
+     * Autres copies de la même chaîne (même chaîne de la référence, autre flux ou autre catégorie du fournisseur), de la
+     * meilleure à la moins bonne, la chaîne elle-même comprise ; vide si elle n'a qu'une copie ou n'est pas reconnue.
+     */
+    suspend fun sourcesOf(c: ChannelEntity): List<ChannelEntity> {
+        val ids = ultra.value.result.sources[c.id]?.takeIf { it.size > 1 } ?: return emptyList()
+        val byId = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ids.chunked(400).flatMap { channelDao.byIds(it) } }.associateBy { it.id }
+        return ids.mapNotNull { byId[it] }.takeIf { it.size > 1 }.orEmpty()
+    }
+
+    /** Noms des catégories du fournisseur (étiquettes des autres sources). */
+    suspend fun liveCategoryNames(pid: Long): Map<String, String> =
+        catalog.categories(pid, "LIVE").first().associate { it.remoteId to it.name }
+
     /** Variante à lancer selon la qualité préférée (réglage) ; la chaîne choisie telle quelle si rien ne correspond. */
     private suspend fun preferredVariant(c: ChannelEntity): ChannelEntity {
         val raw = prefs.flow.first().preferredQuality
@@ -373,7 +414,8 @@ class LiveViewModel @Inject constructor(
                         val rank = channelDao.rankAllLegacy(channel.providerId, channel.id)
                         channelDao.windowAllLegacy(channel.providerId, 401, (rank - 200).coerceAtLeast(0))
                     }
-                    else -> {
+                    else -> if (com.ultratv.tv.nativeapp.data.repo.LiveUltra.isUltra(cat)) ultra.value.lists[cat].orEmpty()
+                    else {
                         channelOrder.categoryWindow(channel.providerId, cat, channel, 401)
                     }
                 }
@@ -409,6 +451,22 @@ fun buildDirectCategories(
     ) { it.id }
     val total = visible.sumOf { it.count }
     return listOf(DirectCategory(CATEGORY_FAVORITES, null, favCount), DirectCategory(CATEGORY_ALL, null, total)) + visible
+}
+
+/** Catégories maison calculées : résultat du rapprochement et chaînes affichées de chaque catégorie. */
+data class UltraLive(val result: com.ultratv.tv.nativeapp.data.repo.LiveUltra.Result, val lists: Map<String, List<ChannelEntity>>) {
+    companion object { val EMPTY = UltraLive(com.ultratv.tv.nativeapp.data.repo.LiveUltra.Result.EMPTY, emptyMap()) }
+}
+
+/** Insère les catégories maison non vides après « Favoris » et « Tout » (rien si la source n'a aucune catégorie). */
+fun withUltraCategories(base: List<DirectCategory>, u: UltraLive): List<DirectCategory> {
+    if (base.isEmpty() || u.lists.isEmpty()) return base
+    val head = base.takeWhile { it.id == CATEGORY_FAVORITES || it.id == CATEGORY_ALL }
+    val ultra = com.ultratv.tv.nativeapp.data.repo.LiveReference.Group.entries.mapNotNull { g ->
+        val id = com.ultratv.tv.nativeapp.data.repo.LiveUltra.categoryId(g)
+        u.lists[id]?.takeIf { it.isNotEmpty() }?.let { DirectCategory(id, null, it.size) }
+    }
+    return head + ultra + base.drop(head.size)
 }
 
 /** Catégorie demandée par lien : seulement une catégorie visible (non masquée), non vide et non verrouillée. */
