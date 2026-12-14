@@ -646,7 +646,6 @@
   "DesignStrings/CatalogCategoryStringsKt.getComboPill()": "دمج",
   "DesignStrings/CatalogCategoryStringsKt.getCatPanelTitle()": "كل الفئات",
   "DesignStrings/CatalogCategoryStringsKt.getCatMenuHint()": "اختر فئة واحدة، أو عدة فئات لدمجها (كندا + أكشن = عناوين أكشن كندية).",
-  "DesignStrings/CatalogCategoryStringsKt.getCatMenuRows()": "صفوف حسب الفئة",
   "DesignStrings/CatalogCategoryStringsKt.getOtherSources()": "مصادر أخرى",
   "DesignStrings/CatalogCategoryStringsKt.liveUltraName(CANADA_EN)": "كندا الناطقة بالإنجليزية",
   "DesignStrings/CatalogCategoryStringsKt.liveUltraName(DOCS)": "اكتشاف",

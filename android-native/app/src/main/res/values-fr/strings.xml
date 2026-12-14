@@ -2204,7 +2204,6 @@
     <string name="cat_with_actor">Avec %1$s</string>
     <string name="cat_also_on">Aussi sur %1$s</string>
     <string name="cat_panel_title">Toutes les catégories</string>
-    <string name="cat_menu_rows">Rangées par catégorie</string>
     <string name="cat_menu_hint">Choisis une catégorie, ou plusieurs pour les combiner (Canada + Action = titres canadiens d\'action).</string>
     <string name="live_u_qc">Québec</string>
     <string name="live_u_sport_fr">Sports FR</string>

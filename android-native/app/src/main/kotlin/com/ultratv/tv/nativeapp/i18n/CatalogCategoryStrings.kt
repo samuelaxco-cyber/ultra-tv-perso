@@ -176,6 +176,5 @@ fun DesignStrings.liveUltraName(g: com.ultratv.tv.nativeapp.data.repo.LiveRefere
 /** Menu d'une chaîne : la même chaîne dans d'autres flux du fournisseur (remplacement). */
 val DesignStrings.otherSources: String get() = tx(R.string.live_other_sources)
 
-/** Bouton unique des catégories (1.5.52) : vue en rangées (une par catégorie) et phrase d'aide du panneau. */
-val DesignStrings.catMenuRows: String get() = tx(R.string.cat_menu_rows)
+/** Bouton unique des catégories (1.5.52) : phrase d'aide du panneau. */
 val DesignStrings.catMenuHint: String get() = tx(R.string.cat_menu_hint)

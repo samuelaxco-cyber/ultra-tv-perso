@@ -4,6 +4,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.53] — 2026-12-13 (Android) — Catégories : plus de « Rangées par catégorie » ni « Tous les titres »
+
+### Modifié
+- Panneau des catégories (Films / Séries) : les boutons « Rangées par catégorie » et « Tous les titres » sont retirés. Aucune catégorie choisie = tout le catalogue, c'est implicite.
+- Pour revenir à tout voir : décocher la catégorie (Ultra TV : s'applique tout de suite, ou « Effacer »), ou réappuyer sur la catégorie ouverte (fournisseur).
+
+### In English
+- Category panel: "Rows by category" and "All titles" removed; no category selected means everything. Untick the category (or tap the open one again) to see everything.
+
 ## [1.5.52] — 2026-12-13 (Android) — Films / Séries : un seul bouton pour les catégories
 
 ### Modifié

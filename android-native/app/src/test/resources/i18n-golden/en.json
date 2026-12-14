@@ -646,7 +646,6 @@
   "DesignStrings/CatalogCategoryStringsKt.getComboPill()": "Combine",
   "DesignStrings/CatalogCategoryStringsKt.getCatPanelTitle()": "All categories",
   "DesignStrings/CatalogCategoryStringsKt.getCatMenuHint()": "Pick one category, or several to combine them (Canada + Action = Canadian action titles).",
-  "DesignStrings/CatalogCategoryStringsKt.getCatMenuRows()": "Rows by category",
   "DesignStrings/CatalogCategoryStringsKt.getOtherSources()": "Other sources",
   "DesignStrings/CatalogCategoryStringsKt.liveUltraName(CANADA_EN)": "English Canada",
   "DesignStrings/CatalogCategoryStringsKt.liveUltraName(DOCS)": "Discovery",

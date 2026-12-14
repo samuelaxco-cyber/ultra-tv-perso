@@ -2265,7 +2265,6 @@
     <string name="cat_with_actor">بطولة %1$s</string>
     <string name="cat_also_on">متوفر أيضًا على %1$s</string>
     <string name="cat_panel_title">كل الفئات</string>
-    <string name="cat_menu_rows">صفوف حسب الفئة</string>
     <string name="cat_menu_hint">اختر فئة واحدة، أو عدة فئات لدمجها (كندا + أكشن = عناوين أكشن كندية).</string>
     <string name="live_u_qc">كيبيك</string>
     <string name="live_u_sport_fr">رياضة FR</string>

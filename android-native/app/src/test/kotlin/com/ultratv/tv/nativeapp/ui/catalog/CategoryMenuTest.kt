@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -27,8 +28,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Bouton unique des catégories (1.5.52) : un seul panneau pour la source (Ultra TV / fournisseur), « Tous »,
- * « Tous les titres », « Combiner » et les catégories. Rendu écrit en PNG (build/outputs/ui-v2).
+ * Bouton unique des catégories (1.5.52) : un seul panneau pour la source (Ultra TV / fournisseur) et les catégories
+ * (cochées une ou plusieurs ; aucune = tout). Rendu écrit en PNG (build/outputs/ui-v2).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -45,7 +46,7 @@ class CategoryMenuTest {
         I18n.init(ApplicationProvider.getApplicationContext())
         rule.setContent {
             CompositionLocalProvider(LocalDs provides designStringsFor(AppLang.French), LocalStrings provides stringsFor(AppLang.French), LocalTouch provides true) {
-                CategoryMenuContent(chips, selected, false, source, emptySet(), "Rangées par catégorie", act, onClose)
+                CategoryMenuContent(chips, selected, false, source, emptySet(), act, onClose)
             }
         }
         rule.waitForIdle()
@@ -59,7 +60,7 @@ class CategoryMenuTest {
 
     @Test fun deuxCategoriesCochees_seCombinent() {
         val combos = mutableListOf<Set<String>>(); val picks = mutableListOf<String?>(); var closed = 0
-        render("ACTION", CategorySource.GENRES, CategoryMenuActions({}, { picks += it }, {}, { combos += it }, { flowOf(it.size * 10) })) { closed++ }
+        render("ACTION", CategorySource.GENRES, CategoryMenuActions({}, { picks += it }, { combos += it }, { flowOf(it.size * 10) })) { closed++ }
         shot("category-menu-phone")
         tap("Drame · 250"); tap("Comédie · 180"); tap("Action · 300")        // Action était cochée (catégorie en cours) : décochée
         shot("category-menu-combine-phone")
@@ -71,7 +72,7 @@ class CategoryMenuTest {
 
     @Test fun uneCategorieCochee_sOuvre() {
         val picks = mutableListOf<String?>(); val combos = mutableListOf<Set<String>>()
-        render(null, CategorySource.GENRES, CategoryMenuActions({}, { picks += it }, {}, { combos += it }, { flowOf(it.size * 10) })) {}
+        render(null, CategorySource.GENRES, CategoryMenuActions({}, { picks += it }, { combos += it }, { flowOf(it.size * 10) })) {}
         tap("Drame · 250"); tap("Voir 10 titres")
         assertEquals(listOf<String?>("DRAMA"), picks)
         assertEquals(emptyList<Set<String>>(), combos)
@@ -79,8 +80,16 @@ class CategoryMenuTest {
 
     @Test fun fournisseur_unAppuiOuvre() {
         val picks = mutableListOf<String?>()
-        render(null, CategorySource.PROVIDER, CategoryMenuActions({}, { picks += it }, {}, {}, { flowOf(0) })) {}
+        render(null, CategorySource.PROVIDER, CategoryMenuActions({}, { picks += it }, {}, { flowOf(0) })) {}
         tap("Drame · 250")
         assertEquals(listOf<String?>("DRAMA"), picks)
+    }
+
+    @Test fun decocherLaDerniere_revientATout() {
+        val picks = mutableListOf<String?>()
+        render("ACTION", CategorySource.GENRES, CategoryMenuActions({}, { picks += it }, {}, { flowOf(it.size * 10) })) {}
+        assertEquals(0, rule.onAllNodesWithText("Tous les titres", substring = true).fetchSemanticsNodes().size)
+        tap("Action · 300")
+        assertEquals(listOf<String?>(null), picks)
     }
 }

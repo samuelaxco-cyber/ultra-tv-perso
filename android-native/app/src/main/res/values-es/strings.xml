@@ -2196,7 +2196,6 @@
     <string name="cat_with_actor">Con %1$s</string>
     <string name="cat_also_on">También en %1$s</string>
     <string name="cat_panel_title">Todas las categorías</string>
-    <string name="cat_menu_rows">Filas por categoría</string>
     <string name="cat_menu_hint">Elige una categoría, o varias para combinarlas (Canadá + Acción = títulos canadienses de acción).</string>
     <string name="live_u_qc">Quebec</string>
     <string name="live_u_sport_fr">Deportes FR</string>
