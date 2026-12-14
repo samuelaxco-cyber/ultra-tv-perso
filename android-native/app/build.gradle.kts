@@ -338,12 +338,13 @@ dependencies {
 
 // Tas des tests : 2 Go par défaut (à 512 Mo, défaut de Gradle, la suite complète finit en OutOfMemoryError sous JDK 17,
 // celui de la CI) ; JVM de test renouvelée tous les 400 tests, filet contre les fuites cumulées de Robolectric (à 800,
-// la 1.5.47 saturait les 2 Go vers le 750e test : la JVM tournait en ramasse-miettes sans fin au lieu d'échouer).
+// la 1.5.47 saturait les 2 Go vers le 750e test : la JVM tournait en ramasse-miettes sans fin au lieu d'échouer ;
+// à 400, la 1.5.52 l'a refait avec une classe de rendu de plus : 200 laisse de la marge).
 // Appareil faible simulé pour le banc du guide : `-PtestHeap=192m` (remplace le tas par défaut) et `-PtestCpus=2`
 // (cœurs visibles de la JVM).
 tasks.withType<Test>().configureEach {
     maxHeapSize = (findProperty("testHeap") as String?) ?: "2g"
-    forkEvery = 400
+    forkEvery = 200
     (findProperty("testCpus") as String?)?.let { jvmArgs("-XX:ActiveProcessorCount=$it") }
 }
 

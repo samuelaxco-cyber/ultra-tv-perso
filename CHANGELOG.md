@@ -4,6 +4,20 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.52] — 2026-12-13 (Android) — Films / Séries : un seul bouton pour les catégories
+
+### Modifié
+- Films et Séries (télé et téléphone) : **un seul bouton** « ☰ … ▾ » remplace les boutons séparés (catégorie, « Combiner », « Tous / Tous les titres », « Catégories Ultra TV / du fournisseur »). Il affiche ce qu'on regarde (« Action · 300 », « Drame + Comédie · 20 », « Tous les titres ») ou « Catégories ».
+- Son panneau regroupe tout : en haut, Catégories du fournisseur / Ultra TV ; puis « Rangées par catégorie » (l'accueil en rangées, ancien « Tous ») et « Tous les titres » (une seule grille) ; puis toutes les catégories par famille.
+- **Combiner sans mode à part** : dans les catégories Ultra TV, on coche une ou plusieurs catégories (✓) ; « Voir n titres » ouvre la catégorie, ou la combinaison s'il y en a plusieurs (familles différentes : ET ; même famille : OU). Une phrase l'explique en haut. Catégories du fournisseur : un appui ouvre la catégorie.
+- Mode liste (catégories à gauche) : « Tous les titres » n'apparaît plus, c'était la même chose que « Tous les films / séries ».
+- La rangée de tri ne garde que le tri, la note et la période.
+- Tests : la machine de test redémarre tous les 200 tests (au lieu de 400) ; avec une classe de rendu de plus, elle saturait sa mémoire et la suite tournait sans fin.
+
+### In English
+- Movies / Series: one category button replaces four; its panel holds the source, row/grid views and every category.
+- Combining no longer needs a separate mode: tick one or more Ultra TV categories, then "See n titles".
+
 ## [1.5.51] — 2026-12-13 (Android) — Films / Séries : le tri d'abord
 
 ### Modifié

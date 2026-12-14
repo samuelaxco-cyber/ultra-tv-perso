@@ -2218,6 +2218,8 @@
     <string name="cat_with_actor">With %1$s</string>
     <string name="cat_also_on">Also on %1$s</string>
     <string name="cat_panel_title">All categories</string>
+    <string name="cat_menu_rows">Rows by category</string>
+    <string name="cat_menu_hint">Pick one category, or several to combine them (Canada + Action = Canadian action titles).</string>
     <string name="live_u_qc">Québec</string>
     <string name="live_u_sport_fr">Sports FR</string>
     <string name="live_u_sport_en">Sports EN</string>

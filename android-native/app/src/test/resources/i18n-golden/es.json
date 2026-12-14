@@ -645,6 +645,8 @@
   "DesignStrings/CatalogCategoryStringsKt.getComboHint()": "Canadá + Acción: títulos canadienses de acción. Dos países: uno u otro.",
   "DesignStrings/CatalogCategoryStringsKt.getComboPill()": "Combinar",
   "DesignStrings/CatalogCategoryStringsKt.getCatPanelTitle()": "Todas las categorías",
+  "DesignStrings/CatalogCategoryStringsKt.getCatMenuHint()": "Elige una categoría, o varias para combinarlas (Canadá + Acción = títulos canadienses de acción).",
+  "DesignStrings/CatalogCategoryStringsKt.getCatMenuRows()": "Filas por categoría",
   "DesignStrings/CatalogCategoryStringsKt.getOtherSources()": "Otras fuentes",
   "DesignStrings/CatalogCategoryStringsKt.liveUltraName(CANADA_EN)": "Canadá anglófono",
   "DesignStrings/CatalogCategoryStringsKt.liveUltraName(DOCS)": "Descubrimiento",
