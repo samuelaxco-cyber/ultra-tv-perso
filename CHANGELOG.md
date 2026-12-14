@@ -4,6 +4,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.54] — 2026-12-13 (Android) — Films / Séries : la télé reprend l'écran du téléphone
+
+### Modifié
+- Films et Séries sur la télé : même écran que sur le téléphone. En haut, « ☰ Catégories », puis les sélecteurs Tri ▾, Note ▾ et Période ▾ (OK ouvre la liste des choix) ; dessous, une rangée par catégorie avec « Voir tout » ; une catégorie choisie ouvre la grille d'affiches.
+- Retirés sur la télé : le mode « liste » (catégories en colonne à gauche, qui était la disposition par défaut sans réglage pour en changer) et la grande affiche « À la une » de Films / Séries.
+
+### In English
+- Movies / Series on TV now use the phone layout: "☰ Categories", Sort / Rating / Period selectors, one row per category with "See all", a poster grid once a category is chosen. The TV-only list layout and featured hero are gone.
+
 ## [1.5.53] — 2026-12-13 (Android) — Catégories : plus de « Rangées par catégorie » ni « Tous les titres »
 
 ### Modifié

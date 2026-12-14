@@ -428,7 +428,8 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
         // « Tout voir » d'une bibliothèque : on arrive directement sur cette bibliothèque (catégorie du serveur).
         CatalogSourceChoice.pendingCategory.value?.let { vm.select(it); CatalogSourceChoice.pendingCategory.value = null }
     }
-    LaunchedEffect(touch) { vm.setSplitCapable(!touch) }
+    // Télé = téléphone (demande du 13 déc.) : plus de mode « liste » (catégories en colonne) ni d'affiche « À la une ».
+    LaunchedEffect(Unit) { vm.setSplitCapable(false) }
     val D = LocalDs.current
     val chipsOrNull by vm.chips.collectAsState()
     val chips = chipsOrNull.orEmpty()
@@ -441,18 +442,14 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
     val langView by vm.langView.collectAsState()
     val langCounts by vm.langCounts.collectAsState()
     var langPanel by remember { mutableStateOf(false) }
-    val split = !touch && lp?.layout == CatalogLayout.SPLIT
-    val title = if (split) D.catalogCategoriesTitle(kind == CatalogKind.MOVIES) else if (kind == CatalogKind.MOVIES) D.moviesTitle else D.seriesTitle
+    val title = if (kind == CatalogKind.MOVIES) D.moviesTitle else D.seriesTitle
     val detecting = lp?.source == CategorySource.GENRES && progress?.let { it.done < it.total } == true
 
     val widthDp = com.ultratv.tv.nativeapp.ui.common.LocalUiWidthDp.current
-    val listReq = remember { FocusRequester() }
-    // TV, rangées, vue « Tous » sans filtre : onglets + hero + rangées (pleine largeur, voir CatalogV2).
-    val heroMode = !touch && !split && chipsOrNull != null && lp != null && chips.isNotEmpty() && selected == null && !filter.narrows
     com.ultratv.tv.nativeapp.ui.mobile.TouchRefresh {
-    if (heroMode) CatalogHeroHost(vm, kind, chips, filter, detecting, progress, onOpen) else Column(
+    Column(
         Modifier.fillMaxSize().then(if (touch) Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp) else Modifier.padding(start = 72.design, end = 96.design, top = 54.design)),
-        verticalArrangement = Arrangement.spacedBy(if (touch) 12.dp else if (split) 20.design else 32.design),
+        verticalArrangement = Arrangement.spacedBy(if (touch) 12.dp else 28.design),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = if (touch) 28.sp else 48.spx, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
@@ -467,35 +464,11 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
                 if (touch) com.ultratv.tv.nativeapp.ui.mobile.SearchAction(onClick = openSearch) else SearchChip(openSearch)
             }
         }
-        // Mode liste (catégories en colonne) : barre de choix au-dessus. En mode rangées, les filtres sont plus bas : la
-        // barre ici les affichait une seconde fois (tri en double au-dessus et au-dessous des catégories).
-        if (split) lp?.let { ChoiceBar(vm, it, filter, split, touch, chips.size, listReq) }
         if (detecting && !touch) Text(D.genreHint, color = Ux.Text3, fontFamily = Manrope, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (!split && touch) TouchFilterRow(vm, chips, selected, filter)
-        else if (!split) {
-        CategoryMenuButton(vm, chips, selected, filter)
-        // Tri et filtres : Tri · Note minimale · Période. Un filtre actif sur « Tous » affiche la grille filtrée.
-        LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 14.design), contentPadding = PaddingValues(start = RowBleed)) {
-            items(CatalogFilter.Sort.entries, key = { "s-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.catalogSortName(o), filter.sort == o) { vm.setFilter(filter.copy(sort = o)) } }
-            items(CatalogFilter.RATINGS, key = { "r-$it" }, contentType = { "chip" }) { r -> Chip(if (r == 0) D.anyRating else "★ $r+", filter.minRating == r) { vm.setFilter(filter.copy(minRating = r)) } }
-            items(CatalogFilter.Period.entries, key = { "p-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.periodName(o), filter.period == o) { vm.setFilter(filter.copy(period = o)) } }
-        }
-        }
+        // Même barre partout : ☰ Catégories · Tri ▾ · Note ▾ · Période ▾. Un filtre actif sur « Tous » affiche la grille filtrée.
+        FilterRow(vm, chips, selected, filter)
         // Chargement : squelette de rangées à taille fixe (la mise en page ne saute plus quand les données arrivent).
         if (chipsOrNull == null || lp == null) { RowsSkeleton(touch); return@Column }
-        if (split) {
-            if (chips.isEmpty()) {
-                if (detecting) Text(D.catalogEmptyDetecting, color = Ux.Text3, fontFamily = Manrope, fontSize = 24.spx, maxLines = 2)
-                else if (!com.ultratv.tv.nativeapp.ui.common.NoDataStateCard()) Text(if (kind == CatalogKind.MOVIES) D.noMovies else D.noSeries, color = Ux.Text3, fontFamily = Manrope, fontSize = 24.spx, maxLines = 2)
-                return@Column
-            }
-            SplitBody(
-                vm = vm, chips = chips, selected = selected, items = items, listReq = listReq, isMovies = kind == CatalogKind.MOVIES,
-                columns = CatalogLayoutRules.columns(lp?.columns ?: 0, split = true, touch = false, touchColumns = 0), emptyText = if (kind == CatalogKind.MOVIES) D.noMovies else D.noSeries, onOpen = onOpen,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
-            return@Column
-        }
         // « Tous » : une rangée par catégorie (comme Netflix), « Voir tout » ouvre la grille de la catégorie.
         if (selected == null && chips.isNotEmpty() && !filter.narrows) {
             CategoryRows(vm, chips, touch, onOpen)
@@ -514,7 +487,7 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
         val safeKey0 = com.ultratv.tv.nativeapp.ui.common.rememberSafeItemKey(items) { it.id }
         val gridCols = CatalogLayoutRules.columns(lp?.columns ?: 0, split = false, touch = touch, touchColumns = com.ultratv.tv.nativeapp.ui.mobile.gridColumns(widthDp - 40f - (if (widthDp >= 600f) 88f else 0f)))
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // TV : marges de l'affiche agrandie au focus, comme la grille sous la bande de catégories (SplitBody).
+        // TV : marges de l'affiche agrandie au focus.
         val cell0 = (maxWidth - 28.design * (gridCols - 1)) / gridCols
         val bleedX = if (touch) 0.dp else CatalogLayoutRules.focusOverflowX(cell0.value, 10.design.value).dp
         val bleedY = if (touch) 4.dp else CatalogLayoutRules.focusOverflowY(cell0.value, 10.design.value).dp
@@ -541,51 +514,6 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
     }
 }
 
-/** Vue « Tous » TV : câble le ViewModel (rangées en cache, focus initial, filtres) à la mise en page sans état [CatalogRowsTv]. */
-@Composable
-private fun CatalogHeroHost(
-    vm: CatalogGridViewModel, kind: CatalogKind, chips: List<CategoryChip>, filter: CatalogFilter, detecting: Boolean, progress: GenreDetector.Progress?, onOpen: (Long) -> Unit,
-) {
-    val D = LocalDs.current
-    val first = remember { FocusRequester() }
-    var firstFocused by remember { mutableStateOf(false) }
-    RequestInitialFocus(first, hasFocus = { firstFocused }, key = chips.firstOrNull()?.remoteId)
-    // Hero : premier titre de la première rangée (déjà en cache pour la rangée elle-même).
-    val firstKey = chips.firstOrNull()?.remoteId.orEmpty()
-    val firstRow by remember(firstKey) { vm.rowItems(firstKey) }.collectAsState()
-    val hero = remember(firstRow) { firstRow?.firstOrNull()?.let(::heroOf) }
-    val tabs = buildList {
-        add(CatalogTabUi(null, D.allChip))
-        chips.forEach { add(CatalogTabUi(it.remoteId, if (it.isGenre) D.genreName(it.remoteId) else it.name)) }
-    }
-    val openSearch = rememberScopedSearch(kind)
-    val lp by vm.layoutPrefs.collectAsState()
-    val sourceChoices by vm.sourceChoices.collectAsState()
-    val currentSource by vm.currentSource.collectAsState()
-    CatalogRowsTv(
-        tabs = tabs, selectedKey = null, onTab = { vm.select(it) }, onSearch = openSearch,
-        filters = {
-            // Tri · note minimale · période (mêmes pastilles qu'avant) et, pendant la détection, son avancement.
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.design), verticalAlignment = Alignment.CenterVertically) {
-                // Plusieurs sources (IPTV + Plex / Jellyfin / Emby / NAS) : choix de la source affichée, en tête.
-                item(key = "cats", contentType = "chip") { CategoryMenuButton(vm, chips, null, filter) }
-                items(sourceChoices, key = { "src-${it.first}" }, contentType = { "chip" }) { c -> Chip(c.second, currentSource == c.first) { vm.pickSource(c.first) } }
-                items(CatalogFilter.Sort.entries, key = { "s-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.catalogSortName(o), filter.sort == o) { vm.setFilter(filter.copy(sort = o)) } }
-                items(CatalogFilter.RATINGS, key = { "r-$it" }, contentType = { "chip" }) { r -> Chip(if (r == 0) D.anyRating else "★ $r+", filter.minRating == r) { vm.setFilter(filter.copy(minRating = r)) } }
-                items(CatalogFilter.Period.entries, key = { "p-${it.name}" }, contentType = { "chip" }) { o -> Chip(D.periodName(o), filter.period == o) { vm.setFilter(filter.copy(period = o)) } }
-                if (detecting && progress != null) item(key = "detect") { GenreProgressBanner(progress, false) }
-            }
-        },
-        hero = hero, featuredLabel = D.featured, watchLabel = D.watch, onWatch = onOpen, heroExtra = {},
-        chips = chips,
-        labelOf = { c -> categoryLabel(c) },
-        rowItems = { id -> vm.rowItems(id).collectAsState().value },
-        seeAllLabel = D.seeAll, onOpen = onOpen, onSeeAll = { vm.select(it) },
-        firstPoster = first, onFirstPosterFocus = { firstFocused = it },
-        kind = com.ultratv.tv.nativeapp.ui.design.LocalPosterKind.current,
-    )
-}
-
 /** « Canada + Action » : noms des catégories combinées, dans l'ordre d'affichage des familles. */
 @Composable
 private fun comboLabel(codes: Set<String>): String {
@@ -604,163 +532,45 @@ private fun GenreProgressBanner(p: GenreDetector.Progress, touch: Boolean, meta:
     )
 }
 
-/** Barre du haut : tri, note minimale et période (pastilles d'origine), puis le nombre de catégories. */
 /**
- * Téléphone : une seule ligne, comme le Direct (gain de place) — Tri, Note et Période en pastilles qui ouvrent leur choix,
- * puis « Tous » et les catégories.
+ * Barre du haut, la même sur la télé et le téléphone : ☰ Catégories · Tri ▾ · Note ▾ · Période ▾. Chaque sélecteur ouvre
+ * la liste de ses choix (focus sur la valeur cochée) ; un choix ou Retour rend le focus au sélecteur (télécommande).
  */
 @Composable
-private fun TouchFilterRow(vm: CatalogGridViewModel, chips: List<CategoryChip>, selected: String?, filter: CatalogFilter) {
-    val D = LocalDs.current
-    var open by remember { mutableStateOf("") }
-    val lp by vm.layoutPrefs.collectAsState()
-    val combo by vm.combo.collectAsState()
-    LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = RowBleed)) {
-        // Catégories : un seul bouton qui ouvre le panneau de toutes les catégories (fini la bande qui défile).
-        item(key = "cats") { CategoryMenuButton(vm, chips, selected, filter) }
-        item(key = "sort") { Chip("${D.catalogSortName(filter.sort)} ▾", filter.sort != CatalogFilter.Sort.entries.first()) { open = "sort" } }
-        item(key = "rating") { Chip("${if (filter.minRating == 0) D.anyRating else "★ ${filter.minRating}+"} ▾", filter.minRating != 0) { open = "rating" } }
-        item(key = "period") { Chip("${D.periodName(filter.period)} ▾", filter.period != CatalogFilter.Period.entries.first()) { open = "period" } }
-    }
-    when (open) {
-        "sort" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.catalogSortName(filter.sort), CatalogFilter.Sort.entries.map { it to D.catalogSortName(it) }, filter.sort,
-            { vm.setFilter(filter.copy(sort = it)); open = "" }, { open = "" })
-        "rating" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.anyRating, CatalogFilter.RATINGS.map { it to (if (it == 0) D.anyRating else "★ $it+") }, filter.minRating,
-            { vm.setFilter(filter.copy(minRating = it)); open = "" }, { open = "" })
-        "period" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.periodName(filter.period), CatalogFilter.Period.entries.map { it to D.periodName(it) }, filter.period,
-            { vm.setFilter(filter.copy(period = it)); open = "" }, { open = "" })
-    }
-}
+private fun FilterRow(vm: CatalogGridViewModel, chips: List<CategoryChip>, selected: String?, filter: CatalogFilter) =
+    FilterBar(filter, vm::setFilter) { CategoryMenuButton(vm, chips, selected, filter) }
 
+/** Barre sans état (rendue seule en test) : [menu] = le bouton ☰ des catégories. */
 @Composable
-private fun ChoiceBar(vm: CatalogGridViewModel, lp: CatalogLayoutPrefs, filter: CatalogFilter, split: Boolean, touch: Boolean, categoryCount: Int, down: FocusRequester?) {
+internal fun FilterBar(filter: CatalogFilter, setFilter: (CatalogFilter) -> Unit, menu: @Composable () -> Unit) {
     val D = LocalDs.current
-    val m = Modifier
-    // Trois sélecteurs (1.5.36, avis d'interface du 12 déc.) : « Ajouts récents ▾ · Toutes notes ▾ · Toutes années ▾ ». OK ouvre
-    // la liste des choix (focus sur la valeur cochée) ; Retour ou un choix rend le focus au sélecteur. Avant : 15 pastilles
-    // en ligne (5 tris, 4 notes, 6 périodes), 9 appuis pour atteindre la première période.
+    val touch = com.ultratv.tv.nativeapp.ui.mobile.LocalTouch.current
     var open by remember { mutableStateOf("") }
     val sortReq = remember { FocusRequester() }
     val ratingReq = remember { FocusRequester() }
     val periodReq = remember { FocusRequester() }
     var reopenFocus by remember { mutableStateOf<FocusRequester?>(null) }
-    fun close(back: FocusRequester) { open = ""; reopenFocus = back }
-    reopenFocus?.let { r -> androidx.compose.runtime.LaunchedEffect(r) {
+    fun close(back: FocusRequester) { open = ""; if (!touch) reopenFocus = back }
+    reopenFocus?.let { r -> LaunchedEffect(r) {
         for (i in 0 until 10) { if (runCatching { r.requestFocus() }.getOrDefault(false)) break; kotlinx.coroutines.delay(30) }
         reopenFocus = null
     } }
-    LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 16.design), contentPadding = PaddingValues(start = RowBleed), verticalAlignment = Alignment.CenterVertically) {
-        // Catégories du fournisseur ou catégories Ultra TV (genres, nouveautés, décennies… d'après TMDB).
-        item(key = "sort", contentType = "pill") { Chip("${D.catalogSortName(filter.sort)} ▾", filter.sort != CatalogFilter.Sort.entries.first(), m.focusRequester(sortReq)) { open = "sort" } }
-        item(key = "rating", contentType = "pill") { Chip("${if (filter.minRating == 0) D.anyRating else "★ ${filter.minRating}+"} ▾", filter.minRating != 0, m.focusRequester(ratingReq)) { open = "rating" } }
-        item(key = "period", contentType = "pill") { Chip("${D.periodName(filter.period)} ▾", filter.period != CatalogFilter.Period.entries.first(), m.focusRequester(periodReq)) { open = "period" } }
-        item(key = "count", contentType = "count") {
-            Text(D.categoriesCount(categoryCount), color = Ux.Text3, fontFamily = Manrope, fontSize = if (touch) 13.sp else 24.spx, maxLines = 1, modifier = Modifier.padding(start = if (touch) 4.dp else 8.design))
-        }
+    LazyRow(
+        Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 16.design),
+        contentPadding = PaddingValues(start = RowBleed), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item(key = "cats", contentType = "pill") { menu() }
+        item(key = "sort", contentType = "pill") { Chip("${D.catalogSortName(filter.sort)} ▾", filter.sort != CatalogFilter.Sort.entries.first(), Modifier.focusRequester(sortReq)) { open = "sort" } }
+        item(key = "rating", contentType = "pill") { Chip("${if (filter.minRating == 0) D.anyRating else "★ ${filter.minRating}+"} ▾", filter.minRating != 0, Modifier.focusRequester(ratingReq)) { open = "rating" } }
+        item(key = "period", contentType = "pill") { Chip("${D.periodName(filter.period)} ▾", filter.period != CatalogFilter.Period.entries.first(), Modifier.focusRequester(periodReq)) { open = "period" } }
     }
     when (open) {
         "sort" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.catalogSortName(filter.sort), CatalogFilter.Sort.entries.map { it to D.catalogSortName(it) }, filter.sort,
-            { vm.setFilter(filter.copy(sort = it)); close(sortReq) }, { close(sortReq) })
+            { setFilter(filter.copy(sort = it)); close(sortReq) }, { close(sortReq) })
         "rating" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.anyRating, CatalogFilter.RATINGS.map { it to (if (it == 0) D.anyRating else "★ $it+") }, filter.minRating,
-            { vm.setFilter(filter.copy(minRating = it)); close(ratingReq) }, { close(ratingReq) })
+            { setFilter(filter.copy(minRating = it)); close(ratingReq) }, { close(ratingReq) })
         "period" -> com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(D.periodName(filter.period), CatalogFilter.Period.entries.map { it to D.periodName(it) }, filter.period,
-            { vm.setFilter(filter.copy(period = it)); close(periodReq) }, { close(periodReq) })
-    }
-}
-
-/**
- * Bande de catégories (en haut) + grille d'affiches pleine largeur (dessous). Télécommande : ◀ / ▶ parcourent la bande
- * (la mise en page l'inverse en arabe), ▼ passe de la bande à la grille, ▲ depuis la première ligne de la grille revient
- * à la catégorie choisie, ▲ depuis la bande mène à la barre de choix. Retour dans la grille ramène à la bande.
- * Le choix d'une catégorie suit le focus de la bande (avec une courte pause) ; OK ou ▼ valide et passe à la grille.
- */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-@Composable
-private fun SplitBody(
-    vm: CatalogGridViewModel,
-    isMovies: Boolean,
-    chips: List<CategoryChip>,
-    selected: String?,
-    items: androidx.paging.compose.LazyPagingItems<PosterItem>,
-    listReq: FocusRequester,
-    columns: Int,
-    emptyText: String,
-    onOpen: (Long) -> Unit,
-    modifier: Modifier,
-) {
-    val gridReq = remember { FocusRequester() }
-    val selReq = remember { FocusRequester() }
-    var listFocused by remember { mutableStateOf(false) }
-    var gridFocused by remember { mutableStateOf(false) }
-    // Focus initial sur la catégorie choisie ; au retour d'une fiche, le focusRestorer de l'écran a déjà rendu le focus.
-    RequestInitialFocus(selReq, hasFocus = { listFocused || gridFocused }, key = chips.isEmpty())
-    androidx.activity.compose.BackHandler(enabled = gridFocused) { runCatching { listReq.requestFocus() } }
-
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(20.design)) {
-        val D = LocalDs.current
-        val combo by vm.combo.collectAsState()
-        val comboN by remember(combo) { vm.comboCount(combo) }.collectAsState(0)
-        val comboLabel = comboLabel(combo)
-        val stripChips = remember(chips, D.lang, combo, comboN) {
-            // Catégories Ultra TV : un titre est dans plusieurs listes (genres, nouveautés…), mais dans une seule décennie.
-            val total = if (chips.any { it.isGenre }) chips.filter { com.ultratv.tv.nativeapp.data.repo.CatalogLists.isDecade(it.remoteId) }.sumOf { it.count } else chips.sumOf { it.count }
-            listOf(CategoryChip(ALL_TITLES_KEY, if (isMovies) D.allMoviesChip else D.allSeriesChip, total)) +
-                (if (combo.isEmpty()) emptyList() else listOf(CategoryChip(COMBO_KEY, comboLabel, comboN))) + chips
-        }
-        // Toutes les catégories dans un panneau rangé par famille (la bande qui défilait n'en montrait que quelques-unes).
-        var catsOpen by remember { mutableStateOf(false) }
-        val chosen = stripChips.firstOrNull { it.remoteId == selected } ?: stripChips.first()
-        Chip("☰  ${categoryLabel(chosen)} · ${chosen.count}  ▾", true,
-            Modifier.focusRequester(listReq).focusRequester(selReq).onFocusChanged { listFocused = it.hasFocus }
-                .onPreviewKeyEvent { e ->
-                    e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.DirectionDown && runCatching { gridReq.requestFocus() }.isSuccess
-                }) { catsOpen = true }
-        val splitFilter by vm.filter.collectAsState()
-        if (catsOpen) CategoryMenuPanel(vm, chips, selected, splitFilter) { catsOpen = false; runCatching { selReq.requestFocus() } }
-        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-        val colFocus = rememberGridColumnFocus(gridState)
-        // Défilement remis en haut quand la catégorie change (pas à la restauration d'une fiche : même catégorie).
-        var shown by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(selected) }
-        LaunchedEffect(selected) { if (shown != selected) { gridState.scrollToItem(0); shown = selected } }
-        androidx.compose.foundation.layout.BoxWithConstraints(
-            Modifier.weight(1f).fillMaxWidth().onFocusChanged { gridFocused = it.hasFocus }.focusRestorer().focusRequester(gridReq).focusGroup(),
-        ) {
-            val gap = 24.design
-            // Marges de l'affiche agrandie au focus (×1,15 + contour) : sur les côtés, la grille déborde dans la marge de
-            // l'écran (cellules à la même place) ; en haut, une marge intérieure et un défilement qui la respecte.
-            val cell0 = (maxWidth - gap * (columns - 1)) / columns
-            val bleedX = CatalogLayoutRules.focusOverflowX(cell0.value, 10.design.value).dp
-            val bleedY = CatalogLayoutRules.focusOverflowY(cell0.value, 10.design.value).dp
-            if (items.itemCount == 0) {
-                if (items.loadState.refresh is androidx.paging.LoadState.Loading) SkeletonRow(false)
-                else Text(emptyText, color = Ux.Text3, fontFamily = Manrope, fontSize = 24.spx, maxLines = 2)
-            } else {
-                val safeKey = com.ultratv.tv.nativeapp.ui.common.rememberSafeItemKey(items) { it.id }
-                PosterGridScrollSpec(bleedY) {
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Fixed(columns),
-                    horizontalArrangement = Arrangement.spacedBy(gap),
-                    verticalArrangement = Arrangement.spacedBy(gap),
-                    contentPadding = PaddingValues(start = bleedX, end = bleedX, top = bleedY, bottom = 54.design),
-                    modifier = Modifier.fillMaxSize().horizontalBleed(bleedX),
-                ) {
-                    items(count = items.itemCount, key = safeKey, contentType = { "poster" }) { i ->
-                        val it = items.getOrNull(i)
-                        // Première ligne : ▲ revient à la catégorie choisie (ou à la bande si aucune n'est choisie).
-                        val m = if (CatalogLayoutRules.isFirstRow(i, columns)) Modifier.onPreviewKeyEvent { e ->
-                            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.DirectionUp)
-                                // Puce choisie, sinon (aucune, ou pas encore composée) la bande entière.
-                                (selected != null && runCatching { selReq.requestFocus() }.isSuccess) || runCatching { listReq.requestFocus() }.isSuccess
-                            else false
-                        } else Modifier
-                        if (it != null) PosterCell(it, m.gridColumnFocus(colFocus, i, columns, items.itemCount), imageWidth = cell0) { onOpen(it.id) }
-                        else androidx.compose.foundation.layout.Spacer(Modifier.height(1.design))
-                    }
-                }
-                }
-            }
-        }
+            { setFilter(filter.copy(period = it)); close(periodReq) }, { close(periodReq) })
     }
 }
 
@@ -953,7 +763,14 @@ internal fun categorySections(chips: List<CategoryChip>): List<Pair<String?, Lis
 }
 
 @Composable
-private fun CategoryRows(vm: CatalogGridViewModel, chips: List<CategoryChip>, touch: Boolean, onOpen: (Long) -> Unit) {
+private fun CategoryRows(vm: CatalogGridViewModel, chips: List<CategoryChip>, touch: Boolean, onOpen: (Long) -> Unit) =
+    CategoryRowsBody(chips, touch, rowItems = { id -> remember(id) { vm.rowItems(id) }.collectAsState().value }, onSeeAll = { vm.select(it) }, onOpen = onOpen)
+
+/** Une rangée par catégorie, « Voir tout » au bout ; sans état (rendue seule en test). */
+@Composable
+internal fun CategoryRowsBody(
+    chips: List<CategoryChip>, touch: Boolean, rowItems: @Composable (String) -> List<PosterItem>?, onSeeAll: (String) -> Unit, onOpen: (Long) -> Unit,
+) {
     val D = LocalDs.current
     val first = remember { FocusRequester() }
     var firstFocused by remember { mutableStateOf(false) }
@@ -966,7 +783,7 @@ private fun CategoryRows(vm: CatalogGridViewModel, chips: List<CategoryChip>, to
         val rowKeys = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(chips) { "c:" + it.remoteId }
         items(chips.size, key = { rowKeys[it] }, contentType = { "row" }) { idx ->
             val c = chips[idx]
-            val loaded by remember(c.remoteId) { vm.rowItems(c.remoteId) }.collectAsState()
+            val loaded = rowItems(c.remoteId)
             val list = loaded.orEmpty()
             val listKeys = remember(list) { com.ultratv.tv.nativeapp.ui.common.uniqueKeys(list) { it.id } }
             Column(verticalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 16.design)) {
@@ -982,7 +799,7 @@ private fun CategoryRows(vm: CatalogGridViewModel, chips: List<CategoryChip>, to
                         PosterCell(it, if (idx == 0 && i == 0) m.focusRequester(first).onFocusChanged { f -> firstFocused = f.isFocused } else m, imageWidth = w) { onOpen(it.id) }
                     }
                     if (list.size >= ROW_SIZE) item(key = "more-${c.remoteId}") {
-                        FocusSurface(onClick = { vm.select(c.remoteId) }, shape = RoundedCornerShape(18.design), bg = Ux.Surface,
+                        FocusSurface(onClick = { onSeeAll(c.remoteId) }, shape = RoundedCornerShape(18.design), bg = Ux.Surface,
                             modifier = Modifier.width(if (touch) 120.dp else 200.design).height(if (touch) 180.dp else 300.design)) { f ->
                             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(D.seeAll, color = if (f) Ux.TextOnLight else Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = if (touch) 14.sp else 24.spx)
