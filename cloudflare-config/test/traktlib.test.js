@@ -83,6 +83,42 @@ describe("bibliothèque Trakt", () => {
     expect(out.lists.find((l) => l.id === "chart-watched-movies").items[0].title).toBe("Film");
     expect(out.lists.find((l) => l.id === "chart-anticipated-shows").items[0].type).toBe("show");
   });
+  it("rangées intelligentes : en cours, nouveaux épisodes, parce que vous avez aimé, genres préférés", async () => {
+    const day = new Date().toISOString();
+    const show = (title, tmdb, trakt, extra = {}) => ({ title, year: 2020, ids: { tmdb, trakt }, genres: ["thriller", "drama"], ...extra });
+    const t = {
+      "/sync/watched/shows": [
+        { show: show("En cours", 1, 11, { aired_episodes: 10 }), seasons: [{ number: 1, episodes: [{ number: 1 }, { number: 2 }] }], last_watched_at: day },
+        { show: show("Terminée", 2, 12, { aired_episodes: 1 }), seasons: [{ number: 1, episodes: [{ number: 1 }] }], last_watched_at: day },
+      ],
+      "/sync/ratings/shows": [{ rating: 9, rated_at: day, show: { title: "Fav", year: 2019, ids: { tmdb: 3, trakt: 13 } } }],
+      "/sync/history/movies": [{ movie: { title: "Film vu", year: 2021, ids: { tmdb: 4, trakt: 14 }, genres: ["thriller"] } }],
+      "/calendars/my/shows/": null,
+      "/shows/13/related": [{ title: "Proche", year: 2020, ids: { tmdb: 5, trakt: 15 } }, { title: "Terminée", year: 2020, ids: { tmdb: 2, trakt: 12 } }],
+      "/movies/14/related": [{ title: "Film proche", year: 2021, ids: { tmdb: 6, trakt: 16 } }],
+      "/movies/popular": [{ title: "Pop film", year: 2022, ids: { tmdb: 7, trakt: 17 } }],
+      "/shows/popular": [{ title: "Pop série", year: 2022, ids: { tmdb: 8, trakt: 18 } }],
+    };
+    const f = async (u) => {
+      const p = new URL(u).pathname;
+      if (p.startsWith("/calendars/my/shows/")) return res(200, [
+        { first_aired: day, episode: { season: 1, number: 3 }, show: show("En cours", 1, 11) },
+        { first_aired: day, episode: { season: 1, number: 1 }, show: show("Inconnue", 99, 199) },
+        { first_aired: new Date(Date.now() + 864e5).toISOString(), episode: { season: 1, number: 4 }, show: show("Terminée", 2, 12) },
+      ]);
+      return res(200, t[p] ?? []);
+    };
+    const lib = await fetchTraktLibrary("C", "T", f);
+    const by = (id) => lib.lists.find((l) => l.id === id);
+    expect(by("chart-in-progress").items.map((x) => x.title)).toEqual(["En cours"]);
+    expect(by("chart-new-episodes").items.map((x) => x.title)).toEqual(["En cours"]);
+    expect(by("chart-because-show").name).toBe("Parce que vous avez aimé Fav");
+    expect(by("chart-because-show").items.map((x) => x.title)).toEqual(["Proche"]); // la série déjà vue est écartée
+    expect(by("chart-because-movie").items.map((x) => x.title)).toEqual(["Film proche"]);
+    expect(by("chart-genre-thriller").name).toBe("Thriller pour vous");
+    expect(by("chart-genre-thriller").items.map((x) => x.title)).toEqual(["Pop film", "Pop série"]);
+    expect(lib.lists[0].id).toBe("chart-in-progress"); // les rangées intelligentes passent en premier
+  });
   it("titres français : les listes de l'utilisateur et ses recommandations passent avant les classements publics", async () => {
     const mk = (n, from) => Array.from({ length: n }, (_, i) => ({ type: "movie", tmdb: from + i, title: `T${from + i}` }));
     const lib = { watchlist: [], watched: { movies: [], shows: [] }, recommendations: mk(5, 100),

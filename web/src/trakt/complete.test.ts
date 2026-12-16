@@ -109,9 +109,9 @@ describe("reprises : décision d'import", () => {
 
 describe("réglages Trakt", () => {
   beforeEach(() => localStorage.clear());
-  it("listes visibles : masquées retirées, au plus 5", () => {
-    const lists = Array.from({ length: 7 }, (_, i) => ({ id: String(i) }));
-    expect(visibleLists(lists, ["1"]).map((l) => l.id)).toEqual(["0", "2", "3", "4", "5"]);
+  it("listes visibles : masquées retirées, au plus MAX_LIST_ROWS", () => {
+    const lists = Array.from({ length: MAX_LIST_ROWS + 2 }, (_, i) => ({ id: String(i) }));
+    expect(visibleLists(lists, ["1"]).map((l) => l.id)).toEqual(["0", ...Array.from({ length: MAX_LIST_ROWS - 1 }, (_, i) => String(i + 2))]);
     expect(visibleLists(lists, [])).toHaveLength(MAX_LIST_ROWS);
   });
   it("persistés, valeurs par défaut si illisibles", () => {
