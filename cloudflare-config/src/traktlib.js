@@ -20,12 +20,25 @@ const MAX_WATCHED_MOVIES = 1500;
 const MAX_WATCHED_SHOWS = 400;
 const MAX_RATINGS = 1000; // par type
 const MAX_PLAYBACK = 50;
+const MAX_SMART = 30; // titres par rangée intelligente
+const CALENDAR_DAYS = 14; // « vient de sortir » : fenêtre passée
+const IN_PROGRESS_DAYS = 180; // série « en cours » : vue il y a moins de 180 jours
+const GENRE_ROWS = 2; // genres préférés mis en rangée
+const GENRE_LABELS = {
+  action: "Action", adventure: "Aventure", animation: "Animation", anime: "Anime", comedy: "Comédie", crime: "Policier",
+  documentary: "Documentaire", drama: "Drame", family: "Famille", fantasy: "Fantastique", history: "Histoire", horror: "Horreur",
+  music: "Musique", mystery: "Mystère", romance: "Romance", "science-fiction": "Science-fiction", thriller: "Thriller", war: "Guerre",
+  western: "Western", superhero: "Super-héros", suspense: "Suspense", reality: "Téléréalité", "mini-series": "Mini-séries",
+  "sporting-event": "Sport", crimes: "Policier",
+};
+const genreLabel = (g) => GENRE_LABELS[g] ?? (g.charAt(0).toUpperCase() + g.slice(1).replace(/-/g, " "));
 /** Listes personnelles lues (une sous-requête chacune) et éléments gardés par liste. */
 export const MAX_LISTS = 6;
 export const MAX_LIST_ITEMS = 100;
 /** Titres TMDB complétés par rafraîchissement (borne de sous-requêtes ; le reste suit au rafraîchissement suivant). */
-// Offre gratuite : 50 sous-requêtes par appel. Au pire 18 lectures + 6 listes + 20 titres + 1 renouvellement de jeton = 45.
-export const TMDB_PER_REFRESH = 20;
+// Offre gratuite : 50 sous-requêtes par appel. Au pire 21 lectures + 6 « similaires / genres » + 6 listes + 15 titres
+// + 1 renouvellement de jeton = 49.
+export const TMDB_PER_REFRESH = 15;
 export const LANGS = new Set(["fr", "en", "es", "ar"]);
 
 const QUALITY = new RegExp(String.raw`(?<![\p{L}\p{N}])(4k|uhd|fhd|hd|sd|hevc|h26[45]|x26[45]|multi|vostfr|vost|vff|vf|vo|truefrench|subfrench|french)(?![\p{L}\p{N}])`, "giu");
@@ -97,7 +110,7 @@ function playbackOf(x) {
 const listItemOf = (x) => (x?.type === "movie" && x.movie ? item("movie", x.movie) : x?.type === "show" && x.show ? item("show", x.show) : null);
 
 /**
- * Lit Trakt (18 appels en parallèle, puis les éléments des listes personnelles) → données brutes normalisées.
+ * Lit Trakt (20 appels en parallèle, puis les éléments des listes personnelles) → données brutes normalisées.
  * Un appel en échec (autre qu'un refus d'accès) laisse simplement sa liste vide.
  */
 export async function fetchTraktLibrary(clientId, access, fetchFn = fetch) {
@@ -114,7 +127,7 @@ export async function fetchTraktLibrary(clientId, access, fetchFn = fetch) {
     "/sync/watchlist/movies", "/sync/watchlist/shows",
     `/recommendations/movies?limit=${MAX_RECS}&ignore_collected=true&ignore_watchlisted=true`,
     `/recommendations/shows?limit=${MAX_RECS}&ignore_collected=true&ignore_watchlisted=true`,
-    "/sync/watched/movies", "/sync/watched/shows",
+    "/sync/watched/movies", "/sync/watched/shows?extended=full",
     `/movies/trending?limit=${MAX_PUBLIC}`, `/shows/trending?limit=${MAX_PUBLIC}`,
     `/movies/popular?limit=${MAX_PUBLIC}`, `/shows/popular?limit=${MAX_PUBLIC}`,
     "/sync/ratings/movies", "/sync/ratings/shows",
@@ -122,8 +135,10 @@ export async function fetchTraktLibrary(clientId, access, fetchFn = fetch) {
     "/users/me/lists",
     `/movies/watched/weekly?limit=${MAX_PUBLIC}`, `/shows/watched/weekly?limit=${MAX_PUBLIC}`,
     `/movies/anticipated?limit=${MAX_PUBLIC}`, `/shows/anticipated?limit=${MAX_PUBLIC}`,
+    `/calendars/my/shows/${new Date(Date.now() - CALENDAR_DAYS * 864e5).toISOString().slice(0, 10)}/${CALENDAR_DAYS + 1}`,
+    "/sync/history/movies?limit=40&extended=full",
   ];
-  const [wm, ws, rm, rs, hm, hs, tm, ts, pm, ps, qm, qs, pb, ul, watchedMovies, watchedShows, anticipatedMovies, anticipatedShows] = await Promise.all(first.map(get));
+  const [wm, ws, rm, rs, hm, hs, tm, ts, pm, ps, qm, qs, pb, ul, watchedMovies, watchedShows, anticipatedMovies, anticipatedShows, calendar, historyMovies] = await Promise.all(first.map(get));
   if (failed === first.length) throw Object.assign(new Error("trakt indisponible"), { upstream: true });
   const watchlist = [...wm.map((x) => item("movie", x.movie)), ...ws.map((x) => item("show", x.show))]
     .filter((x) => x.title).slice(0, MAX_WATCHLIST);
@@ -157,6 +172,57 @@ export async function fetchTraktLibrary(clientId, access, fetchFn = fetch) {
       return [];
     })));
   const lists = metas.map((l, i) => ({ ...l, items: listItems[i].map(listItemOf).filter((x) => x && x.title).slice(0, MAX_LIST_ITEMS) }));
+  // Rangées intelligentes (selon les goûts du compte) : en cours, nouveaux épisodes, « parce que vous avez aimé », genres préférés.
+  const watchedTmdb = new Set([...movies, ...shows].map((x) => x.tmdb).filter(Boolean));
+  const watchedShowKeys = new Set(shows.map((x) => x.tmdb || matchKey(x.title)));
+  const now = Date.now();
+  const rawShows = hs.filter((x) => x?.show);
+  const inProgress = rawShows.map((x) => {
+    const seen = (Array.isArray(x.seasons) ? x.seasons : []).filter((se) => se.number > 0)
+      .reduce((n, se) => n + (Array.isArray(se.episodes) ? se.episodes.length : 0), 0);
+    const aired = x.show.aired_episodes;
+    return { x, seen, aired, last: msOf(x.last_watched_at) };
+  }).filter((r) => r.seen > 0 && Number.isInteger(r.aired) && r.aired > r.seen && now - r.last < IN_PROGRESS_DAYS * 864e5)
+    .sort((a, b) => b.last - a.last).slice(0, MAX_SMART).map((r) => item("show", r.x.show));
+  const fresh = new Map();
+  for (const c of [...calendar].sort((a, b) => msOf(b.first_aired) - msOf(a.first_aired))) {
+    const t = msOf(c?.first_aired);
+    if (!c?.show || !t || t > now) continue;
+    const it = item("show", c.show);
+    const k = it.tmdb || matchKey(it.title);
+    if (it.title && watchedShowKeys.has(k) && !fresh.has(k)) fresh.set(k, it);
+  }
+  // Genres préférés : ceux des séries vues et des 40 derniers films vus (les plus fréquents d'abord).
+  const genreCount = new Map();
+  for (const o of [...rawShows.map((x) => x.show), ...historyMovies.map((x) => x?.movie)]) {
+    for (const g of Array.isArray(o?.genres) ? o.genres : []) if (typeof g === "string" && g !== "none") genreCount.set(g, (genreCount.get(g) || 0) + 1);
+  }
+  const topGenres = [...genreCount].sort((a, b) => b[1] - a[1]).slice(0, GENRE_ROWS).map(([g]) => g);
+  // Titre de référence : le mieux noté (récent d'abord), à défaut le dernier vu.
+  const seedOf = (rated, key, fallback) => {
+    const best = rated.filter((x) => x?.[key]?.ids?.trakt && x.rating >= 8)
+      .sort((a, b) => b.rating - a.rating || msOf(b.rated_at) - msOf(a.rated_at))[0]?.[key];
+    return best || fallback;
+  };
+  const seedMovie = seedOf(qm, "movie", historyMovies.find((x) => x?.movie?.ids?.trakt)?.movie);
+  const seedShow = seedOf(qs, "show", [...rawShows].sort((a, b) => msOf(b.last_watched_at) - msOf(a.last_watched_at)).find((x) => x.show.ids?.trakt)?.show);
+  const pub = (p) => traktGet(clientId, access, p, fetchFn).catch((e) => { if (e.unauthorized) throw e; return []; });
+  const [relMovies, relShows, ...genreData] = await Promise.all([
+    seedMovie?.ids?.trakt ? pub(`/movies/${seedMovie.ids.trakt}/related?limit=${MAX_SMART}`) : [],
+    seedShow?.ids?.trakt ? pub(`/shows/${seedShow.ids.trakt}/related?limit=${MAX_SMART}`) : [],
+    ...topGenres.flatMap((g) => [pub(`/movies/popular?genres=${encodeURIComponent(g)}&limit=${MAX_PUBLIC}`), pub(`/shows/popular?genres=${encodeURIComponent(g)}&limit=${MAX_PUBLIC}`)]),
+  ]);
+  const unseen = (arr, type) => arr.map((x) => item(type, x)).filter((x) => x.title && !(x.tmdb && watchedTmdb.has(x.tmdb)));
+  const smart = [
+    { id: "chart-in-progress", name: "Séries en cours", items: inProgress },
+    { id: "chart-new-episodes", name: "Nouveaux épisodes de vos séries", items: [...fresh.values()].slice(0, MAX_SMART) },
+    { id: "chart-because-show", name: `Parce que vous avez aimé ${seedShow?.title ?? ""}`, items: seedShow ? unseen(relShows, "show").slice(0, MAX_SMART) : [] },
+    { id: "chart-because-movie", name: `Parce que vous avez aimé ${seedMovie?.title ?? ""}`, items: seedMovie ? unseen(relMovies, "movie").slice(0, MAX_SMART) : [] },
+    ...topGenres.map((g, i) => ({
+      id: `chart-genre-${g}`, name: `${genreLabel(g)} pour vous`,
+      items: mix(unseen(genreData[2 * i] || [], "movie"), unseen(genreData[2 * i + 1] || [], "show")).slice(0, MAX_SMART),
+    })),
+  ].filter((l) => l.items.length);
   const chart = (id, name, data, type) => ({ id, name, items: data.map((x) => item(type, x[type])).filter((x) => x.title) });
   lists.push(...[
     chart("chart-watched-movies", "Films les plus regardés cette semaine", watchedMovies, "movie"),
@@ -164,6 +230,7 @@ export async function fetchTraktLibrary(clientId, access, fetchFn = fetch) {
     chart("chart-anticipated-movies", "Films les plus attendus", anticipatedMovies, "movie"),
     chart("chart-anticipated-shows", "Séries les plus attendues", anticipatedShows, "show"),
   ].filter((l) => l.items.length));
+  lists.unshift(...smart);
   return { watchlist, recommendations, watched: { movies, shows }, trending, popular, ratings, lists, playback };
 }
 

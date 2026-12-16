@@ -3,7 +3,7 @@
 
 import { create } from "zustand";
 
-export const MAX_LIST_ROWS = 5;
+export const MAX_LIST_ROWS = 16;
 export const TRAKT_PREFS_KEY = "utv.trakt.prefs.v1";
 
 export interface TraktPrefs { autoWatched: boolean; hiddenLists: string[] }
