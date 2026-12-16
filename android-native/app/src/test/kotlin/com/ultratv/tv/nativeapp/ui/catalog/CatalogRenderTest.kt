@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -104,4 +105,27 @@ class CatalogRenderTest {
 
     @Test fun capture_movies_tv_en_dark() { render(AppLang.English, light = false, series = false, file = "movies-tv-en-dark.png") }
     @Test fun capture_series_tv_en_dark() { render(AppLang.English, light = false, series = true, file = "series-tv-en-dark.png") }
+
+    /** Tri par note : avis d'avancement sous la barre, télé et téléphone (aucun texte coupé). */
+    private fun renderNotice(touch: Boolean, file: String) {
+        I18n.init(ApplicationProvider.getApplicationContext())
+        rule.setContent {
+            CompositionLocalProvider(LocalDs provides designStringsFor(AppLang.French), LocalStrings provides stringsFor(AppLang.French), LocalTouch provides touch) {
+                Column(Modifier.fillMaxSize().background(Ux.Bg).padding(if (touch) 16.dp else 36.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    FilterBar(CatalogFilter(sort = CatalogFilter.Sort.RATING), {}) {}
+                    RatingNotice(com.ultratv.tv.nativeapp.data.repo.RatingProgress(1240, 48210, quota = true), touch)
+                    RatingNotice(com.ultratv.tv.nativeapp.data.repo.RatingProgress(0, 48210, paired = false), touch)
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        posters("Film", if (touch) 2 else 6).forEach { PosterCell(it, Modifier.padding(0.dp).then(Modifier.width(if (touch) 150.dp else 110.dp))) {} }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        File(outDir, file).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun capture_avis_classement_tv() { renderNotice(false, "rating-notice-tv-fr.png") }
+    @Test @Config(sdk = [34], qualifiers = "w384dp-h824dp-xhdpi") fun capture_avis_classement_telephone() { renderNotice(true, "rating-notice-phone-fr.png") }
 }

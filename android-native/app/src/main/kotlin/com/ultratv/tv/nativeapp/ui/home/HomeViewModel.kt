@@ -10,6 +10,8 @@ import com.ultratv.tv.nativeapp.data.db.ChannelEntity
 import com.ultratv.tv.nativeapp.data.db.EpgDao
 import com.ultratv.tv.nativeapp.data.db.EpgEntity
 import com.ultratv.tv.nativeapp.data.db.ProviderEntity
+import com.ultratv.tv.nativeapp.data.db.shownRating
+import kotlinx.coroutines.flow.collectLatest
 import com.ultratv.tv.nativeapp.data.db.WatchHistoryEntity
 import com.ultratv.tv.nativeapp.data.repo.CatalogRepository
 import com.ultratv.tv.nativeapp.data.repo.HistoryRepository
@@ -103,6 +105,7 @@ class HomeViewModel @Inject constructor(
     private val channelDao: com.ultratv.tv.nativeapp.data.db.ChannelDao,
     private val movieDao: com.ultratv.tv.nativeapp.data.db.MovieDao,
     private val seriesDao: com.ultratv.tv.nativeapp.data.db.SeriesDao,
+    private val ranking: com.ultratv.tv.nativeapp.data.repo.RatingRanking,
 ) : ViewModel() {
 
     /**
@@ -252,21 +255,30 @@ class HomeViewModel @Inject constructor(
     /** Derniers films / séries ajoutés par le fournisseur. */
     val latestMovies: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.latestMoviesCopies(id, 40).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "MOVIE", { it.title }) { it.categoryId }.map { it.bestCopies().take(15) } }
-        .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.rating) } }
+        .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val latestSeries: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.latestSeriesCopies(id, 40).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "SERIES", { it.title }) { it.categoryId }.map { it.bestCopies().take(15) } }
-        .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.rating) } }
+        .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** « Films / séries les mieux notés » : note du fournisseur (ou de TMDB une fois la fiche ouverte). */
+    init {
+        // Notes combinées : reportées puis complétées en tâche de fond, une fois l'accueil affiché et hors synchro.
+        viewModelScope.launch {
+            combine(pid, syncing) { p, sy -> p to sy }.distinctUntilChanged().collectLatest { (p, sy) ->
+                if (p != null && !sy) { kotlinx.coroutines.delay(RATINGS_START_MS); ranking.ensure(p) }
+            }
+        }
+    }
+
+    /** « Films / séries les mieux notés » : note combinée (Trakt, IMDb, RT, Metacritic), à défaut celle du fournisseur. */
     val topMovies: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.topRatedMoviesCopies(id, 40).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "MOVIE", { it.title }) { it.categoryId }.map { it.bestCopies().take(15) } }
-        .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.rating) } }
+        .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val topSeries: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.topRatedSeriesCopies(id, 40).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "SERIES", { it.title }) { it.categoryId }.map { it.bestCopies().take(15) } }
-        .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.rating) } }
+        .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** « Parce que vous avez regardé X » : films proches du dernier film regardé (calcul local, sans Trakt). */
@@ -277,7 +289,7 @@ class HomeViewModel @Inject constructor(
                 .map { rid -> if (rid == null) null else runCatching { catalog.similarMovies(id, rid, 15) }.getOrNull() }
                 .combine(guard) { r, g -> r?.let { it.first to it.second.filter { m -> g.allows("MOVIE", m.providerId, m.categoryId, m.title) } } }
         }
-        .map { r -> if (r == null) "" to emptyList() else r.first to r.second.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.rating) } }
+        .map { r -> if (r == null) "" to emptyList() else r.first to r.second.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "" to emptyList())
 
     /**
@@ -322,8 +334,8 @@ class HomeViewModel @Inject constructor(
      */
     private fun heroFlow(ss: List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>, ms: List<com.ultratv.tv.nativeapp.data.db.MovieEntity>, pool: Int): Flow<List<HeroItem>> = flow {
         val tmdbBackdrops = HashMap<Long, String>()
-        val seriesItems = ss.map { s -> HeroItem(HeroItem.Kind.SERIES, s.id, s.title, s.year, s.genre?.substringBefore(','), s.rating, s.backdrop?.takeIf { it.isNotBlank() }, s.poster, plot = s.plot?.trim(), providerId = s.providerId, remoteId = s.remoteId) }
-        fun movieItems() = ms.map { m -> HeroItem(HeroItem.Kind.MOVIE, m.id, m.title, m.year, m.genre?.substringBefore(','), m.rating, m.backdrop?.takeIf { it.isNotBlank() } ?: tmdbBackdrops[m.id], m.poster, plot = m.plot?.trim(), runtimeMin = durationMinutes(m.duration), providerId = m.providerId, remoteId = m.remoteId, streamUrl = m.streamUrl) }
+        val seriesItems = ss.map { s -> HeroItem(HeroItem.Kind.SERIES, s.id, s.title, s.year, s.genre?.substringBefore(','), s.shownRating, s.backdrop?.takeIf { it.isNotBlank() }, s.poster, plot = s.plot?.trim(), providerId = s.providerId, remoteId = s.remoteId) }
+        fun movieItems() = ms.map { m -> HeroItem(HeroItem.Kind.MOVIE, m.id, m.title, m.year, m.genre?.substringBefore(','), m.shownRating, m.backdrop?.takeIf { it.isNotBlank() } ?: tmdbBackdrops[m.id], m.poster, plot = m.plot?.trim(), runtimeMin = durationMinutes(m.duration), providerId = m.providerId, remoteId = m.remoteId, streamUrl = m.streamUrl) }
         fun pick(fallback: Boolean) = pickHeroes(seriesItems, movieItems(), pool, fallback) { !it.backdrop.isNullOrBlank() }
         for (m in ms) if (m.backdrop.isNullOrBlank()) runCatching { catalog.cachedTmdbBackdrop(m) }.getOrNull()?.let { tmdbBackdrops[m.id] = it }
         var current = pick(false)
@@ -365,7 +377,7 @@ class HomeViewModel @Inject constructor(
         val isShow = h.kind == HeroItem.Kind.SERIES
         val info = if (isShow) catalog.seriesById(h.id)?.let { tmdb.forSeries(it) } else catalog.movieById(h.id)?.let { tmdb.forMovie(it) }
         val id = info?.tmdbId ?: return null
-        val r = ratingsClient.forTmdb(if (isShow) com.ultratv.tv.nativeapp.data.tmdb.TmdbKind.TV else com.ultratv.tv.nativeapp.data.tmdb.TmdbKind.MOVIE, id)
+        val r = ratingsClient.forTmdb(if (isShow) com.ultratv.tv.nativeapp.data.tmdb.TmdbKind.TV else com.ultratv.tv.nativeapp.data.tmdb.TmdbKind.MOVIE, id, h.title, h.year)
         // Logo Fanart.tv : films par identifiant TMDB, séries par identifiant TheTVDB (external_ids). Échec : pas de logo.
         val logo = runCatching {
             val lang = tmdb.langCode()
@@ -415,7 +427,7 @@ class HomeViewModel @Inject constructor(
         }
         return com.ultratv.tv.nativeapp.data.extmeta.TvMazeLogic.select(shows, now).map { (s, pick) ->
             NewEpisodeCardUi(
-                seriesId = s.id, title = s.title, poster = s.poster ?: s.backdrop, year = s.year, rating = s.rating,
+                seriesId = s.id, title = s.title, poster = s.poster ?: s.backdrop, year = s.year, rating = s.shownRating,
                 season = pick.ep.season, number = pick.ep.number, airAt = pick.ep.airAt ?: now, aired = pick.aired,
             )
         }
@@ -485,8 +497,8 @@ class HomeViewModel @Inject constructor(
                         // Bibliothèque masquée pour le profil, verrouillée par code ou adulte par son nom : jamais sur l'accueil.
                         .filter { !com.ultratv.tv.nativeapp.data.profile.ProfileSourcesRules.libraryVisible(names, p.name, it.name) || it.locked || com.ultratv.tv.nativeapp.data.profile.AdultHeuristic.isAdult(it.name) }.map { it.remoteId }.toSet()
                     fun <T> List<T>.vis(cat: (T) -> String?) = filter { cat(it) !in hidden }
-                    val mc = m.vis { it.categoryId }.filter { !com.ultratv.tv.nativeapp.data.profile.AdultHeuristic.isAdult(it.title) }.bestCopies().take(10).map { catalogPosterOf(com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.rating), isShow = false) }
-                    val sc = s.vis { it.categoryId }.filter { !com.ultratv.tv.nativeapp.data.profile.AdultHeuristic.isAdult(it.title) }.bestCopies().take(10).map { catalogPosterOf(com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.rating), isShow = true) }
+                    val mc = m.vis { it.categoryId }.filter { !com.ultratv.tv.nativeapp.data.profile.AdultHeuristic.isAdult(it.title) }.bestCopies().take(10).map { catalogPosterOf(com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating), isShow = false) }
+                    val sc = s.vis { it.categoryId }.filter { !com.ultratv.tv.nativeapp.data.profile.AdultHeuristic.isAdult(it.title) }.bestCopies().take(10).map { catalogPosterOf(com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating), isShow = true) }
                     LibraryShelfUi(p.id, p.name, interleaveCards(mc, sc, 20))
                 }
             }) { composeLibraryShelves(it.toList()) }

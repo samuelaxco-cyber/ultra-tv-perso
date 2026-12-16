@@ -51,6 +51,7 @@ import com.ultratv.tv.nativeapp.data.trakt.TraktWork
 import com.ultratv.tv.nativeapp.data.trakt.TraktWriteResult
 import com.ultratv.tv.nativeapp.i18n.DesignStrings
 import com.ultratv.tv.nativeapp.i18n.LocalDs
+import com.ultratv.tv.nativeapp.i18n.traktChartName
 import com.ultratv.tv.nativeapp.i18n.traktAddWatchlist
 import com.ultratv.tv.nativeapp.i18n.traktAutoWatched
 import com.ultratv.tv.nativeapp.i18n.traktAutoWatchedHint
@@ -363,7 +364,7 @@ fun TraktSettingsSection(vm: TraktSettingsViewModel = hiltViewModel()) {
         if (st.lists.isNotEmpty()) {
             Text(D.traktListsHome + " · " + D.traktListsHomeHint, color = Ux.Text3, fontFamily = Manrope, fontSize = 22.spx, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.design))
             com.ultratv.tv.nativeapp.ui.design.SettingsCard {
-                for (l in st.lists) SwitchPrefRow(l.name, l.id !in st.prefs.hiddenLists) { vm.setListVisible(l.id, it) }
+                for (l in st.lists) SwitchPrefRow(D.traktChartName(l.id) ?: l.name, l.id !in st.prefs.hiddenLists) { vm.setListVisible(l.id, it) }
             }
         }
     }

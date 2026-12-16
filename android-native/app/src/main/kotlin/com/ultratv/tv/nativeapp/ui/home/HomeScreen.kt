@@ -82,7 +82,7 @@ import com.ultratv.tv.nativeapp.i18n.extNewEpisodes
 import com.ultratv.tv.nativeapp.i18n.locale
 import com.ultratv.tv.nativeapp.i18n.LocalStrings
 import com.ultratv.tv.nativeapp.i18n.traktPopular
-import com.ultratv.tv.nativeapp.i18n.traktListRow
+import com.ultratv.tv.nativeapp.i18n.traktListTitle
 import com.ultratv.tv.nativeapp.i18n.traktUpNext
 import com.ultratv.tv.nativeapp.i18n.traktRecommended
 import com.ultratv.tv.nativeapp.i18n.traktTrending
@@ -492,7 +492,7 @@ private fun HomeSection(
         HomeSectionId.TRAKT_UP_NEXT -> Section(D.traktUpNext) { PosterRow(rows.upNext, openPoster) }
         HomeSectionId.NEW_EPISODES -> Section(D.extNewEpisodes) { NewEpisodesRow(rows.newEpisodes, openPoster) }
         HomeSectionId.TRAKT_LIST_1, HomeSectionId.TRAKT_LIST_2, HomeSectionId.TRAKT_LIST_3, HomeSectionId.TRAKT_LIST_4, HomeSectionId.TRAKT_LIST_5, HomeSectionId.TRAKT_LIST_6, HomeSectionId.TRAKT_LIST_7, HomeSectionId.TRAKT_LIST_8, HomeSectionId.TRAKT_LIST_9, HomeSectionId.TRAKT_LIST_10 ->
-            rows.traktLists.getOrNull(id.traktListIndex)?.let { l -> Section(D.traktListRow(l.name)) { PosterRow(l.cards, openPoster) } }
+            rows.traktLists.getOrNull(id.traktListIndex)?.let { l -> Section(D.traktListTitle(l.id, l.name)) { PosterRow(l.cards, openPoster) } }
         HomeSectionId.RECENT_CHANNELS -> Section(D.recentlyWatched) { ResumeRow(rows.recentChannels, playHistory) }
         HomeSectionId.LATEST_MOVIES -> Section(D.latestMovies) { PosterRow(rows.latestMovies, openPoster) }
         HomeSectionId.LATEST_SERIES -> Section(D.latestSeries) { PosterRow(rows.latestSeries, openPoster) }

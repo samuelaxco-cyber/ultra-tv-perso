@@ -1,13 +1,24 @@
 // Notes IMDb / Rotten Tomatoes / Metacritic via OMDb. La clé reste dans les secrets Wrangler (OMDB_API_KEY).
 // Entrée : identifiant TMDB (film ou série), sinon titre + année (retrouvé sur TMDB). L'identifiant IMDb est lu sur
-// TMDB (external_ids), puis OMDb est interrogé par cet identifiant. Réponses mises en cache 7 jours (quota OMDb gratuit :
-// 1 000 requêtes / jour pour toute l'instance).
+// TMDB (external_ids), puis OMDb est interrogé par cet identifiant. La note publique Trakt est lue à part.
+// Chaque source est gardée dans D1 avec SA date (document « rt:<type>:<tmdb> »), partagée par tous les appareils : une source
+// en panne ne fait pas relire l'autre, une ancienne valeur vaut mieux que rien, et le quota OMDb gratuit (1 000 requêtes par
+// jour pour toute l'instance) n'est consommé qu'une fois par titre et par semaine.
 
 import { resolveTmdb } from "./trakt.js";
+import { docs } from "./docs.js";
 
 const TMDB_API = "https://api.themoviedb.org/3/";
 const OMDB_API = "https://www.omdbapi.com/";
 export const RATINGS_TTL_S = 7 * 24 * 3600;
+/** Au-delà, une source oubliée est vraiment effacée de D1. */
+const KEEP_S = 90 * 24 * 3600;
+/** Nouvel essai conseillé à l'appareil : panne passagère, puis quota OMDb refusé par OMDb lui-même. */
+const RETRY_S = 300;
+const RETRY_QUOTA_S = 3600;
+/** Moins de votes que ça : la « note » Trakt est l'avis d'une ou deux personnes, pas une note. */
+export const MIN_TRAKT_VOTES = 5;
+const USER_AGENT = "UltraTV/1.0";
 const IMDB_ID = /^tt[0-9]{5,10}$/;
 
 /** Paramètres normalisés, ou null s'ils sont invalides. */
@@ -42,59 +53,103 @@ export function parseOmdb(o) {
   return Object.keys(out).length ? out : null;
 }
 
-const jsonRes = (body, status, maxAge) => new Response(JSON.stringify(body), {
-  status, headers: { "content-type": "application/json", "cache-control": maxAge ? `public, max-age=${maxAge}` : "no-store" },
+// Jamais de cache HTTP : la fraîcheur est tenue ici (par source) et dans l'appareil.
+const jsonRes = (body, status = 200, retryAfter = 0) => new Response(JSON.stringify(body), {
+  status, headers: { "content-type": "application/json", "cache-control": "no-store", ...(retryAfter ? { "retry-after": String(retryAfter) } : {}) },
 });
 
+const upstream = (retryAfter = RETRY_S, quota = false) => Object.assign(new Error("upstream"), { retryAfter, quota });
+
+/** Identifiant IMDb du titre, null si TMDB n'en a pas ; une panne de TMDB lève (jamais prise pour « pas d'identifiant »). */
 async function imdbIdOf(env, kind, tmdb, fetchFn) {
   const up = new URL(`${TMDB_API}${kind}/${tmdb}/external_ids`);
   const headers = { accept: "application/json" };
   if (env.TMDB_READ_TOKEN) headers.authorization = `Bearer ${env.TMDB_READ_TOKEN}`;
   else up.searchParams.set("api_key", env.TMDB_API_KEY);
   const r = await fetchFn(up.toString(), { headers, redirect: "manual" });
-  if (r.status !== 200) return null;
+  if (r.status === 404) return null;
+  if (r.status !== 200) throw upstream();
   const id = (await r.json())?.imdb_id;
   return typeof id === "string" && IMDB_ID.test(id) ? id : null;
 }
 
-/** GET /api/ratings?kind=movie|tv&tmdb=… (ou &title=…&year=…) → { ratings: {…} | null } */
-export async function ratingsProxy(sp, env, { fetchFn = fetch, cache = globalThis.caches?.default, allowOmdb = async () => true } = {}) {
+/** Note publique Trakt (sur 10), null si Trakt n'en a pas. */
+async function traktRating(env, kind, tmdb, fetchFn) {
+  const type = kind === "movie" ? "movie" : "show";
+  const r = await fetchFn(`https://api.trakt.tv/search/tmdb/${tmdb}?type=${type}&extended=full`, {
+    headers: { accept: "application/json", "user-agent": USER_AGENT, "trakt-api-version": "2", "trakt-api-key": env.TRAKT_CLIENT_ID }, redirect: "manual",
+  });
+  if (r.status !== 200) throw upstream();
+  const o = (await r.json())?.[0]?.[type];
+  const value = Number(o?.rating);
+  if (!Number.isFinite(value) || value <= 0 || value > 10) return null;
+  if (Number.isFinite(o.votes) && o.votes < MIN_TRAKT_VOTES) return null;
+  return Math.round(value * 100) / 100;
+}
+
+/** Notes OMDb par identifiant IMDb, null si OMDb ne connaît pas le titre. */
+async function omdbRatings(env, imdbId, fetchFn, allowOmdb) {
+  const budget = await allowOmdb();
+  const ok = typeof budget === "object" ? budget?.ok : budget;
+  if (!ok) throw upstream(Math.max(RETRY_S, budget?.retryAfter || RETRY_QUOTA_S), true);
+  const up = new URL(OMDB_API);
+  up.searchParams.set("i", imdbId);
+  up.searchParams.set("apikey", env.OMDB_API_KEY);
+  const r = await fetchFn(up.toString(), { headers: { accept: "application/json" }, redirect: "manual" });
+  if (r.status === 401) throw upstream(RETRY_QUOTA_S, true);     // quota du jour dépassé (ou clé refusée)
+  if (r.status !== 200) throw upstream();
+  const o = await r.json();
+  if (o?.Response === "False" && /limit|api key/i.test(String(o.Error ?? ""))) throw upstream(RETRY_QUOTA_S, true);
+  return parseOmdb(o);
+}
+
+const docStore = (env) => ({
+  async get(k) { const v = await docs.get(env, k); try { return v ? JSON.parse(v) : null; } catch { return null; } },
+  put: (k, v) => docs.put(env, k, JSON.stringify(v), { expirationTtl: KEEP_S }),
+});
+
+/**
+ * GET /api/ratings?kind=movie|tv&tmdb=… (ou &title=…&year=…)
+ * → { ratings: { trakt?, imdb?, imdbVotes?, rt?, mc?, imdbId? } | null, partial?, quota?, retryAfter? }
+ * `partial` : une source n'a pas pu être lue (ou seulement une valeur ancienne) ; redemander après `retryAfter` secondes.
+ * Aucune note à donner ET une source en échec : 429 (quota) ou 502, jamais un « pas de note » trompeur.
+ */
+export async function ratingsProxy(sp, env, { fetchFn = fetch, cache = globalThis.caches?.default, allowOmdb = async () => true, store = docStore(env), now = Date.now() } = {}) {
   const t = ratingsTarget(sp);
   if (!t) return jsonRes({ error: "invalid" }, 400);
   if ((!env.OMDB_API_KEY && !env.TRAKT_CLIENT_ID) || (!env.TMDB_READ_TOKEN && !env.TMDB_API_KEY)) return jsonRes({ error: "ratings_not_configured" }, 503);
-  const key = new Request(`https://ratings-v2-cache.invalid/${t.kind}?tmdb=${t.tmdb ?? ""}&title=${encodeURIComponent(t.title)}&year=${t.year ?? ""}`);
-  const hit = cache ? await cache.match(key) : undefined;
-  if (hit) return hit;
-  let ratings = null;
-  let traktFailed = false;
-  try {
-    const tmdb = t.tmdb ?? (await resolveTmdb(env, t.kind, t.title, t.year, { fetchFn, cache }));
-    if (tmdb && env.TRAKT_CLIENT_ID) {
-      try {
-        const type = t.kind === "movie" ? "movie" : "show";
-        const r = await fetchFn(`https://api.trakt.tv/search/tmdb/${tmdb}?type=${type}&extended=full`, { headers: { accept: "application/json", "trakt-api-version": "2", "trakt-api-key": env.TRAKT_CLIENT_ID } });
-        if (r.ok) {
-          const value = Number((await r.json())?.[0]?.[type]?.rating);
-          if (Number.isFinite(value) && value > 0 && value <= 10) ratings = { trakt: value };
-        } else traktFailed = true;
-      } catch { traktFailed = true; }
-    }
-    const imdbId = tmdb ? await imdbIdOf(env, t.kind, tmdb, fetchFn) : null;
-    if (imdbId && env.OMDB_API_KEY) {
-      if (!(await allowOmdb())) return ratings ? jsonRes({ ratings, partial: true }, 200, 300) : jsonRes({ error: "ratings_quota" }, 429);
-      const up = new URL(OMDB_API);
-      up.searchParams.set("i", imdbId);
-      up.searchParams.set("apikey", env.OMDB_API_KEY);
-      const r = await fetchFn(up.toString(), { headers: { accept: "application/json" }, redirect: "manual" });
-      if (r.status !== 200) return ratings ? jsonRes({ ratings, partial: true }, 200, 300) : jsonRes({ error: "upstream" }, 502);
-      const o = await r.json();
-      // Quota dépassé / clé invalide : pas de mise en cache, on réessaiera.
-      if (o?.Response === "False" && /limit|invalid api key/i.test(String(o.Error ?? ""))) return ratings ? jsonRes({ ratings, partial: true }, 200, 300) : jsonRes({ error: "upstream" }, 502);
-      ratings = { ...(ratings || {}), ...(parseOmdb(o) || {}) };
-      if (ratings) ratings.imdbId = imdbId;
-    }
-  } catch { return ratings ? jsonRes({ ratings, partial: true }, 200, 300) : jsonRes({ error: "upstream" }, 502); }
-  const res = jsonRes({ ratings, ...(traktFailed ? { partial: true } : {}) }, 200, traktFailed ? 300 : RATINGS_TTL_S);
-  if (cache && !traktFailed) await cache.put(key, res.clone());
-  return res;
+  let tmdb = t.tmdb;
+  if (!tmdb) {
+    try { tmdb = await resolveTmdb(env, t.kind, t.title, t.year, { fetchFn, cache, strict: true }); }
+    catch { return jsonRes({ error: "upstream", retryAfter: RETRY_S }, 502, RETRY_S); }
+    if (!tmdb) return jsonRes({ ratings: null });
+  }
+  const key = `rt:${t.kind}:${tmdb}`;
+  const doc = (await Promise.resolve(store.get(key)).catch(() => null)) || {};
+  const fresh = (x) => x && now - x.at >= 0 && now - x.at < RATINGS_TTL_S * 1000;
+  const failures = [];
+  let changed = false;
+  const read = async (name, fn) => {
+    if (fresh(doc[name])) return;
+    try { doc[name] = { at: now, v: await fn() }; changed = true; }
+    catch (e) { failures.push(e?.retryAfter ? e : upstream()); }
+  };
+  await Promise.all([
+    env.TRAKT_CLIENT_ID ? read("t", () => traktRating(env, t.kind, tmdb, fetchFn)) : null,
+    env.OMDB_API_KEY ? read("o", async () => {
+      // Un identifiant IMDb connu ne change pas : pas de seconde lecture TMDB après un refus de quota.
+      if (!doc.i) { doc.i = await imdbIdOf(env, t.kind, tmdb, fetchFn); if (doc.i) changed = true; }
+      return doc.i ? omdbRatings(env, doc.i, fetchFn, allowOmdb) : null;
+    }) : null,
+  ]);
+  if (changed) await Promise.resolve(store.put(key, doc)).catch(() => {});
+  const ratings = { ...(doc.t?.v ? { trakt: doc.t.v } : {}), ...(doc.o?.v || {}) };
+  const empty = Object.keys(ratings).length === 0;
+  if (!empty && doc.i) ratings.imdbId = doc.i;
+  if (!failures.length) return jsonRes({ ratings: empty ? null : ratings });
+  const quota = failures.some((f) => f.quota);
+  // Une panne passagère se retente vite ; le quota seul attend sa remise à zéro.
+  const retryAfter = Math.min(...failures.map((f) => f.retryAfter));
+  if (empty) return jsonRes({ error: quota ? "ratings_quota" : "upstream", retryAfter }, quota ? 429 : 502, retryAfter);
+  return jsonRes({ ratings, partial: true, ...(quota ? { quota: true } : {}), retryAfter });
 }

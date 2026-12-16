@@ -24,7 +24,8 @@ const MAX_PLAYBACK = 50;
 export const MAX_LISTS = 6;
 export const MAX_LIST_ITEMS = 100;
 /** Titres TMDB complétés par rafraîchissement (borne de sous-requêtes ; le reste suit au rafraîchissement suivant). */
-export const TMDB_PER_REFRESH = 25;
+// Offre gratuite : 50 sous-requêtes par appel. Au pire 18 lectures + 6 listes + 20 titres + 1 renouvellement de jeton = 45.
+export const TMDB_PER_REFRESH = 20;
 export const LANGS = new Set(["fr", "en", "es", "ar"]);
 
 const QUALITY = new RegExp(String.raw`(?<![\p{L}\p{N}])(4k|uhd|fhd|hd|sd|hevc|h26[45]|x26[45]|multi|vostfr|vost|vff|vf|vo|truefrench|subfrench|french)(?![\p{L}\p{N}])`, "giu");
@@ -96,7 +97,7 @@ function playbackOf(x) {
 const listItemOf = (x) => (x?.type === "movie" && x.movie ? item("movie", x.movie) : x?.type === "show" && x.show ? item("show", x.show) : null);
 
 /**
- * Lit Trakt (14 appels en parallèle, puis les éléments des listes personnelles) → données brutes normalisées.
+ * Lit Trakt (18 appels en parallèle, puis les éléments des listes personnelles) → données brutes normalisées.
  * Un appel en échec (autre qu'un refus d'accès) laisse simplement sa liste vide.
  */
 export async function fetchTraktLibrary(clientId, access, fetchFn = fetch) {
@@ -166,6 +167,9 @@ export async function fetchTraktLibrary(clientId, access, fetchFn = fetch) {
   return { watchlist, recommendations, watched: { movies, shows }, trending, popular, ratings, lists, playback };
 }
 
+/** Classement public Trakt (et non une liste de l'utilisateur) : même forme qu'une liste, identifiant « chart-… ». */
+export const isChart = (l) => String(l?.id ?? "").startsWith("chart-");
+
 /** Titres localisé + original d'un élément TMDB, ou null. */
 export async function tmdbTitles(env, type, tmdb, lang, fetchFn = fetch) {
   if (!env.TMDB_READ_TOKEN && !env.TMDB_API_KEY) return null;
@@ -190,8 +194,8 @@ export async function enrichTitles(env, lib, known, lang, fetchFn = fetch) {
   const dict = { ...known };
   // Budget TMDB partagé : ce que l'utilisateur a choisi d'abord (watchlist, reprises, listes), le public ensuite.
   const order = [
-    ...lib.watchlist, ...(lib.playback || []), ...(lib.lists || []).flatMap((l) => l.items), ...lib.recommendations,
-    ...(lib.trending || []), ...(lib.popular || []), ...lib.watched.shows, ...lib.watched.movies,
+    ...lib.watchlist, ...(lib.playback || []), ...(lib.lists || []).filter((l) => !isChart(l)).flatMap((l) => l.items), ...lib.recommendations,
+    ...(lib.trending || []), ...(lib.popular || []), ...(lib.lists || []).filter(isChart).flatMap((l) => l.items), ...lib.watched.shows, ...lib.watched.movies,
     ...(lib.ratings?.movies || []), ...(lib.ratings?.shows || []),
   ];
   const todo = [];

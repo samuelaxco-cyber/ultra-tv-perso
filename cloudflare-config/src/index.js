@@ -1893,12 +1893,20 @@ async function deviceExtmeta(req, env, name, run) {
 async function deviceRatings(req, env, url) {
   const { auth, res } = await deviceAuth(req, env);
   if (res) return res;
-  const rl = (await limited(env, `ratings:ip:${clientIp(req)}`, 300, 600, true))
-    || (await limited(env, `ratings:dev:${auth.device.id}`, 120, 600, true));
+  // Lecture progressive du classement (15 par minute) + affiches d'une grille : 60 par minute et par appareil.
+  const rl = (await limited(env, `ratings:ip:${clientIp(req)}`, 1200, 600, true))
+    || (await limited(env, `ratings:dev:${auth.device.id}`, 600, 600, true));
   if (rl) return rl;
+  const background = url.searchParams.get("bg") === "1";
   return ratingsProxy(url.searchParams, env, { allowOmdb: async () => {
-    try { return (await guardStub(env, "omdb:daily-budget").hit(900, 86400)).ok; }
-    catch { return false; }
+    try {
+      // La tâche de fond ne prend que 700 des 900 lectures du jour : le reste est gardé pour les titres qu'on ouvre.
+      if (background) {
+        const b = await guardStub(env, "omdb:background-budget").hit(700, 86400);
+        if (!b.ok) return b;
+      }
+      return await guardStub(env, "omdb:daily-budget").hit(900, 86400);
+    } catch { return { ok: false, retryAfter: 3600 }; }
   } });
 }
 

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.ultratv.tv.nativeapp.ui.design.Text
+import com.ultratv.tv.nativeapp.data.db.shownRating
 import com.ultratv.tv.nativeapp.data.db.EpisodeEntity
 import com.ultratv.tv.nativeapp.i18n.LocalDs
 import com.ultratv.tv.nativeapp.i18n.LocalStrings
@@ -157,7 +158,7 @@ private fun SeriesDetailBody(
         val info: @Composable ColumnScope.() -> Unit = {
             Text(tc.tidy(series.title), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 31.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             com.ultratv.tv.nativeapp.ui.mobile.MetaRow(
-                listOfNotNull(series.year?.toString(), if (seasons.isNotEmpty()) D.seasonsCount(seasons.size) else null, tc.presentable(series.genre)) + com.ultratv.tv.nativeapp.data.tmdb.RatingsLogic.labels(extRatings, series.rating?.takeIf { it > 0.0 && it <= 10.0 }),
+                listOfNotNull(series.year?.toString(), if (seasons.isNotEmpty()) D.seasonsCount(seasons.size) else null, tc.presentable(series.genre)) + com.ultratv.tv.nativeapp.data.tmdb.RatingsLogic.labels(extRatings, series.shownRating),
                 listOfNotNull(series.lang.takeIf { it.isNotBlank() }?.uppercase()),
             )
             if (target != null) com.ultratv.tv.nativeapp.ui.mobile.MobilePrimaryButton(

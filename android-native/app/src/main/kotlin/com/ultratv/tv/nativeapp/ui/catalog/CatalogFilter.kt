@@ -19,6 +19,9 @@ data class CatalogFilter(val sort: Sort = Sort.PROVIDER, val minRating: Int = 0,
     /** [flat] : « Tous » en une seule grille de tous les titres, sans catégories, triée par [sort]. */
     val narrows get() = flat || minRating > 0 || period != Period.ALL || sort != Sort.PROVIDER
 
+    /** Le résultat dépend des notes (tri ou filtre). */
+    val usesRating get() = sort == Sort.RATING || minRating > 0
+
     companion object {
         val DEFAULT = CatalogFilter()
         /** Seuils de note proposés (0 = toutes). */

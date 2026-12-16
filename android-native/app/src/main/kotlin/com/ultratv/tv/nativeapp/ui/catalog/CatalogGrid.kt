@@ -60,7 +60,13 @@ import com.ultratv.tv.nativeapp.ui.design.Text
 import com.ultratv.tv.nativeapp.data.db.CategoryEntity
 import com.ultratv.tv.nativeapp.data.db.CategoryCount
 import com.ultratv.tv.nativeapp.data.db.MovieDao
+import com.ultratv.tv.nativeapp.data.db.shownRating
+import com.ultratv.tv.nativeapp.i18n.ratingRankProgress
+import com.ultratv.tv.nativeapp.i18n.ratingRankQuota
+import com.ultratv.tv.nativeapp.i18n.ratingRankUnpaired
+import androidx.compose.ui.platform.testTag
 import com.ultratv.tv.nativeapp.data.db.SeriesDao
+import com.ultratv.tv.nativeapp.data.tmdb.TmdbKind
 import com.ultratv.tv.nativeapp.data.prefs.HiddenCategoriesStore
 import com.ultratv.tv.nativeapp.data.repo.CatalogRepository
 import com.ultratv.tv.nativeapp.data.repo.ProviderRepository
@@ -127,7 +133,7 @@ enum class CatalogKind { MOVIES, SERIES }
 
 /** Carte de la grille : seulement des champs RÉELS de la source. Immuable : une cellule inchangée est sautée à la recomposition. */
 @androidx.compose.runtime.Immutable
-data class PosterItem(val id: Long, val title: String, val poster: String?, val year: Int?, val rating: Double?, val lang: String = "", val watched: Boolean = false, val progress: Float = 0f)
+data class PosterItem(val id: Long, val title: String, val poster: String?, val year: Int?, val rating: Double?, val lang: String = "", val watched: Boolean = false, val progress: Float = 0f, /** Titre du catalogue quand [title] porte autre chose (« Titre · S1E2 »). */ val ratingTitle: String? = null)
 
 /** Catégorie affichée : [count] titres ; [isGenre] = genre automatique (le nom est alors localisé à l'affichage, [remoteId] est le code du genre). */
 data class CategoryChip(val remoteId: String, val name: String, val count: Int = 0, val isGenre: Boolean = false)
@@ -162,6 +168,7 @@ class CatalogGridViewModel @Inject constructor(
     private val genreDetector: GenreDetector,
     private val metaEnricher: com.ultratv.tv.nativeapp.data.repo.TitleMetaEnricher,
     private val titleKeys: com.ultratv.tv.nativeapp.data.repo.TitleSortKeys,
+    private val ranking: com.ultratv.tv.nativeapp.data.repo.RatingRanking,
 ) : ViewModel() {
     private val kind = MutableStateFlow(CatalogKind.MOVIES)
     fun bind(k: CatalogKind) { kind.value = k }
@@ -269,6 +276,17 @@ class CatalogGridViewModel @Inject constructor(
         }
     }
 
+    init {
+        // Notes combinées (Trakt, IMDb, Rotten Tomatoes, Metacritic) : lues peu à peu en tâche de fond, hors synchro.
+        viewModelScope.launch {
+            combine(pid, kind, syncing) { p, k, sy -> Triple(p, k, sy) }.distinctUntilChanged().collect { (p, k, sy) -> if (p != null && !sy) ranking.ensure(p, kindName(k)) }
+        }
+    }
+
+    /** Avancement des notes combinées pour l'écran affiché (null = pas encore compté). */
+    val ratingProgress: StateFlow<com.ultratv.tv.nativeapp.data.repo.RatingProgress?> = combine(ranking.progress, kind) { m, k -> m[kindName(k)] }
+        .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** Avancement du classement TMDB (catégories Ultra TV) pour l'écran affiché (null = rien en cours). */
     val metaProgress: StateFlow<GenreDetector.Progress?> = combine(metaEnricher.progress, kind) { m, k -> m[kindName(k)] }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -352,8 +370,8 @@ class CatalogGridViewModel @Inject constructor(
         combine(pid, kind, sourceFlow) { p, k, s -> Triple(p, k, s) }.flatMapLatest { (p, k, s) ->
             val genre = s == CategorySource.GENRES
             if (p == null) flowOf(emptyList())
-            else if (k == CatalogKind.MOVIES) (if (genre) movieDao.observeGenreRow(p, cat, ROW_SIZE) else movieDao.observeRow(p, cat, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> val lib = trakt.library.value; l.map { PosterItem(it.id, it.title, it.poster, it.year, it.rating, watched = lib.isMovieWatched(it.title, it.year)) } }
-            else (if (genre) seriesDao.observeGenreRow(p, cat, ROW_SIZE) else seriesDao.observeRow(p, cat, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> l.map { PosterItem(it.id, it.title, it.poster, it.year, it.rating) } }
+            else if (k == CatalogKind.MOVIES) (if (genre) movieDao.observeGenreRow(p, cat, ROW_SIZE) else movieDao.observeRow(p, cat, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> val lib = trakt.library.value; l.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating, watched = lib.isMovieWatched(it.title, it.year)) } }
+            else (if (genre) seriesDao.observeGenreRow(p, cat, ROW_SIZE) else seriesDao.observeRow(p, cat, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> l.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
         }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(30_000), null)
     }
 
@@ -366,6 +384,8 @@ class CatalogGridViewModel @Inject constructor(
             val f = arr[4] as CatalogFilter?
             // Tri A–Z : clés sans article recalculées une fois pour les titres déjà en base (ensuite immédiat).
             if (f?.sort == CatalogFilter.Sort.TITLE) titleKeys.ensure()
+            // Tri ou filtre par note : dernières notes combinées reportées AVANT d'afficher (ensuite l'ordre ne bouge plus à l'écran).
+            if (p != null && f != null && f.usesRating) try { ranking.apply(p, kindName(k)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
             val cat = t?.cat
             val genre = if (t?.source == CategorySource.GENRES) (t.codes ?: listOfNotNull(cat)).takeIf { it.isNotEmpty() }?.let { com.ultratv.tv.nativeapp.data.repo.CatalogLists.combo(it) } else null
             if (p == null || t == null || f == null) flowOf(PagingData.empty())
@@ -386,7 +406,7 @@ class CatalogGridViewModel @Inject constructor(
                     else -> movieDao.pagedFilteredByProvider(p, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                 }
                 else if (cat == null) movieDao.pagedAll(p, lv.useLang, lv.langs) else movieDao.pagedForCategory(p, cat, lv.useLang, lv.langs)
-            }.flow.map { pd -> val lib = trakt.library.value; pd.map { PosterItem(it.id, it.title, it.poster, it.year, it.rating, it.lang, lib.isMovieWatched(it.title, it.year)) } }
+            }.flow.map { pd -> val lib = trakt.library.value; pd.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating, it.lang, lib.isMovieWatched(it.title, it.year)) } }
             else Pager(com.ultratv.tv.nativeapp.data.repo.PagingMemory.config(42, 28, 84)) {
                 if (genre != null) when (f.sort) {
                     CatalogFilter.Sort.RATING -> seriesDao.pagedGenreByRating(p, genre.codes, genre.nf, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
@@ -404,7 +424,7 @@ class CatalogGridViewModel @Inject constructor(
                     else -> seriesDao.pagedFilteredByProvider(p, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                 }
                 else if (cat == null) seriesDao.pagedAll(p, lv.useLang, lv.langs) else seriesDao.pagedForCategory(p, cat, lv.useLang, lv.langs)
-            }.flow.map { pd -> pd.map { PosterItem(it.id, it.title, it.poster, it.year, it.rating, it.lang) } }
+            }.flow.map { pd -> pd.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating, it.lang) } }
         }.cachedIn(viewModelScope)
 }
 
@@ -467,6 +487,8 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
         if (detecting && !touch) Text(D.genreHint, color = Ux.Text3, fontFamily = Manrope, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // Même barre partout : ☰ Catégories · Tri ▾ · Note ▾ · Période ▾. Un filtre actif sur « Tous » affiche la grille filtrée.
         FilterRow(vm, chips, selected, filter)
+        // Tri / filtre par note : dire où en est la note combinée, au lieu de laisser croire à un classement complet.
+        if (filter.usesRating) { val rp by vm.ratingProgress.collectAsState(); RatingNotice(rp, touch) }
         // Chargement : squelette de rangées à taille fixe (la mise en page ne saute plus quand les données arrivent).
         if (chipsOrNull == null || lp == null) { RowsSkeleton(touch); return@Column }
         // « Tous » : une rangée par catégorie (comme Netflix), « Voir tout » ouvre la grille de la catégorie.
@@ -512,6 +534,34 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
         }
     }
     }
+}
+
+/** Limites du classement par note : avancement, limite du jour, ou appareil non relié. Rien une fois tout vérifié. */
+@Composable
+internal fun RatingNotice(p: com.ultratv.tv.nativeapp.data.repo.RatingProgress?, touch: Boolean) {
+    if (p == null || p.total == 0 || (p.paired && p.done >= p.total)) return
+    val D = LocalDs.current
+    val text = if (!p.paired) D.ratingRankUnpaired else D.ratingRankProgress(p.done, p.total) + if (p.quota) " " + D.ratingRankQuota else ""
+    Text(
+        text, color = Ux.Text3, fontFamily = Manrope, fontSize = if (touch) 12.sp else 20.spx, lineHeight = if (touch) 16.sp else 27.spx, maxLines = if (touch) 7 else 3,
+        overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("rating-notice"),
+    )
+}
+
+/**
+ * Note combinée d'une carte, demandée seulement quand la carte est restée à l'écran (ou au focus) [quietMs] ; mise à jour
+ * d'elle-même si une source manquante arrive plus tard. null = garder la note de la liste.
+ */
+@Composable
+internal fun rememberCombinedRating(item: PosterItem, kind: TmdbKind?, active: Boolean, quietMs: Long): Double? {
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.ultratv.tv.nativeapp.UltraTvApp
+    var average by remember(item.id, item.title, item.year, kind) { mutableStateOf<Double?>(null) }
+    LaunchedEffect(active, item.id, item.title, item.year, kind) {
+        if (!active || kind == null || app == null) return@LaunchedEffect
+        delay(quietMs)
+        app.ratingsClient.get().watchTitle(kind, item.ratingTitle ?: item.title, item.year).collect { r -> r?.average?.let { average = it } }
+    }
+    return average
 }
 
 /** « Canada + Action » : noms des catégories combinées, dans l'ordre d'affichage des familles. */
@@ -893,19 +943,7 @@ internal fun PosterCell(
     val touch = com.ultratv.tv.nativeapp.ui.mobile.LocalTouch.current
     // TV : affiche v2 (contour + titre au focus) ; tactile : cellule d'origine.
     if (!touch) { PosterCellTv(item, modifier, kind, imageWidth, onClick); return }
-    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.ultratv.tv.nativeapp.UltraTvApp
-    var average by remember(item.id, item.title, item.year, kind) { mutableStateOf<Double?>(null) }
-    LaunchedEffect(item.id, item.title, item.year, kind) {
-        if (kind != null && app != null) {
-            kotlinx.coroutines.delay(1500)
-            do {
-                val result = app.ratingsClient.get().forTitle(kind, item.title, item.year)
-                average = result?.average
-                if (result?.partial != true) break
-                kotlinx.coroutines.delay(5 * 60_000L)
-            } while (true)
-        }
-    }
+    val average = rememberCombinedRating(item, kind, active = true, quietMs = 1_500)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (touch) 6.dp else 12.design)) {
         FocusSurface(onClick = onClick, shape = RoundedCornerShape(18.design), bg = Ux.Surface, ringWidth = 5.design, focusedBg = Color0xE4E4E7, modifier = Modifier.fillMaxWidth().aspectRatio23()) {
             Box(Modifier.fillMaxSize()) {

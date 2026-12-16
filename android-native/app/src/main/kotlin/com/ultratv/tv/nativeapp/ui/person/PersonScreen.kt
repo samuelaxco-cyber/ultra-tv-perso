@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
+import com.ultratv.tv.nativeapp.data.db.shownRating
 import com.ultratv.tv.nativeapp.data.tmdb.PersonLogic
 import com.ultratv.tv.nativeapp.i18n.personBadgeMovie
 import com.ultratv.tv.nativeapp.i18n.personBadgeSeries
@@ -108,7 +109,7 @@ fun PersonScreen(name: String, onOpenMovie: (Long) -> Unit, onOpenSeries: (Long)
     val info by vm.info.collectAsState()
     val touch = com.ultratv.tv.nativeapp.ui.mobile.LocalTouch.current
     val list = remember(works) {
-        works?.let { w -> (w.movies.map { Work(false, it.id, it.title, it.poster, it.year, it.rating) } + w.series.map { Work(true, it.id, it.title, it.poster, it.year, it.rating) }).sortedByDescending { it.year ?: 0 } }
+        works?.let { w -> (w.movies.map { Work(false, it.id, it.title, it.poster, it.year, it.shownRating) } + w.series.map { Work(true, it.id, it.title, it.poster, it.year, it.shownRating) }).sortedByDescending { it.year ?: 0 } }
     }
     // Même œuvre listée deux fois (deux rôles, deux fiches de même identifiant) : clés départagées, jamais de plantage.
     val workKeys = remember(list) { list?.let { l -> com.ultratv.tv.nativeapp.ui.common.uniqueKeys(l) { "${if (it.tv) "s" else "m"}-${it.id}" } }.orEmpty() }

@@ -83,6 +83,15 @@ describe("bibliothèque Trakt", () => {
     expect(out.lists.find((l) => l.id === "chart-watched-movies").items[0].title).toBe("Film");
     expect(out.lists.find((l) => l.id === "chart-anticipated-shows").items[0].type).toBe("show");
   });
+  it("titres français : les listes de l'utilisateur et ses recommandations passent avant les classements publics", async () => {
+    const mk = (n, from) => Array.from({ length: n }, (_, i) => ({ type: "movie", tmdb: from + i, title: `T${from + i}` }));
+    const lib = { watchlist: [], watched: { movies: [], shows: [] }, recommendations: mk(5, 100),
+      lists: [{ id: "chart-watched-movies", items: mk(40, 1) }, { id: "77", items: mk(5, 200) }] };
+    const asked = [];
+    await enrichTitles({ TMDB_READ_TOKEN: "t" }, lib, {}, "fr", async (u) => { asked.push(Number(new URL(u).pathname.split("/").pop())); return res(200, { title: "x" }); });
+    expect(asked).toHaveLength(TMDB_PER_REFRESH);
+    expect(asked.slice(0, 10)).toEqual([200, 201, 202, 203, 204, 100, 101, 102, 103, 104]);
+  });
   it("route appareil : compte non relié → linked:false ; sans jeton → 401", async () => {
     const acct = await newAccount();
     const dev = await pairDevice(acct, "Salon");

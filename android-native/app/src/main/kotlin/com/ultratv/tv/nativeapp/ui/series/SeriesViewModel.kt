@@ -236,6 +236,9 @@ class SeriesDetailViewModel @Inject constructor(
     /** Sources complémentaires déjà signalées pendant cette visite (une ligne de journal par source, jamais une par appel). */
     private val noted = java.util.Collections.synchronizedSet(HashSet<String>())
 
+    /** Notes externes : suivies tant que la fiche est ouverte (une source en panne ou au quota peut répondre plus tard). */
+    private var ratingsJob: kotlinx.coroutines.Job? = null
+
     /** Compléments de la fiche (TMDB, notes, Fanart, TVmaze) : sans eux la fiche reste telle quelle ; l'échec laisse une ligne par source. */
     private suspend inline fun <T> enrich(source: String, block: () -> T): T? =
         try {
@@ -281,6 +284,8 @@ class SeriesDetailViewModel @Inject constructor(
         noted.clear()
         _episodesError.value = null
         if (!alreadyShown) _load.value = DetailLoad.Loading
+        // Autre titre : jamais la note du précédent, même si le nouveau n'en a pas.
+        if (!alreadyShown) { ratingsJob?.cancel(); _ratings.value = null }
         // Un chargement en cours est annulé (jamais deux chargements ni deux collecteurs d'épisodes concurrents).
         loadJob?.cancel(); episodesJob?.cancel(); collectorJob?.cancel()
         loadJob = viewModelScope.launch {
@@ -334,7 +339,10 @@ class SeriesDetailViewModel @Inject constructor(
         enrich("tmdb") { tmdb.forSeries(s) }?.let {
             _series.value = com.ultratv.tv.nativeapp.data.tmdb.mergeSeries(s, it)
             it.trailerKey?.let { k -> _trailer.value = com.ultratv.tv.nativeapp.data.tmdb.TmdbTrailer.webUrl(k) }
-            it.tmdbId?.let { tid -> _ratings.value = enrich("notes") { ratingsClient.forTmdb(com.ultratv.tv.nativeapp.data.tmdb.TmdbKind.TV, tid) } }
+            it.tmdbId?.let { tid ->
+                ratingsJob?.cancel()
+                ratingsJob = viewModelScope.launch { enrich("notes") { ratingsClient.watchTmdb(com.ultratv.tv.nativeapp.data.tmdb.TmdbKind.TV, tid, s.title, s.year).collect { r -> _ratings.value = r } } }
+            }
             it.tmdbId?.let { tid -> loadExtras(tid) }
             _tmdbId.value = it.tmdbId
         }

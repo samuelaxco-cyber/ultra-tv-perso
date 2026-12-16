@@ -10,7 +10,7 @@ import com.ultratv.tv.nativeapp.data.tmdb.ExternalRatings
  */
 
 /** Ligne d'infos de l'en-tête : segments de texte, puis badge IMDb et pastille Rotten Tomatoes si connus. */
-data class InfoLine(val texts: List<String>, val imdb: String?, val rt: String?)
+data class InfoLine(val texts: List<String>, val sources: List<String>)
 
 /**
  * « année | genre | durée (ou saisons · épisodes) | IMDb | RT ». [runtime] est déjà formaté (durée du film, ou
@@ -18,11 +18,10 @@ data class InfoLine(val texts: List<String>, val imdb: String?, val rt: String?)
  */
 fun buildInfoLine(year: String?, genre: String?, runtime: String?, ratings: ExternalRatings?, fallback: Double?): InfoLine {
     val genres = genre?.split(',', '/', '|', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(2)?.joinToString(", ")
-    val star = (ratings?.average ?: fallback?.takeIf { it > 0 && it <= 10 })?.let { String.format(java.util.Locale.ROOT, "★ %.1f", it) }
+    val star = com.ultratv.tv.nativeapp.data.tmdb.RatingsLogic.star(ratings, fallback)
     return InfoLine(
         texts = listOfNotNull(year?.takeIf { it.isNotBlank() }, genres?.takeIf { it.isNotBlank() }, runtime?.takeIf { it.isNotBlank() }, star),
-        imdb = null,
-        rt = null,
+        sources = com.ultratv.tv.nativeapp.data.tmdb.RatingsLogic.sources(ratings).map { "${it.short} ${it.value}" },
     )
 }
 

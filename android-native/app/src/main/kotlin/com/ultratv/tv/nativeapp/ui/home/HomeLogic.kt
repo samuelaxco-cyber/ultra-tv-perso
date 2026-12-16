@@ -42,7 +42,7 @@ enum class HomeSectionId(val contentType: String) {
     TRAKT_RECOMMENDED("posters"),
     TRAKT_TRENDING("posters"),
     TRAKT_POPULAR("posters"),
-    // Listes personnelles Trakt (au plus 5, voir TraktPrefs.MAX_LIST_ROWS), dans l'ordre de Trakt.
+    // Listes personnelles puis classements publics Trakt (au plus 10, voir TraktPrefs.MAX_LIST_ROWS), dans l'ordre de Trakt.
     TRAKT_LIST_1("posters"),
     TRAKT_LIST_2("posters"),
     TRAKT_LIST_3("posters"),
@@ -330,7 +330,7 @@ fun traktPosterOf(c: TraktCard): PosterCardUi =
 fun traktUpNextPosterOf(u: com.ultratv.tv.nativeapp.data.trakt.TraktUpNextCard): PosterCardUi {
     val c = u.card
     val tag = com.ultratv.tv.nativeapp.i18n.LatinDigits.episodeTag(u.season, u.episode)
-    return PosterCardUi("u-${c.id}", PosterItem(c.id, "${c.title} · $tag", c.poster, c.year, c.rating), true, TmdbKind.TV)
+    return PosterCardUi("u-${c.id}", PosterItem(c.id, "${c.title} · $tag", c.poster, c.year, c.rating, ratingTitle = c.title), true, TmdbKind.TV)
 }
 
 /**
@@ -346,7 +346,7 @@ data class NewEpisodeCardUi(
 /** Affiche de la rangée « Nouveaux épisodes » : « Série · S2 É5 · Demain » ([tag] et [day] déjà localisés), ouvre la fiche série. */
 /** Libellé sous l'affiche : « S2 É5 · mar. 17 nov. » (l'affiche montre déjà la série ; une seule ligne affichée). */
 fun newEpisodePosterOf(c: NewEpisodeCardUi, tag: String?, day: String?): PosterCardUi =
-    PosterCardUi("n-${c.seriesId}", PosterItem(c.seriesId, listOfNotNull(tag, day).joinToString(" · ").ifEmpty { c.title }, c.poster, c.year, c.rating), true, TmdbKind.TV)
+    PosterCardUi("n-${c.seriesId}", PosterItem(c.seriesId, listOfNotNull(tag, day).joinToString(" · ").ifEmpty { c.title }, c.poster, c.year, c.rating, ratingTitle = c.title), true, TmdbKind.TV)
 
 /** Affiche du catalogue (derniers films / séries). */
 fun catalogPosterOf(p: PosterItem, isShow: Boolean): PosterCardUi =
@@ -427,6 +427,8 @@ internal fun heroSwipeStep(dx: Float, rtl: Boolean, threshold: Float): Int? {
     return if (rtl) -forward else forward
 }
 
+/** Les notes combinées attendent que l'accueil soit affiché et utilisable. */
+const val RATINGS_START_MS = 10_000L
 /** Silence de la télécommande exigé avant de lancer un chargement réseau de confort (notes, logos, calendrier TVmaze). */
 const val BACKGROUND_QUIET_MS = 1_200L
 /** Attente maximale de ce silence : un utilisateur qui navigue sans arrêt ne bloque pas indéfiniment les compléments. */

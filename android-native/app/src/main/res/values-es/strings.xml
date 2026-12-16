@@ -2221,4 +2221,13 @@
     <string name="cat_sec_sagas">Sagas</string>
     <string name="cat_sec_directors">Directores</string>
     <string name="cat_sec_actors">Actores</string>
+    <string name="rating_average">Media</string>
+    <string name="rating_provider">Proveedor</string>
+    <string name="rating_rank_progress">Notas combinadas: %1$s títulos comprobados de %2$s. Los demás conservan la nota del proveedor y van después de los mejores. La lista se completa cada día.</string>
+    <string name="rating_rank_quota">Límite del día alcanzado: continúa automáticamente.</string>
+    <string name="rating_rank_unpaired">Las notas combinadas requieren vincular este dispositivo a tu cuenta. Por ahora la clasificación usa la nota del proveedor.</string>
+    <string name="trakt_chart_watched_movies">Películas más vistas esta semana</string>
+    <string name="trakt_chart_watched_shows">Series más vistas esta semana</string>
+    <string name="trakt_chart_anticipated_movies">Películas más esperadas</string>
+    <string name="trakt_chart_anticipated_shows">Series más esperadas</string>
 </resources>

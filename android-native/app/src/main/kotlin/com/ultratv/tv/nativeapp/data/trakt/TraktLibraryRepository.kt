@@ -229,7 +229,7 @@ class TraktCatalogMatcher(
         scope.launch { rows(pid).collect { } }
     }
 
-    /** Rangées pour l'accueil : listes personnelles masquées dans les réglages retirées, au plus 5. */
+    /** Rangées pour l'accueil : listes personnelles masquées dans les réglages retirées, au plus [TraktPrefs.MAX_LIST_ROWS]. */
     fun rows(pid: Flow<Long?>): Flow<TraktRows> =
         combine(allRows(pid), prefs.distinctUntilChanged()) { r, p -> visibleLists(r, p) }.distinctUntilChanged()
 

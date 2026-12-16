@@ -17,14 +17,13 @@ class DetailLogicTest {
     @Test fun ligneInfosComplete() {
         val l = buildInfoLine("2001", "Comedy, Drama, Romance", "9 saisons · 182 épisodes", ExternalRatings(imdb = 8.4, rt = 87), 7.0)
         assertEquals(listOf("2001", "Comedy, Drama", "9 saisons · 182 épisodes", "★ 8.6"), l.texts)
-        assertNull(l.imdb)
-        assertNull(l.rt)
+        assertEquals(listOf("IMDb 8.4", "RT 87%"), l.sources)
     }
 
     @Test fun ligneInfosSansNotesExternesUtiliseLaNoteSource() {
         val l = buildInfoLine("2020", null, "1 h 52", null, 7.4)
         assertEquals(listOf("2020", "1 h 52", "★ 7.4"), l.texts)
-        assertNull(l.imdb); assertNull(l.rt)
+        assertEquals(emptyList<String>(), l.sources)
     }
 
     @Test fun ligneInfosIgnoreLesChampsVides() {

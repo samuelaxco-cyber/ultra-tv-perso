@@ -2058,5 +2058,16 @@
   "DesignStrings/ReplayStringsKt.replayMinutes(1)": "1 min",
   "DesignStrings/ReplayStringsKt.replayMinutes(2)": "2 min",
   "DesignStrings/ReplayStringsKt.replayMinutes(5)": "5 min",
-  "DesignStrings/ReplayStringsKt.replayMinutes(22)": "22 min"
+  "DesignStrings/ReplayStringsKt.replayMinutes(22)": "22 min",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingAverage()": "Average",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingProvider()": "Provider",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingRankQuota()": "Daily limit reached: it resumes automatically.",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingRankUnpaired()": "Combined ratings need this device to be linked to your account. For now the ranking uses the provider rating.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(0,0)": "Combined ratings: 0 of 0 titles checked. The rest use the provider rating and rank below the best ones. More are added every day.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(1,1)": "Combined ratings: 1 of 1 titles checked. The rest use the provider rating and rank below the best ones. More are added every day.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(2,2)": "Combined ratings: 2 of 2 titles checked. The rest use the provider rating and rank below the best ones. More are added every day.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(5,5)": "Combined ratings: 5 of 5 titles checked. The rest use the provider rating and rank below the best ones. More are added every day.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(22,22)": "Combined ratings: 22 of 22 titles checked. The rest use the provider rating and rank below the best ones. More are added every day.",
+  "DesignStrings/TraktStringsKt.traktListTitle(Zed,Zed)": "Trakt list: Zed",
+  "DesignStrings/TraktStringsKt.traktChartName(Zed)": "<null>"
 }

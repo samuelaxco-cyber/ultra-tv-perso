@@ -45,6 +45,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ultratv.tv.nativeapp.ui.design.Text
+import com.ultratv.tv.nativeapp.data.db.shownRating
+import com.ultratv.tv.nativeapp.i18n.ratingAverage
+import com.ultratv.tv.nativeapp.i18n.ratingProvider
 import com.ultratv.tv.nativeapp.data.db.MovieEntity
 import com.ultratv.tv.nativeapp.data.repo.CatalogRepository
 import com.ultratv.tv.nativeapp.data.repo.PlaybackContext
@@ -215,6 +218,9 @@ class MovieDetailViewModel @Inject constructor(
         loadJob = viewModelScope.launch { loadRest(resolveShown(movie)) }
     }
 
+    /** Notes externes : suivies tant que la fiche est ouverte (une source en panne ou au quota peut répondre plus tard). */
+    private var ratingsJob: kotlinx.coroutines.Job? = null
+
     /** Sources complémentaires déjà signalées pendant cette visite (une ligne de journal par source, jamais une par appel). */
     private val noted = java.util.Collections.synchronizedSet(HashSet<String>())
 
@@ -240,6 +246,8 @@ class MovieDetailViewModel @Inject constructor(
         lastId = id
         noted.clear()
         if (!alreadyShown) _load.value = DetailLoad.Loading
+        // Autre titre : jamais la note du précédent, même si le nouveau n'en a pas.
+        if (!alreadyShown) { ratingsJob?.cancel(); _ratings.value = null }
         // Un chargement en cours (retour pressé trop tôt, « Réessayer » répété) est annulé : jamais deux chargements concurrents.
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
@@ -298,7 +306,8 @@ class MovieDetailViewModel @Inject constructor(
             _info.value = com.ultratv.tv.nativeapp.data.tmdb.mergeVodInfo(source, movie, t)
             _m.value = com.ultratv.tv.nativeapp.data.tmdb.mergeMovie(movie, t)
             _photos.value = enrich("tmdb") { tmdb.castPhotos(com.ultratv.tv.nativeapp.data.tmdb.TmdbKind.MOVIE, t.tmdbId) } ?: emptyMap()
-            _ratings.value = enrich("notes") { ratingsClient.forTmdb(com.ultratv.tv.nativeapp.data.tmdb.TmdbKind.MOVIE, t.tmdbId) }
+            ratingsJob?.cancel()
+            ratingsJob = viewModelScope.launch { enrich("notes") { ratingsClient.watchTmdb(com.ultratv.tv.nativeapp.data.tmdb.TmdbKind.MOVIE, t.tmdbId, movie.title, movie.year).collect { _ratings.value = it } } }
             _fanart.value = enrich("logo") { fanart.movie(t.tmdbId, tmdb.langCode()) }
         }
     }
@@ -374,7 +383,7 @@ private fun MovieDetailBody(
     val duration = movieDuration(T.presentable(info?.duration) ?: T.presentable(movie.duration), D.hourShort.replace("%d", "").trim(), D.minShort.replace("%d", "").trim())
     val genre = T.presentable(info?.genre) ?: T.presentable(movie.genre)
     val plot = T.presentable(info?.plot) ?: T.presentable(movie.plot)
-    val rating = (info?.rating ?: movie.rating)?.takeIf { it > 0.0 && it <= 10.0 }
+    val rating = (info?.rating ?: movie.shownRating)?.takeIf { it > 0.0 && it <= 10.0 }
     val art by vm.fanartArt.collectAsState()
     // Fond Fanart.tv seulement si la fiche n'en a aucun (source ou TMDB).
     val backdrop = T.presentable(info?.backdrop) ?: T.presentable(movie.backdrop) ?: art?.background
@@ -463,7 +472,9 @@ private fun MovieDetailBody(
         listOfNotNull(year) + genre?.split(',', '/', '|', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(3).orEmpty() + listOfNotNull(shownQuality, langBadge, seenBadge)
     }
     val ratingCells = buildList {
-        (extRatings?.average ?: rating)?.let { add(com.ultratv.tv.nativeapp.ui.detail.RatingCell(String.format(java.util.Locale.ROOT, "%.1f", it), "★")) }
+        // Moyenne d'abord, puis chaque source qui la compose, nommée et dans son échelle.
+        com.ultratv.tv.nativeapp.data.tmdb.RatingsLogic.star(extRatings, rating)?.let { add(com.ultratv.tv.nativeapp.ui.detail.RatingCell(it, if (extRatings?.average != null) D.ratingAverage else D.ratingProvider)) }
+        com.ultratv.tv.nativeapp.data.tmdb.RatingsLogic.sources(extRatings).forEach { add(com.ultratv.tv.nativeapp.ui.detail.RatingCell(it.value, it.name)) }
         duration?.let { add(com.ultratv.tv.nativeapp.ui.detail.RatingCell(it, com.ultratv.tv.nativeapp.ui.detail.durationLabel(D))) }
     }
     val tvActions = movieTvActions(resume, play = { vm.play(movie, onPlay) }, restart = { vm.restart(movie, onPlay) })

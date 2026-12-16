@@ -70,4 +70,14 @@ class IncrementalCatalogTest {
         val latest = db.movieDao().observeLatest(7, 15).first().map { it.remoteId }
         assertEquals(listOf("3", "1", "2"), latest)
     }
+
+    @Test
+    fun synchro_nEffacePasLeClassementDejaVerifie() = runBlocking {
+        pass(listOf(movie("1", "Alpha")))
+        assertEquals(7.0, db.movieDao().byRemoteId(7, "1")!!.sortRating!!, 0.0)
+        db.openHelper.writableDatabase.execSQL("UPDATE movie SET sortRating = 8.6, sortRank = 8.6")
+        assertEquals(Triple(0, 0, 0), pass(listOf(movie("1", "Alpha"))))
+        pass(listOf(movie("1", "Alpha renommé")))
+        assertEquals(8.6, db.movieDao().byRemoteId(7, "1")!!.sortRating!!, 0.0)
+    }
 }

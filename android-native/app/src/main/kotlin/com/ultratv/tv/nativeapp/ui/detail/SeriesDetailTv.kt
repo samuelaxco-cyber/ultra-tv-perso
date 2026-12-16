@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.ultratv.tv.nativeapp.ui.design.Text
 import com.ultratv.tv.nativeapp.data.downloads.DownloadEntity
 import com.ultratv.tv.nativeapp.data.db.EpisodeEntity
+import com.ultratv.tv.nativeapp.data.db.shownRating
 import com.ultratv.tv.nativeapp.data.db.SeriesEntity
 import com.ultratv.tv.nativeapp.data.db.WatchHistoryEntity
 import com.ultratv.tv.nativeapp.data.repo.TitleCleaner
@@ -252,10 +253,10 @@ fun SeriesDetailTvContent(
                 buildInfoLine(
                     series.year?.toString(), T.presentable(series.genre),
                     if (data.seasons.isEmpty()) null else D.seasonsCount(data.seasons.size),
-                    data.ratings, series.rating?.takeIf { it > 0.0 && it <= 10.0 },
+                    data.ratings, series.shownRating,
                 )
             }
-            val meta = (line.texts + listOfNotNull(line.imdb, line.rt?.let { "🍅 $it" }, series.lang.takeIf { it.isNotBlank() }?.uppercase(), versions?.selected?.badge?.let { D.versionEpisodesSuffix(it) })).joinToString(" · ")
+            val meta = (line.texts + line.sources + listOfNotNull(series.lang.takeIf { it.isNotBlank() }?.uppercase(), versions?.selected?.badge?.let { D.versionEpisodesSuffix(it) })).joinToString(" · ")
             if (meta.isNotEmpty()) Text(meta, color = Ux.Text2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.spx, maxLines = 2, overflow = TextOverflow.Ellipsis)
             data.episodeLine?.let { Text(it, color = Ux.AccentInk, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.spx, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             T.presentable(series.plot)?.let {

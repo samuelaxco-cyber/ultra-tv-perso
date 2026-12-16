@@ -26,8 +26,10 @@ class IncrementalTable<T>(
     private val keepIfNull: Set<String>,
     private val values: (T) -> List<Any?>,
     private val remoteIdOf: (T) -> String,
+    /** Colonnes posées à l'insertion seulement : une synchro n'efface pas un classement déjà calculé (notes combinées). */
+    private val insertOnly: Set<String> = emptySet(),
 ) {
-    private val updatable = columns.filter { it != "providerId" && it != "remoteId" }
+    private val updatable = columns.filter { it != "providerId" && it != "remoteId" && it !in insertOnly }
     // Calculé une seule fois : éviter de construire une map pour chaque titre déjà présent à chaque synchro.
     private val updatableIndexes = updatable.map { columns.indexOf(it) }.toIntArray()
     private val insertSql = "INSERT OR IGNORE INTO `$table` (${columns.joinToString { "`$it`" }}) VALUES (${columns.joinToString { "?" }})"
@@ -166,20 +168,22 @@ class IncrementalTable<T>(
         val MOVIES = IncrementalTable<MovieEntity>(
             "movie",
             listOf("providerId", "remoteId", "name", "poster", "categoryId", "streamUrl", "container", "year", "rating", "plot",
-                "title", "sortKey", "backdrop", "genre", "cast", "duration", "lang", "addedKey", "groupKey", "repScore"),
+                "title", "sortKey", "backdrop", "genre", "cast", "duration", "lang", "addedKey", "groupKey", "repScore", "sortRating", "sortRank"),
             keepIfNull = setOf("plot", "backdrop", "genre", "cast", "duration"),
             values = { m -> listOf(m.providerId, m.remoteId, m.name, m.poster, m.categoryId, m.streamUrl, m.container, m.year, m.rating, m.plot,
-                m.title, m.sortKey, m.backdrop, m.genre, m.cast, m.duration, m.lang, m.addedKey, m.groupKey, m.repScore) },
+                m.title, m.sortKey, m.backdrop, m.genre, m.cast, m.duration, m.lang, m.addedKey, m.groupKey, m.repScore, m.sortRating, m.sortRank) },
             remoteIdOf = { it.remoteId },
+            insertOnly = setOf("sortRating", "sortRank"),
         )
         val SERIES = IncrementalTable<SeriesEntity>(
             "series",
             listOf("providerId", "remoteId", "name", "poster", "categoryId", "year", "rating", "plot",
-                "title", "sortKey", "backdrop", "genre", "cast", "lang", "addedKey", "groupKey", "repScore"),
+                "title", "sortKey", "backdrop", "genre", "cast", "lang", "addedKey", "groupKey", "repScore", "sortRating", "sortRank"),
             keepIfNull = setOf("plot", "backdrop", "genre", "cast"),
             values = { s -> listOf(s.providerId, s.remoteId, s.name, s.poster, s.categoryId, s.year, s.rating, s.plot,
-                s.title, s.sortKey, s.backdrop, s.genre, s.cast, s.lang, s.addedKey, s.groupKey, s.repScore) },
+                s.title, s.sortKey, s.backdrop, s.genre, s.cast, s.lang, s.addedKey, s.groupKey, s.repScore, s.sortRating, s.sortRank) },
             remoteIdOf = { it.remoteId },
+            insertOnly = setOf("sortRating", "sortRank"),
         )
     }
 }

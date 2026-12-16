@@ -2290,4 +2290,13 @@
     <string name="cat_sec_sagas">السلاسل</string>
     <string name="cat_sec_directors">المخرجون</string>
     <string name="cat_sec_actors">الممثلون</string>
+    <string name="rating_average">المتوسط</string>
+    <string name="rating_provider">المزوّد</string>
+    <string name="rating_rank_progress">التقييمات المجمّعة: تم التحقق من %1$s عنوان من أصل %2$s. تحتفظ البقية بتقييم المزوّد وتأتي بعد الأفضل. تكتمل القائمة كل يوم.</string>
+    <string name="rating_rank_quota">تم بلوغ الحد اليومي: سيُستأنف تلقائيًا.</string>
+    <string name="rating_rank_unpaired">تتطلب التقييمات المجمّعة ربط هذا الجهاز بحسابك. حاليًا يعتمد الترتيب على تقييم المزوّد.</string>
+    <string name="trakt_chart_watched_movies">الأفلام الأكثر مشاهدة هذا الأسبوع</string>
+    <string name="trakt_chart_watched_shows">المسلسلات الأكثر مشاهدة هذا الأسبوع</string>
+    <string name="trakt_chart_anticipated_movies">الأفلام الأكثر ترقبًا</string>
+    <string name="trakt_chart_anticipated_shows">المسلسلات الأكثر ترقبًا</string>
 </resources>

@@ -2058,5 +2058,16 @@
   "DesignStrings/ReplayStringsKt.replayMinutes(1)": "1 د",
   "DesignStrings/ReplayStringsKt.replayMinutes(2)": "2 د",
   "DesignStrings/ReplayStringsKt.replayMinutes(5)": "5 د",
-  "DesignStrings/ReplayStringsKt.replayMinutes(22)": "22 د"
+  "DesignStrings/ReplayStringsKt.replayMinutes(22)": "22 د",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingAverage()": "المتوسط",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingProvider()": "المزوّد",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingRankQuota()": "تم بلوغ الحد اليومي: سيُستأنف تلقائيًا.",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingRankUnpaired()": "تتطلب التقييمات المجمّعة ربط هذا الجهاز بحسابك. حاليًا يعتمد الترتيب على تقييم المزوّد.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(0,0)": "التقييمات المجمّعة: تم التحقق من 0 عنوان من أصل 0. تحتفظ البقية بتقييم المزوّد وتأتي بعد الأفضل. تكتمل القائمة كل يوم.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(1,1)": "التقييمات المجمّعة: تم التحقق من 1 عنوان من أصل 1. تحتفظ البقية بتقييم المزوّد وتأتي بعد الأفضل. تكتمل القائمة كل يوم.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(2,2)": "التقييمات المجمّعة: تم التحقق من 2 عنوان من أصل 2. تحتفظ البقية بتقييم المزوّد وتأتي بعد الأفضل. تكتمل القائمة كل يوم.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(5,5)": "التقييمات المجمّعة: تم التحقق من 5 عنوان من أصل 5. تحتفظ البقية بتقييم المزوّد وتأتي بعد الأفضل. تكتمل القائمة كل يوم.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(22,22)": "التقييمات المجمّعة: تم التحقق من 22 عنوان من أصل 22. تحتفظ البقية بتقييم المزوّد وتأتي بعد الأفضل. تكتمل القائمة كل يوم.",
+  "DesignStrings/TraktStringsKt.traktListTitle(Zed,Zed)": "قائمة Trakt: Zed",
+  "DesignStrings/TraktStringsKt.traktChartName(Zed)": "<null>"
 }

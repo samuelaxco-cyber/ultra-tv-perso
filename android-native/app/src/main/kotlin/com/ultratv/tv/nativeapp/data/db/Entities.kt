@@ -132,14 +132,14 @@ data class CategoryEntity(
     // directement (le rowid suit la clé). Les anciens index sur sortKey ne servaient aucune requête : chaque page
     // retriait toute la catégorie (jusqu'à 180 000 lignes pour « Tout »).
     // addedKey : « derniers ajoutés » servis par index (avant : CAST(remoteId) calculé sur toute la table) ;
-    // rating : élément « à la une » ; lang : compteurs par langue sans lire les lignes.
+    // sortRank, sortRating : classements par note (« à la une », « les mieux notés », tri par note) ; lang : compteurs par langue sans lire les lignes.
     indices = [
         Index(value = ["providerId"]),
         Index(value = ["providerId", "categoryId"]),
         Index(value = ["providerId", "remoteId"], unique = true),
         Index(value = ["providerId", "addedKey"]),
         Index(value = ["providerId", "categoryId", "addedKey"]),
-        Index(value = ["providerId", "rating"]),
+        Index(value = ["providerId", "sortRank", "sortRating"]),
         Index(value = ["providerId", "lang"]),
         // Une seule carte par groupe de copies : voir TitleGroup ; (providerId, repAll) sert « Tous » dans l'ordre du rowid.
         Index(value = ["providerId", "groupKey"]),
@@ -176,6 +176,10 @@ data class MovieEntity(
     @androidx.room.ColumnInfo(defaultValue = "1") val repAll: Int = 1,
     /** 1 = représentant de son groupe DANS SA catégorie (page d'une catégorie) ; recalculé par [refreshGroupReps]. */
     @androidx.room.ColumnInfo(defaultValue = "1") val repCat: Int = 1,
+    /** Note affichée, filtrée et classée : moyenne combinée si elle est connue, sinon celle du fournisseur. Tenue par [RatingDao]. */
+    val sortRating: Double? = rating?.takeIf { it > 0.0 && it <= 10.0 },
+    /** Rang de classement : comme [sortRating], plafonné à [UNVERIFIED_RANK] tant que la note combinée n'est pas connue. */
+    val sortRank: Double? = sortRating?.coerceAtMost(UNVERIFIED_RANK),
 )
 
 @Entity(
@@ -184,14 +188,14 @@ data class MovieEntity(
     // directement (le rowid suit la clé). Les anciens index sur sortKey ne servaient aucune requête : chaque page
     // retriait toute la catégorie (jusqu'à 180 000 lignes pour « Tout »).
     // addedKey : « derniers ajoutés » servis par index (avant : CAST(remoteId) calculé sur toute la table) ;
-    // rating : élément « à la une » ; lang : compteurs par langue sans lire les lignes.
+    // sortRank, sortRating : classements par note (« à la une », « les mieux notés », tri par note) ; lang : compteurs par langue sans lire les lignes.
     indices = [
         Index(value = ["providerId"]),
         Index(value = ["providerId", "categoryId"]),
         Index(value = ["providerId", "remoteId"], unique = true),
         Index(value = ["providerId", "addedKey"]),
         Index(value = ["providerId", "categoryId", "addedKey"]),
-        Index(value = ["providerId", "rating"]),
+        Index(value = ["providerId", "sortRank", "sortRating"]),
         Index(value = ["providerId", "lang"]),
         Index(value = ["providerId", "groupKey"]),
         Index(value = ["providerId", "repAll"]),
@@ -223,6 +227,10 @@ data class SeriesEntity(
     @androidx.room.ColumnInfo(defaultValue = "1") val repAll: Int = 1,
     /** 1 = représentant de son groupe DANS SA catégorie (page d'une catégorie) ; recalculé par [refreshGroupReps]. */
     @androidx.room.ColumnInfo(defaultValue = "1") val repCat: Int = 1,
+    /** Note affichée, filtrée et classée : moyenne combinée si elle est connue, sinon celle du fournisseur. Tenue par [RatingDao]. */
+    val sortRating: Double? = rating?.takeIf { it > 0.0 && it <= 10.0 },
+    /** Rang de classement : comme [sortRating], plafonné à [UNVERIFIED_RANK] tant que la note combinée n'est pas connue. */
+    val sortRank: Double? = sortRating?.coerceAtMost(UNVERIFIED_RANK),
 )
 
 @Entity(
@@ -348,3 +356,7 @@ data class VodInfoEntity(
     val originalName: String? = null,
     val fetchedAt: Long = System.currentTimeMillis(),
 )
+
+/** Note à afficher sur une carte : moyenne combinée si elle est connue, sinon la note plausible du fournisseur. */
+val MovieEntity.shownRating: Double? get() = sortRating ?: rating?.takeIf { it > 0.0 && it <= 10.0 }
+val SeriesEntity.shownRating: Double? get() = sortRating ?: rating?.takeIf { it > 0.0 && it <= 10.0 }

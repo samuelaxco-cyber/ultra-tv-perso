@@ -32,6 +32,16 @@ val DesignStrings.traktNotLinked get() = tx(R.string.trakt_trakt_not_linked).for
 // Accueil
 val DesignStrings.traktUpNext get() = tx(R.string.trakt_trakt_up_next).forTracker()
 fun DesignStrings.traktListRow(name: String) = tx(R.string.trakt_trakt_list_row, name).forTracker()
+/** Classements publics Trakt (identifiants du Worker) : nom localisé ; null = liste personnelle. */
+fun DesignStrings.traktChartName(id: String): String? = when (id) {
+    "chart-watched-movies" -> tx(R.string.trakt_chart_watched_movies)
+    "chart-watched-shows" -> tx(R.string.trakt_chart_watched_shows)
+    "chart-anticipated-movies" -> tx(R.string.trakt_chart_anticipated_movies)
+    "chart-anticipated-shows" -> tx(R.string.trakt_chart_anticipated_shows)
+    else -> null
+}
+/** Titre d'une rangée : « Liste Trakt : nom » pour une liste à soi, le nom seul pour un classement public. */
+fun DesignStrings.traktListTitle(id: String, name: String) = traktChartName(id) ?: traktListRow(name)
 
 // Réglages
 val DesignStrings.traktSettings get() = "Trakt".forTracker()

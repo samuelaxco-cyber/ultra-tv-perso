@@ -323,7 +323,24 @@ val MIGRATION_26_27 = object : Migration(26, 27) {
     }
 }
 
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27)
+/**
+ * 27 → 28 (classement par note combinée) : table `title_rating` (notes Trakt, IMDb, Rotten Tomatoes, Metacritic par titre) ; colonnes
+ * `sortRating` / `sortRank` des films et séries, remplies avec la note du fournisseur. L'index par note suit la nouvelle colonne.
+ */
+val MIGRATION_27_28 = object : Migration(27, 28) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `title_rating` (`kind` TEXT NOT NULL, `title` TEXT NOT NULL, `year` INTEGER NOT NULL, `trakt` REAL, `imdb` REAL, `rt` INTEGER, `mc` INTEGER, `score` REAL, `partial` INTEGER NOT NULL, `savedAt` INTEGER NOT NULL, `nextAt` INTEGER NOT NULL, PRIMARY KEY(`kind`, `title`, `year`))")
+        for (t in listOf("movie", "series")) {
+            db.execSQL("ALTER TABLE `$t` ADD COLUMN `sortRating` REAL")
+            db.execSQL("ALTER TABLE `$t` ADD COLUMN `sortRank` REAL")
+            db.execSQL("UPDATE `$t` SET `sortRating` = `rating`, `sortRank` = MIN(`rating`, $UNVERIFIED_RANK) WHERE `rating` > 0 AND `rating` <= 10")
+            db.execSQL("DROP INDEX IF EXISTS `index_${t}_providerId_rating`")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_${t}_providerId_sortRank_sortRating` ON `$t` (`providerId`, `sortRank`, `sortRating`)")
+        }
+    }
+}
+
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28)
 
 /** Profil « Principal » (id 1) : posé par la migration 14 → 15 ET par [DefaultProfileCallback] sur une installation neuve. */
 const val DEFAULT_PROFILE_SEED_SQL =

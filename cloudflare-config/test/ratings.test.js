@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { ratingsTarget, parseOmdb, ratingsProxy } from "../src/ratings.js";
 import { call, freshIp } from "./helpers.js";
+import { env as realEnv } from "cloudflare:workers";
 
 const sp = (s) => new URL("https://x.test/?" + s).searchParams;
 const memCache = () => { const m = new Map(); return { match: async (k) => m.get(k.url)?.clone(), put: async (k, r) => { m.set(k.url, r); } }; };
@@ -26,36 +27,120 @@ describe("parseOmdb", () => {
 });
 
 describe("ratingsProxy", () => {
-  const env = { OMDB_API_KEY: "k", TMDB_READ_TOKEN: "t" };
-  it("tmdb → external_ids → OMDb, puis cache", async () => {
-    const fetchFn = vi.fn(async (u) => new Response(JSON.stringify(u.includes("themoviedb") ? { imdb_id: "tt1375666" } : OMDB), { status: 200 }));
-    const cache = memCache();
-    const r = await ratingsProxy(sp("kind=movie&tmdb=27205"), env, { fetchFn, cache });
-    expect(await r.json()).toEqual({ ratings: { imdb: 8.8, imdbVotes: 2512331, rt: 87, mc: 74, imdbId: "tt1375666" } });
-    expect(fetchFn.mock.calls[1][0]).toContain("i=tt1375666");
-    await ratingsProxy(sp("kind=movie&tmdb=27205"), env, { fetchFn, cache });
-    expect(fetchFn).toHaveBeenCalledTimes(2);
+  const env = { OMDB_API_KEY: "k", TRAKT_CLIENT_ID: "c", TMDB_READ_TOKEN: "t" };
+  const DAY = 86400e3;
+  const memStore = () => { const m = new Map(); return { m, get: async (k) => structuredClone(m.get(k) ?? null), put: async (k, v) => { m.set(k, structuredClone(v)); } }; };
+  /** Services simulés ; chaque réponse se remplace. Compte les appels par service. */
+  const net = (o = {}) => {
+    const n = { tmdb: 0, trakt: 0, omdb: 0 };
+    const answer = (v) => { const x = typeof v === "function" ? v() : v; return x instanceof Response ? x : new Response(JSON.stringify(x), { status: 200 }); };
+    const fetchFn = vi.fn(async (u) => {
+      const h = new URL(u).hostname;
+      if (h === "api.themoviedb.org") { n.tmdb++; return answer(String(u).includes("/search/") ? o.search ?? { results: [{ id: 27205 }] } : o.tmdb ?? { imdb_id: "tt1375666" }); }
+      if (h === "api.trakt.tv") { n.trakt++; return answer(o.trakt ?? [{ movie: { rating: 8.2, votes: 900 } }]); }
+      n.omdb++; return answer(o.omdb ?? OMDB);
+    });
+    return { n, fetchFn, o };
+  };
+  const ask = async (x, store, opts = {}, q = "kind=movie&tmdb=27205", e = env) => {
+    const r = await ratingsProxy(sp(q), e, { fetchFn: x.fetchFn, cache: memCache(), store, ...opts });
+    return { status: r.status, body: await r.json() };
+  };
+  const down = () => new Response("", { status: 503 });
+  const ALL = { trakt: 8.2, imdb: 8.8, imdbVotes: 2512331, rt: 87, mc: 74, imdbId: "tt1375666" };
+
+  it("quatre sources, puis gardées 7 jours sans aucune requête", async () => {
+    const x = net(), store = memStore();
+    expect(await ask(x, store, { now: 1e12 })).toEqual({ status: 200, body: { ratings: ALL } });
+    expect((await ask(x, store, { now: 1e12 + 6 * DAY })).body).toEqual({ ratings: ALL });
+    expect(x.n).toEqual({ tmdb: 1, trakt: 1, omdb: 1 });
+    await ask(x, store, { now: 1e12 + 8 * DAY });
+    expect(x.n).toEqual({ tmdb: 1, trakt: 2, omdb: 2 });           // identifiant IMDb gardé
   });
-  it("sans clé OMDb : 503", async () =>
-    expect((await ratingsProxy(sp("kind=movie&tmdb=1"), { TMDB_READ_TOKEN: "t" }, { fetchFn: vi.fn(), cache: memCache() })).status).toBe(503));
-  it("budget épuisé : aucune requête OMDb", async () => {
-    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ imdb_id: "tt1375666" }), { status: 200 }));
-    const r = await ratingsProxy(sp("kind=movie&tmdb=27205"), env, { fetchFn, cache: memCache(), allowOmdb: async () => false });
+  it("la même fiche par titre ou par identifiant partage la même note", async () => {
+    const x = net(), store = memStore();
+    await ask(x, store);
+    expect((await ask(x, store, {}, "kind=movie&title=Inception&year=2010")).body.ratings).toEqual(ALL);
+    expect(x.n.omdb).toBe(1);
+  });
+  it("Trakt reçoit un user-agent (refusé sinon)", async () => {
+    const x = net(); await ask(x, memStore());
+    const c = x.fetchFn.mock.calls.find(([u]) => u.includes("api.trakt.tv"));
+    expect(c[1].headers["user-agent"]).toBeTruthy();
+  });
+  it("une source absente est omise, jamais à zéro", async () => {
+    const x = net({ trakt: [], omdb: { Response: "True", imdbRating: "7.1", Ratings: [] } });
+    expect((await ask(x, memStore())).body).toEqual({ ratings: { imdb: 7.1, imdbId: "tt1375666" } });
+  });
+  it("une note Trakt de quelques votes n'est pas une note", async () => {
+    const x = net({ trakt: [{ movie: { rating: 10, votes: 2 } }] });
+    expect((await ask(x, memStore())).body.ratings.trakt).toBeUndefined();
+  });
+  it("aucune note nulle part : null, gardé", async () => {
+    const x = net({ trakt: [], omdb: { Response: "False", Error: "Incorrect IMDb ID." } }), store = memStore();
+    expect(await ask(x, store)).toEqual({ status: 200, body: { ratings: null } });
+    await ask(x, store);
+    expect(x.n.omdb).toBe(1);
+  });
+  it("budget du jour épuisé : Trakt seul, partiel ; OMDb jamais appelé ; complété le lendemain sans relire Trakt", async () => {
+    const x = net(), store = memStore();
+    const r = await ask(x, store, { allowOmdb: async () => ({ ok: false, retryAfter: 5000 }), now: 1e12 });
+    expect(r).toEqual({ status: 200, body: { ratings: { trakt: 8.2, imdbId: "tt1375666" }, partial: true, quota: true, retryAfter: 5000 } });
+    expect(x.n.omdb).toBe(0);
+    expect((await ask(x, store, { now: 1e12 + DAY })).body).toEqual({ ratings: ALL });
+    expect(x.n).toEqual({ tmdb: 1, trakt: 1, omdb: 1 });
+  });
+  it("quota et rien d'autre : 429, pas un faux « aucune note »", async () => {
+    const r = await ask(net({ trakt: [] }), memStore(), { allowOmdb: async () => false });
     expect(r.status).toBe(429);
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(r.body.retryAfter).toBeGreaterThan(0);
   });
-  it("garde la note Trakt et signale une réponse partielle si OMDb est indisponible", async () => {
-    const fetchFn = vi.fn(async (u) => new Response(JSON.stringify(String(u).includes("api.trakt.tv")
-      ? [{ movie: { rating: 8.2 } }] : { imdb_id: "tt1375666" }), { status: 200 }));
-    const r = await ratingsProxy(sp("kind=movie&tmdb=27205"), { ...env, TRAKT_CLIENT_ID: "test" }, { fetchFn, cache: memCache(), allowOmdb: async () => false });
-    expect(await r.json()).toEqual({ ratings: { trakt: 8.2 }, partial: true });
-    expect(fetchFn).toHaveBeenCalledTimes(2);
+  it.each([
+    ["message d'OMDb", () => new Response(JSON.stringify({ Response: "False", Error: "Request limit reached!" }), { status: 200 })],
+    ["statut 401", () => new Response(JSON.stringify({ Response: "False", Error: "Request limit reached!" }), { status: 401 })],
+  ])("OMDb refuse par quota (%s) : partiel, réessai dans une heure", async (_, omdb) => {
+    expect((await ask(net({ omdb }), memStore())).body).toMatchObject({ partial: true, quota: true, retryAfter: 3600, ratings: { trakt: 8.2 } });
   });
-  it("quota OMDb dépassé : 502, rien en cache", async () => {
-    const fetchFn = vi.fn(async (u) => new Response(JSON.stringify(u.includes("themoviedb") ? { imdb_id: "tt1375666" } : { Response: "False", Error: "Request limit reached!" }), { status: 200 }));
-    const cache = memCache();
-    expect((await ratingsProxy(sp("kind=movie&tmdb=27205"), env, { fetchFn, cache })).status).toBe(502);
-    expect(await cache.match(new Request("https://ratings-cache.invalid/movie?tmdb=27205&title=&year="))).toBeUndefined();
+  it("OMDb en panne : l'ancienne valeur reste, signalée partielle, puis se renouvelle", async () => {
+    const x = net(), store = memStore();
+    await ask(x, store, { now: 1e12 });
+    x.o.omdb = down;
+    expect((await ask(x, store, { now: 1e12 + 8 * DAY })).body).toMatchObject({ ratings: ALL, partial: true, retryAfter: 300 });
+    x.o.omdb = { ...OMDB, imdbRating: "9.0" };
+    const r = await ask(x, store, { now: 1e12 + 8 * DAY + 400e3 });
+    expect(r.body.ratings.imdb).toBe(9);
+    expect(r.body.partial).toBeUndefined();
+  });
+  it("Trakt en panne : notes OMDb partielles, OMDb pas redemandé ensuite", async () => {
+    const x = net({ trakt: down }), store = memStore();
+    expect((await ask(x, store)).body).toMatchObject({ partial: true, ratings: { imdb: 8.8, rt: 87, mc: 74 } });
+    x.o.trakt = [{ movie: { rating: 8.2, votes: 900 } }];
+    expect((await ask(x, store)).body).toEqual({ ratings: ALL });
+    expect(x.n.omdb).toBe(1);
+  });
+  it("TMDB en panne : jamais gardé comme « sans note »", async () => {
+    const x = net({ tmdb: down }), store = memStore();
+    expect((await ask(x, store)).body).toMatchObject({ partial: true, ratings: { trakt: 8.2 } });
+    x.o.tmdb = { imdb_id: "tt1375666" };
+    expect((await ask(x, store)).body).toEqual({ ratings: ALL });
+    expect((await ask(net({ search: down }), memStore(), {}, "kind=movie&title=X")).status).toBe(502);
+  });
+  it("titre introuvable : null", async () =>
+    expect((await ask(net({ search: { results: [] } }), memStore(), {}, "kind=tv&title=Zzz")).body).toEqual({ ratings: null }));
+  it("tout en panne : 502 ; stockage en panne : la note sort quand même", async () => {
+    expect((await ask(net({ trakt: down, omdb: down }), memStore())).status).toBe(502);
+    const broken = { get: async () => { throw new Error("d1"); }, put: async () => { throw new Error("d1"); } };
+    expect((await ask(net(), broken)).body).toEqual({ ratings: ALL });
+  });
+  it("sans aucune clé de notes : 503", async () =>
+    expect((await ask(net(), memStore(), {}, "kind=movie&tmdb=1", { TMDB_READ_TOKEN: "t" })).status).toBe(503));
+  it("stockage réel du Worker : relu par un second appareil", async () => {
+    const x = net();
+    const opt = { fetchFn: x.fetchFn, cache: memCache() };
+    const e = { ...env, DB: realEnv.DB, CONFIG: realEnv.CONFIG };
+    await ratingsProxy(sp("kind=movie&tmdb=998877"), e, opt);
+    expect((await (await ratingsProxy(sp("kind=movie&tmdb=998877"), e, opt)).json()).ratings).toEqual(ALL);
+    expect(x.n.omdb).toBe(1);
   });
 });
 

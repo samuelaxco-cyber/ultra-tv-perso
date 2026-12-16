@@ -39,6 +39,15 @@ fun DesignStrings.genreDetecting(done: Int, total: Int, percent: Int): String = 
 /** « Classement TMDB 1 200 / 17 451 · 7 % » (fiches légères des catégories Ultra TV). */
 fun DesignStrings.metaReadingProgress(done: Int, total: Int, percent: Int): String = progressText(tx(R.string.cat_meta_reading), done, total, percent)
 
+/** Notes combinées : libellés de la fiche et limites du classement. */
+val DesignStrings.ratingAverage get() = tx(R.string.rating_average)
+val DesignStrings.ratingProvider get() = tx(R.string.rating_provider)
+fun DesignStrings.ratingRankProgress(done: Int, total: Int): String = tx(R.string.rating_rank_progress, count(done), count(total))
+val DesignStrings.ratingRankQuota get() = tx(R.string.rating_rank_quota)
+val DesignStrings.ratingRankUnpaired get() = tx(R.string.rating_rank_unpaired)
+
+private fun DesignStrings.count(v: Int): String = String.format(java.util.Locale.ROOT, "%,d", v).replace(',', if (lang == AppLang.French || lang == AppLang.Spanish) '\u00A0' else ',')
+
 private fun DesignStrings.progressText(label: String, done: Int, total: Int, percent: Int): String {
     fun n(v: Int): String = String.format(java.util.Locale.ROOT, "%,d", v).replace(',', if (lang == AppLang.French || lang == AppLang.Spanish) ' ' else ',')
     val pct = if (lang == AppLang.French) "$percent %" else "$percent%"

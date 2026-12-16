@@ -4,6 +4,44 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.56] — 2026-12-16 (Android) — Notes combinées : fiches, cartes et classement
+
+### Ajouté
+- **Tri et filtre par note sur la moyenne combinée** (Trakt, IMDb, Rotten Tomatoes, Metacritic), au lieu de la note du fournisseur. Les notes sont gardées sur l'appareil et lues peu à peu en tâche de fond : les titres les plus connus et les mieux notés d'abord, environ 900 à l'heure, au plus 3 000 par jour et par appareil.
+- Sous la barre de tri, une phrase dit combien de titres sont vérifiés, si la limite du jour est atteinte, ou si l'appareil n'est pas relié au compte. Elle disparaît quand tout est vérifié.
+- Fiches des films et des séries (télé et téléphone) : la moyenne, puis **chaque source nommée** avec sa note (Trakt, IMDb, Rotten Tomatoes, Metacritic).
+- Cartes : la note se voit sur toutes les affiches de la télé, plus seulement sur l'affiche choisie. La moyenne combinée remplace la note du fournisseur dès qu'elle est connue, y compris dans les grilles.
+
+### Modifié
+- Un titre pas encore vérifié garde la note du fournisseur, mais compte pour 7 au plus dans le classement : les faux 10/10 ne passent plus devant les titres vérifiés à 7 ou plus.
+- Le classement se met à jour à l'ouverture d'une liste ou après une synchro, jamais pendant qu'on la parcourt.
+- Classements publics Trakt : un vrai nom dans la langue de l'application (« Films les plus regardés cette semaine »), sans « Liste Trakt : » devant.
+- Une note Trakt de moins de 5 votes est ignorée.
+
+### Corrigé
+- Une panne ou la limite du jour d'une source n'efface plus les notes déjà connues et n'est plus enregistrée comme « aucune note » : seule la source manquante est redemandée, puis la moyenne se recalcule.
+- L'expiration des notes (7 jours) part de la vraie date de lecture, même après un redémarrage.
+- En passant d'une fiche à une autre, la note du titre précédent ne reste plus affichée.
+
+### Serveur
+- Chaque source est gardée avec sa propre date et partagée entre les appareils. Quota OMDb : 900 titres par jour, dont 700 au plus pour la tâche de fond ; le reste est réservé aux titres qu'on ouvre.
+
+### In English
+- Sorting and filtering by rating now use the combined average (Trakt, IMDb, Rotten Tomatoes, Metacritic). Titles are checked progressively in the background; a line shows the progress and the daily limit.
+- Movie and series pages name every source next to the average; every TV poster shows its rating.
+- An unchecked title ranks at 7 at most, so bogus provider 10/10 ratings no longer lead the list.
+- A source outage or daily limit no longer erases known ratings.
+- Public Trakt charts have proper localized names.
+
+## [1.5.55] — 2026-12-15 (Android) — Notes combinées et catégories Trakt
+
+### Ajouté
+- Note moyenne sur 10 à partir des sources disponibles (Trakt, IMDb, Rotten Tomatoes, Metacritic).
+- Rangées Trakt : films et séries les plus regardés cette semaine et les plus attendus, selon les titres présents dans la playlist.
+
+### In English
+- Combined average rating from the available sources, and new Trakt rows (most watched, most anticipated) limited to titles in your playlist.
+
 ## [1.5.54] — 2026-12-13 (Android) — Films / Séries : la télé reprend l'écran du téléphone
 
 ### Modifié

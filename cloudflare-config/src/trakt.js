@@ -127,7 +127,7 @@ export function searchTitle(raw) {
 }
 
 /** Identifiant TMDB par recherche (titre + année), mis en cache 30 jours. null si introuvable ou TMDB non configuré. */
-export async function resolveTmdb(env, kind, title, year, { fetchFn = fetch, cache = globalThis.caches?.default } = {}) {
+export async function resolveTmdb(env, kind, title, year, { fetchFn = fetch, cache = globalThis.caches?.default, strict = false } = {}) {
   if (!env.TMDB_READ_TOKEN && !env.TMDB_API_KEY) return null;
   const q = searchTitle(title);
   if (!q) return null;
@@ -144,10 +144,10 @@ export async function resolveTmdb(env, kind, title, year, { fetchFn = fetch, cac
   let id = 0;
   try {
     const r = await fetchFn(up.toString(), { headers, redirect: "manual" });
-    if (r.status !== 200) return null;
+    if (r.status !== 200) throw new Error(`tmdb ${r.status}`);
     const first = (await r.json())?.results?.[0];
     id = Number(first?.id) > 0 ? Number(first.id) : 0;
-  } catch { return null; }
+  } catch (e) { if (strict) throw e; return null; }   // strict : une panne n'est pas « titre introuvable »
   if (cache) await cache.put(key, new Response(String(id), { headers: { "cache-control": `public, max-age=${30 * 86400}` } }));
   return id || null;
 }

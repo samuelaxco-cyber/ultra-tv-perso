@@ -35,8 +35,9 @@ import androidx.room.RoomDatabase
         ProfileHiddenChannelEntity::class,
         ChannelHiddenNowEntity::class,
         ProfileCategoryOrderEntity::class,
+        TitleRatingEntity::class,
     ],
-    version = 27,
+    version = 28,
     exportSchema = true,
 )
 abstract class UltraDb : RoomDatabase() {
@@ -57,6 +58,7 @@ abstract class UltraDb : RoomDatabase() {
     abstract fun reminderDao(): com.ultratv.tv.nativeapp.data.reminders.ReminderDao
     abstract fun downloadDao(): com.ultratv.tv.nativeapp.data.downloads.DownloadDao
     abstract fun genreDao(): GenreDao
+    abstract fun ratingDao(): RatingDao
     abstract fun channelOrderDao(): ChannelOrderDao
     abstract fun manualChannelDao(): ManualChannelDao
     abstract fun profileViewDao(): ProfileViewDao

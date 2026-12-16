@@ -61,6 +61,7 @@ import androidx.lifecycle.viewModelScope
 import com.ultratv.tv.nativeapp.ui.design.Text
 import com.ultratv.tv.nativeapp.data.db.ChannelEntity
 import com.ultratv.tv.nativeapp.data.db.MovieEntity
+import com.ultratv.tv.nativeapp.data.db.shownRating
 import com.ultratv.tv.nativeapp.data.db.SeriesEntity
 import com.ultratv.tv.nativeapp.data.repo.CatalogRepository
 import com.ultratv.tv.nativeapp.data.repo.FuzzySearch
@@ -325,8 +326,8 @@ class SearchViewModel @Inject constructor(
             // Repli tolérant aux fautes : l'ordre de ressemblance du dépôt est le bon, on ne le retrie pas.
             return SearchView(movies = r.movies, series = r.series, channels = r.channels, programs = r.programs, fuzzy = true, query = h.q, people = h.people, peopleFirst = h.strongPeople)
         }
-        val movies = SearchRank.order(r.movies, h.q, sort, { it.title }, { it.year }, { it.rating })
-        val series = SearchRank.order(r.series, h.q, sort, { it.title }, { it.year }, { it.rating })
+        val movies = SearchRank.order(r.movies, h.q, sort, { it.title }, { it.year }, { it.shownRating })
+        val series = SearchRank.order(r.series, h.q, sort, { it.title }, { it.year }, { it.shownRating })
         val chSort = if (sort == SearchSort.TITLE) SearchSort.TITLE else SearchSort.RELEVANCE
         val channels = SearchRank.order(r.channels, h.q, chSort, { it.title }, { null }, { null })
         val best: Any? = if (sort != SearchSort.RELEVANCE) null else {
@@ -790,7 +791,7 @@ private fun BestResult(b: Any, openMovie: (MovieEntity) -> Unit, openSeries: (Se
         if (m != null) D.searchTabMovies else D.searchTabSeries,
         year?.toString(),
         m?.duration?.takeIf { it.isNotBlank() }?.let { com.ultratv.tv.nativeapp.i18n.LatinDigits.normalize(it) },
-        ratingLabel(m?.rating ?: s?.rating, D),
+        ratingLabel(m?.shownRating ?: s?.shownRating, D),
     ).joinToString("  ·  ")
     val plot = (m?.plot ?: s?.plot)?.takeIf { it.isNotBlank() }
     Row(Modifier.fillMaxWidth().padding(end = 72.design), horizontalArrangement = Arrangement.spacedBy(32.design), verticalAlignment = Alignment.CenterVertically) {
@@ -1070,13 +1071,13 @@ private fun SearchTouch(
                     section(SearchTab.MOVIES, D.searchMovies(view.movies.size), view.movies.size) { shown ->
                         val k = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(view.movies.take(shown)) { "m${it.id}" }
                         items(shown, key = { k[it] }, contentType = { "vod" }) { i ->
-                            val m = view.movies[i]; TouchVodRow(m.title, m.poster, TmdbKind.MOVIE, m.year, listOfNotNull(m.year?.toString(), ratingLabel(m.rating, D), LocalSearchSources.current?.get(m.providerId)).joinToString(" · ")) { openMovie(m) }
+                            val m = view.movies[i]; TouchVodRow(m.title, m.poster, TmdbKind.MOVIE, m.year, listOfNotNull(m.year?.toString(), ratingLabel(m.shownRating, D), LocalSearchSources.current?.get(m.providerId)).joinToString(" · ")) { openMovie(m) }
                         }
                     }
                     section(SearchTab.SERIES, D.searchSeries(view.series.size), view.series.size) { shown ->
                         val k = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(view.series.take(shown)) { "s${it.id}" }
                         items(shown, key = { k[it] }, contentType = { "vod" }) { i ->
-                            val s = view.series[i]; TouchVodRow(s.title, s.poster, TmdbKind.TV, s.year, listOfNotNull(s.year?.toString(), ratingLabel(s.rating, D), LocalSearchSources.current?.get(s.providerId)).joinToString(" · ")) { openSeries(s) }
+                            val s = view.series[i]; TouchVodRow(s.title, s.poster, TmdbKind.TV, s.year, listOfNotNull(s.year?.toString(), ratingLabel(s.shownRating, D), LocalSearchSources.current?.get(s.providerId)).joinToString(" · ")) { openSeries(s) }
                         }
                     }
                     if (tab == SearchTab.ALL && view.people.isNotEmpty() && !view.peopleFirst) item(key = "people") { TouchPeople(view.people, openPerson) }

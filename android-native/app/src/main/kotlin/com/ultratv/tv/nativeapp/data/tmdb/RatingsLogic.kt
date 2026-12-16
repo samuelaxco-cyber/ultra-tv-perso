@@ -2,11 +2,20 @@ package com.ultratv.tv.nativeapp.data.tmdb
 
 import org.json.JSONObject
 
-/** Notes externes (IMDb, Rotten Tomatoes, Metacritic) relayées par le Worker depuis OMDb. Champ nul = inconnu. */
+/** Notes externes d'un titre : Trakt (sur 10), IMDb (sur 10), Rotten Tomatoes (%), Metacritic (sur 100). Champ nul = source absente. */
 data class ExternalRatings(val imdb: Double? = null, val rt: Int? = null, val mc: Int? = null, val trakt: Double? = null, val partial: Boolean = false) {
     val isEmpty get() = imdb == null && rt == null && mc == null && trakt == null
+    /** Moyenne sur 10 des seules sources présentes : une source absente ne compte pas (jamais comme un zéro). */
     val average: Double? get() = listOfNotNull(trakt?.takeIf { it in 0.0..10.0 }, imdb?.takeIf { it in 0.0..10.0 }, rt?.takeIf { it in 0..100 }?.div(10.0), mc?.takeIf { it in 0..100 }?.div(10.0)).takeIf { it.isNotEmpty() }?.average()
+    /** Complète les sources absentes avec une lecture plus ancienne. */
+    fun orOlder(old: ExternalRatings?) = if (old == null) this else copy(imdb = imdb ?: old.imdb, rt = rt ?: old.rt, mc = mc ?: old.mc, trakt = trakt ?: old.trakt)
 }
+
+/** Réponse exploitable du Worker ; [partial] : une source n'a pas pu être lue, à redemander après [retryAfterMs]. */
+data class RatingAnswer(val ratings: ExternalRatings, val partial: Boolean, val quota: Boolean, val retryAfterMs: Long)
+
+/** Une source et sa note, dans son échelle d'origine (« IMDb » / « 8.8 », « Rotten Tomatoes » / « 87% »). */
+data class RatingSource(val name: String, val short: String, val value: String)
 
 object RatingsLogic {
     /** Réponse `/api/ratings` → notes, null si rien d'exploitable. */
@@ -21,13 +30,30 @@ object RatingsLogic {
     }
 
     /**
-     * Libellés de la ligne méta d'une fiche : « IMDb 8.8 », « RT 87% ». Sans note IMDb, la note de la source / TMDB
-     * ([fallback]) garde son « ★ 7.4 ». Rien de connu : liste vide.
+     * Réponse complète du Worker, null si c'est une panne (à ne pas enregistrer). 200 sans note = « aucune note », réponse valable ;
+     * 429 « ratings_quota » = limite du jour : titre à compléter plus tard, pas une panne.
      */
-    fun labels(r: ExternalRatings?, fallback: Double?): List<String> = buildList {
-        when {
-            r?.average != null -> add(String.format(java.util.Locale.ROOT, "★ %.1f", r.average))
-            fallback != null && fallback > 0 && fallback <= 10 -> add(String.format(java.util.Locale.ROOT, "★ %.1f", fallback))
-        }
+    fun answer(code: Int, body: String, retryAfterMs: Long): RatingAnswer? {
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        val wait = root.optLong("retryAfter", 0L).takeIf { it > 0 }?.times(1000) ?: retryAfterMs
+        if (code == 429 && root.optString("error") == "ratings_quota") return RatingAnswer(ExternalRatings(), partial = true, quota = true, retryAfterMs = wait)
+        if (code != 200 || !root.has("ratings")) return null
+        return RatingAnswer(parse(body) ?: ExternalRatings(), root.optBoolean("partial", false), root.optBoolean("quota", false), wait)
     }
+
+    private fun one(v: Double) = String.format(java.util.Locale.ROOT, "%.1f", v)
+
+    /** « ★ 8.1 » : la moyenne combinée, sinon la note du fournisseur / TMDB ([fallback]). Null si rien de plausible. */
+    fun star(r: ExternalRatings?, fallback: Double?): String? = (r?.average ?: fallback?.takeIf { it > 0 && it <= 10 })?.let { "★ " + one(it) }
+
+    /** Les sources qui composent la moyenne, dans un ordre fixe ; une source absente n'est pas citée. */
+    fun sources(r: ExternalRatings?): List<RatingSource> = if (r == null) emptyList() else listOfNotNull(
+        r.trakt?.let { RatingSource("Trakt", "Trakt", one(it)) },
+        r.imdb?.let { RatingSource("IMDb", "IMDb", one(it)) },
+        r.rt?.let { RatingSource("Rotten Tomatoes", "RT", "$it%") },
+        r.mc?.let { RatingSource("Metacritic", "Metacritic", "$it") },
+    )
+
+    /** Ligne méta d'une fiche : « ★ 8.1 », « Trakt 7.7 », « IMDb 8.8 », « RT 87% », « Metacritic 74 ». Rien de connu : liste vide. */
+    fun labels(r: ExternalRatings?, fallback: Double?): List<String> = listOfNotNull(star(r, fallback)) + sources(r).map { "${it.short} ${it.value}" }
 }

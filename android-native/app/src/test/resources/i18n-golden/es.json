@@ -2058,5 +2058,16 @@
   "DesignStrings/ReplayStringsKt.replayMinutes(1)": "1 min",
   "DesignStrings/ReplayStringsKt.replayMinutes(2)": "2 min",
   "DesignStrings/ReplayStringsKt.replayMinutes(5)": "5 min",
-  "DesignStrings/ReplayStringsKt.replayMinutes(22)": "22 min"
+  "DesignStrings/ReplayStringsKt.replayMinutes(22)": "22 min",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingAverage()": "Media",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingProvider()": "Proveedor",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingRankQuota()": "Límite del día alcanzado: continúa automáticamente.",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingRankUnpaired()": "Las notas combinadas requieren vincular este dispositivo a tu cuenta. Por ahora la clasificación usa la nota del proveedor.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(0,0)": "Notas combinadas: 0 títulos comprobados de 0. Los demás conservan la nota del proveedor y van después de los mejores. La lista se completa cada día.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(1,1)": "Notas combinadas: 1 títulos comprobados de 1. Los demás conservan la nota del proveedor y van después de los mejores. La lista se completa cada día.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(2,2)": "Notas combinadas: 2 títulos comprobados de 2. Los demás conservan la nota del proveedor y van después de los mejores. La lista se completa cada día.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(5,5)": "Notas combinadas: 5 títulos comprobados de 5. Los demás conservan la nota del proveedor y van después de los mejores. La lista se completa cada día.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(22,22)": "Notas combinadas: 22 títulos comprobados de 22. Los demás conservan la nota del proveedor y van después de los mejores. La lista se completa cada día.",
+  "DesignStrings/TraktStringsKt.traktListTitle(Zed,Zed)": "Lista de Trakt: Zed",
+  "DesignStrings/TraktStringsKt.traktChartName(Zed)": "<null>"
 }

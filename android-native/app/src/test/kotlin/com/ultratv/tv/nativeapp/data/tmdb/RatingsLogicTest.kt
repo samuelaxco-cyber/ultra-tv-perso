@@ -11,9 +11,9 @@ class RatingsLogicTest {
         assertNull(RatingsLogic.parse("oops"))
     }
 
-    @Test fun labelsPreferImdbThenFallBackToSourceStar() {
-        assertEquals(listOf("★ 8.8"), RatingsLogic.labels(ExternalRatings(8.8, 87), 7.1))
-        assertEquals(listOf("★ 4.0"), RatingsLogic.labels(ExternalRatings(rt = 40), 7.1))
+    @Test fun labels_moyennePuisSourcesNommees() {
+        assertEquals(listOf("★ 8.8", "IMDb 8.8", "RT 87%"), RatingsLogic.labels(ExternalRatings(8.8, 87), 7.1))
+        assertEquals(listOf("★ 4.0", "RT 40%"), RatingsLogic.labels(ExternalRatings(rt = 40), 7.1))
         assertEquals(emptyList<String>(), RatingsLogic.labels(null, null))
     }
 

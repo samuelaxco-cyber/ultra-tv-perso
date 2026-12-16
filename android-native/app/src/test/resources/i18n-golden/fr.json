@@ -2058,5 +2058,16 @@
   "DesignStrings/ReplayStringsKt.replayMinutes(1)": "1 min",
   "DesignStrings/ReplayStringsKt.replayMinutes(2)": "2 min",
   "DesignStrings/ReplayStringsKt.replayMinutes(5)": "5 min",
-  "DesignStrings/ReplayStringsKt.replayMinutes(22)": "22 min"
+  "DesignStrings/ReplayStringsKt.replayMinutes(22)": "22 min",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingAverage()": "Moyenne",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingProvider()": "Fournisseur",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingRankQuota()": "Limite du jour atteinte : la suite reprend toute seule.",
+  "DesignStrings/CatalogCategoryStringsKt.getRatingRankUnpaired()": "Les notes combinées demandent de relier cet appareil à ton compte. En attendant, le classement suit la note du fournisseur.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(0,0)": "Notes combinées : 0 titres vérifiés sur 0. Les autres gardent la note du fournisseur et passent après les meilleurs. La liste se complète chaque jour.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(1,1)": "Notes combinées : 1 titres vérifiés sur 1. Les autres gardent la note du fournisseur et passent après les meilleurs. La liste se complète chaque jour.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(2,2)": "Notes combinées : 2 titres vérifiés sur 2. Les autres gardent la note du fournisseur et passent après les meilleurs. La liste se complète chaque jour.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(5,5)": "Notes combinées : 5 titres vérifiés sur 5. Les autres gardent la note du fournisseur et passent après les meilleurs. La liste se complète chaque jour.",
+  "DesignStrings/CatalogCategoryStringsKt.ratingRankProgress(22,22)": "Notes combinées : 22 titres vérifiés sur 22. Les autres gardent la note du fournisseur et passent après les meilleurs. La liste se complète chaque jour.",
+  "DesignStrings/TraktStringsKt.traktListTitle(Zed,Zed)": "Liste Trakt : Zed",
+  "DesignStrings/TraktStringsKt.traktChartName(Zed)": "<null>"
 }
