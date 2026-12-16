@@ -42,7 +42,7 @@ enum class HomeSectionId(val contentType: String) {
     TRAKT_RECOMMENDED("posters"),
     TRAKT_TRENDING("posters"),
     TRAKT_POPULAR("posters"),
-    // Listes personnelles puis classements publics Trakt (au plus 10, voir TraktPrefs.MAX_LIST_ROWS), dans l'ordre de Trakt.
+    // Listes personnelles puis classements publics Trakt (au plus 16, voir TraktPrefs.MAX_LIST_ROWS), dans l'ordre de Trakt.
     TRAKT_LIST_1("posters"),
     TRAKT_LIST_2("posters"),
     TRAKT_LIST_3("posters"),
