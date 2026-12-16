@@ -71,6 +71,18 @@ describe("bibliothèque Trakt", () => {
     expect(out.trending[1]).toEqual({ type: "show", tmdb: 3, year: 2025, title: "S1", keys: ["s1"] });
     expect(out.popular).toHaveLength(2);
   });
+  it("prépare les classements hebdomadaires et les titres attendus", async () => {
+    const f = async (u) => {
+      const p = new URL(u).pathname;
+      if (p === "/movies/watched/weekly") return res(200, [{ movie: { title: "Film", year: 2024, ids: { tmdb: 12 } } }]);
+      if (p === "/shows/anticipated") return res(200, [{ show: { title: "Série", year: 2025, ids: { tmdb: 13 } } }]);
+      return res(200, []);
+    };
+    const lib = await fetchTraktLibrary("C", "T", f);
+    const out = libraryForDevice(lib, {}, 1);
+    expect(out.lists.find((l) => l.id === "chart-watched-movies").items[0].title).toBe("Film");
+    expect(out.lists.find((l) => l.id === "chart-anticipated-shows").items[0].type).toBe("show");
+  });
   it("route appareil : compte non relié → linked:false ; sans jeton → 401", async () => {
     const acct = await newAccount();
     const dev = await pairDevice(acct, "Salon");

@@ -58,31 +58,43 @@ async function imdbIdOf(env, kind, tmdb, fetchFn) {
 }
 
 /** GET /api/ratings?kind=movie|tv&tmdb=… (ou &title=…&year=…) → { ratings: {…} | null } */
-export async function ratingsProxy(sp, env, { fetchFn = fetch, cache = globalThis.caches?.default } = {}) {
+export async function ratingsProxy(sp, env, { fetchFn = fetch, cache = globalThis.caches?.default, allowOmdb = async () => true } = {}) {
   const t = ratingsTarget(sp);
   if (!t) return jsonRes({ error: "invalid" }, 400);
-  if (!env.OMDB_API_KEY || (!env.TMDB_READ_TOKEN && !env.TMDB_API_KEY)) return jsonRes({ error: "ratings_not_configured" }, 503);
-  const key = new Request(`https://ratings-cache.invalid/${t.kind}?tmdb=${t.tmdb ?? ""}&title=${encodeURIComponent(t.title)}&year=${t.year ?? ""}`);
+  if ((!env.OMDB_API_KEY && !env.TRAKT_CLIENT_ID) || (!env.TMDB_READ_TOKEN && !env.TMDB_API_KEY)) return jsonRes({ error: "ratings_not_configured" }, 503);
+  const key = new Request(`https://ratings-v2-cache.invalid/${t.kind}?tmdb=${t.tmdb ?? ""}&title=${encodeURIComponent(t.title)}&year=${t.year ?? ""}`);
   const hit = cache ? await cache.match(key) : undefined;
   if (hit) return hit;
   let ratings = null;
+  let traktFailed = false;
   try {
     const tmdb = t.tmdb ?? (await resolveTmdb(env, t.kind, t.title, t.year, { fetchFn, cache }));
+    if (tmdb && env.TRAKT_CLIENT_ID) {
+      try {
+        const type = t.kind === "movie" ? "movie" : "show";
+        const r = await fetchFn(`https://api.trakt.tv/search/tmdb/${tmdb}?type=${type}&extended=full`, { headers: { accept: "application/json", "trakt-api-version": "2", "trakt-api-key": env.TRAKT_CLIENT_ID } });
+        if (r.ok) {
+          const value = Number((await r.json())?.[0]?.[type]?.rating);
+          if (Number.isFinite(value) && value > 0 && value <= 10) ratings = { trakt: value };
+        } else traktFailed = true;
+      } catch { traktFailed = true; }
+    }
     const imdbId = tmdb ? await imdbIdOf(env, t.kind, tmdb, fetchFn) : null;
-    if (imdbId) {
+    if (imdbId && env.OMDB_API_KEY) {
+      if (!(await allowOmdb())) return ratings ? jsonRes({ ratings, partial: true }, 200, 300) : jsonRes({ error: "ratings_quota" }, 429);
       const up = new URL(OMDB_API);
       up.searchParams.set("i", imdbId);
       up.searchParams.set("apikey", env.OMDB_API_KEY);
       const r = await fetchFn(up.toString(), { headers: { accept: "application/json" }, redirect: "manual" });
-      if (r.status !== 200) return jsonRes({ error: "upstream" }, 502);
+      if (r.status !== 200) return ratings ? jsonRes({ ratings, partial: true }, 200, 300) : jsonRes({ error: "upstream" }, 502);
       const o = await r.json();
       // Quota dépassé / clé invalide : pas de mise en cache, on réessaiera.
-      if (o?.Response === "False" && /limit|invalid api key/i.test(String(o.Error ?? ""))) return jsonRes({ error: "upstream" }, 502);
-      ratings = parseOmdb(o);
+      if (o?.Response === "False" && /limit|invalid api key/i.test(String(o.Error ?? ""))) return ratings ? jsonRes({ ratings, partial: true }, 200, 300) : jsonRes({ error: "upstream" }, 502);
+      ratings = { ...(ratings || {}), ...(parseOmdb(o) || {}) };
       if (ratings) ratings.imdbId = imdbId;
     }
-  } catch { return jsonRes({ error: "upstream" }, 502); }
-  const res = jsonRes({ ratings }, 200, RATINGS_TTL_S);
-  if (cache) await cache.put(key, res.clone());
+  } catch { return ratings ? jsonRes({ ratings, partial: true }, 200, 300) : jsonRes({ error: "upstream" }, 502); }
+  const res = jsonRes({ ratings, ...(traktFailed ? { partial: true } : {}) }, 200, traktFailed ? 300 : RATINGS_TTL_S);
+  if (cache && !traktFailed) await cache.put(key, res.clone());
   return res;
 }

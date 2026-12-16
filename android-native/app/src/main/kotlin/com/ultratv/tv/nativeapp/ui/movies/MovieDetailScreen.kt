@@ -463,8 +463,7 @@ private fun MovieDetailBody(
         listOfNotNull(year) + genre?.split(',', '/', '|', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(3).orEmpty() + listOfNotNull(shownQuality, langBadge, seenBadge)
     }
     val ratingCells = buildList {
-        (extRatings?.imdb ?: rating)?.let { add(com.ultratv.tv.nativeapp.ui.detail.RatingCell(String.format(java.util.Locale.ROOT, "%.1f", it), "IMDb")) }
-        extRatings?.rt?.let { add(com.ultratv.tv.nativeapp.ui.detail.RatingCell("$it %", "Rotten Tomatoes")) }
+        (extRatings?.average ?: rating)?.let { add(com.ultratv.tv.nativeapp.ui.detail.RatingCell(String.format(java.util.Locale.ROOT, "%.1f", it), "★")) }
         duration?.let { add(com.ultratv.tv.nativeapp.ui.detail.RatingCell(it, com.ultratv.tv.nativeapp.ui.detail.durationLabel(D))) }
     }
     val tvActions = movieTvActions(resume, play = { vm.play(movie, onPlay) }, restart = { vm.restart(movie, onPlay) })

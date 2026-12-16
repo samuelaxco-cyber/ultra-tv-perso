@@ -33,7 +33,7 @@ data class TraktPrefs(val autoWatched: Boolean = true, val hiddenLists: Set<Stri
     fun encode(): String = JSONObject().put("autoWatched", autoWatched).put("hiddenLists", JSONArray(hiddenLists.sorted())).toString()
 
     companion object {
-        const val MAX_LIST_ROWS = 5
+        const val MAX_LIST_ROWS = 10
 
         /** Jamais d'exception : un fichier illisible donne les valeurs par défaut. */
         fun decode(json: String?): TraktPrefs {

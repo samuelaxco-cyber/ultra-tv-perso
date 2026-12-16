@@ -48,6 +48,7 @@ enum class HomeSectionId(val contentType: String) {
     TRAKT_LIST_3("posters"),
     TRAKT_LIST_4("posters"),
     TRAKT_LIST_5("posters"),
+    TRAKT_LIST_6("posters"), TRAKT_LIST_7("posters"), TRAKT_LIST_8("posters"), TRAKT_LIST_9("posters"), TRAKT_LIST_10("posters"),
     RECENT_CHANNELS("resume"),
     LATEST_MOVIES("posters"),
     LATEST_SERIES("posters"),
@@ -64,14 +65,14 @@ val MOBILE_SECTIONS: Set<HomeSectionId> = setOf(
     HomeSectionId.RESUME, HomeSectionId.TRAKT_AVAILABLE, HomeSectionId.TRAKT_WATCHLIST, HomeSectionId.TRAKT_RECOMMENDED,
     HomeSectionId.TRAKT_TRENDING, HomeSectionId.TRAKT_POPULAR, HomeSectionId.CHANNELS,
     HomeSectionId.TRAKT_UP_NEXT, HomeSectionId.TRAKT_LIST_1, HomeSectionId.TRAKT_LIST_2, HomeSectionId.TRAKT_LIST_3,
-    HomeSectionId.TRAKT_LIST_4, HomeSectionId.TRAKT_LIST_5,
+    HomeSectionId.TRAKT_LIST_4, HomeSectionId.TRAKT_LIST_5, HomeSectionId.TRAKT_LIST_6, HomeSectionId.TRAKT_LIST_7, HomeSectionId.TRAKT_LIST_8, HomeSectionId.TRAKT_LIST_9, HomeSectionId.TRAKT_LIST_10,
     HomeSectionId.BECAUSE_WATCHED, HomeSectionId.TOP_MOVIES, HomeSectionId.TOP_SERIES,
     HomeSectionId.SHORTCUTS,
 )
 
 /** Rangées « liste Trakt », dans l'ordre. */
 val TRAKT_LIST_SECTIONS: List<HomeSectionId> = listOf(
-    HomeSectionId.TRAKT_LIST_1, HomeSectionId.TRAKT_LIST_2, HomeSectionId.TRAKT_LIST_3, HomeSectionId.TRAKT_LIST_4, HomeSectionId.TRAKT_LIST_5,
+    HomeSectionId.TRAKT_LIST_1, HomeSectionId.TRAKT_LIST_2, HomeSectionId.TRAKT_LIST_3, HomeSectionId.TRAKT_LIST_4, HomeSectionId.TRAKT_LIST_5, HomeSectionId.TRAKT_LIST_6, HomeSectionId.TRAKT_LIST_7, HomeSectionId.TRAKT_LIST_8, HomeSectionId.TRAKT_LIST_9, HomeSectionId.TRAKT_LIST_10,
 )
 
 /** Rangées « serveur multimédia », dans l'ordre des sources. */
@@ -304,9 +305,9 @@ data class HeroRatingBadges(val imdb: String?, val fallback: String?, val rt: St
 }
 
 fun heroRatingBadges(r: com.ultratv.tv.nativeapp.data.tmdb.ExternalRatings?, fallback: Double?): HeroRatingBadges = HeroRatingBadges(
-    imdb = r?.imdb?.let { "IMDb %.1f".format(java.util.Locale.ROOT, it) },
-    fallback = if (r?.imdb == null) fallback?.takeIf { it > 0 && it <= 10 }?.let { "★ %.1f".format(java.util.Locale.ROOT, it) } else null,
-    rt = r?.rt?.let { "$it%" },
+    imdb = null,
+    fallback = (r?.average ?: fallback?.takeIf { it > 0 && it <= 10 })?.let { "★ %.1f".format(java.util.Locale.ROOT, it) },
+    rt = null,
 )
 
 /** Fraction vue (0..1) ; durée inconnue → 0. */

@@ -52,6 +52,7 @@ class UltraTvApp : Application(), SingletonImageLoader.Factory, Configuration.Pr
 
     @Inject lateinit var googleTv: dagger.Lazy<com.ultratv.tv.nativeapp.data.tv.GoogleTvSync>
     @Inject lateinit var kairoNotifier: dagger.Lazy<com.ultratv.tv.nativeapp.data.kairo.KairoNotifier>
+    @Inject lateinit var ratingsClient: dagger.Lazy<com.ultratv.tv.nativeapp.data.tmdb.RatingsClient>
     @Inject lateinit var profileChannelHiding: dagger.Lazy<com.ultratv.tv.nativeapp.data.repo.ProfileChannelHiding>
     @Inject lateinit var profileSwitcher: dagger.Lazy<com.ultratv.tv.nativeapp.data.repo.ProfileSwitcher>
     @Inject lateinit var profileRepo: dagger.Lazy<com.ultratv.tv.nativeapp.data.profile.ProfileRepository>

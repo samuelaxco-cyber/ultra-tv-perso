@@ -16,9 +16,9 @@ class DetailLogicTest {
 
     @Test fun ligneInfosComplete() {
         val l = buildInfoLine("2001", "Comedy, Drama, Romance", "9 saisons · 182 épisodes", ExternalRatings(imdb = 8.4, rt = 87), 7.0)
-        assertEquals(listOf("2001", "Comedy, Drama", "9 saisons · 182 épisodes"), l.texts)
-        assertEquals("IMDb 8.4", l.imdb)
-        assertEquals("87%", l.rt)
+        assertEquals(listOf("2001", "Comedy, Drama", "9 saisons · 182 épisodes", "★ 8.6"), l.texts)
+        assertNull(l.imdb)
+        assertNull(l.rt)
     }
 
     @Test fun ligneInfosSansNotesExternesUtiliseLaNoteSource() {

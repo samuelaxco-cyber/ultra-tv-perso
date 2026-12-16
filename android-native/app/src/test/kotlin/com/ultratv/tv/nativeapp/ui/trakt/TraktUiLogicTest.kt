@@ -53,7 +53,7 @@ class TraktUiLogicTest {
         val lists = (1..6).map { TraktListUi("$it", "L$it", if (it == 2) emptyList() else listOf(traktPosterOf(card.copy(id = it.toLong())))) }
         val order = homeSectionOrder(HomeRows(resume = emptyList(), upNext = listOf(up), traktLists = lists))
         assertEquals(
-            listOf(HomeSectionId.TRAKT_UP_NEXT, HomeSectionId.TRAKT_LIST_1, HomeSectionId.TRAKT_LIST_3, HomeSectionId.TRAKT_LIST_4, HomeSectionId.TRAKT_LIST_5),
+            listOf(HomeSectionId.TRAKT_UP_NEXT, HomeSectionId.TRAKT_LIST_1, HomeSectionId.TRAKT_LIST_3, HomeSectionId.TRAKT_LIST_4, HomeSectionId.TRAKT_LIST_5, HomeSectionId.TRAKT_LIST_6),
             order,
         )
         assertEquals(2, HomeSectionId.TRAKT_LIST_3.traktListIndex)

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -222,6 +223,19 @@ internal fun PosterCellTv(
 ) {
     val anim = LocalAnimations.current
     var f by remember { mutableStateOf(false) }
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.ultratv.tv.nativeapp.UltraTvApp
+    var average by remember(item.id, item.title, item.year, kind) { mutableStateOf<Double?>(null) }
+    LaunchedEffect(f, item.id, item.title, item.year, kind) {
+        if (f && kind != null && app != null) {
+            kotlinx.coroutines.delay(800)
+            do {
+                val result = app.ratingsClient.get().forTitle(kind, item.title, item.year)
+                average = result?.average
+                if (result?.partial != true) break
+                kotlinx.coroutines.delay(5 * 60_000L)
+            } while (true)
+        }
+    }
     val outline = Ux.Cta
     // Focalisée : dessinée au-dessus de ses voisines (grille, rangée), sinon l'affiche suivante recouvre son contour agrandi.
     Column(modifier.zIndex(if (f) 1f else 0f).onFocusChanged { f = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(10.design)) {
@@ -250,7 +264,7 @@ internal fun PosterCellTv(
                     com.ultratv.tv.nativeapp.ui.common.LangBadge(item.lang, modifier = Modifier.align(Alignment.TopStart).padding(10.design))
                     if (item.watched) WatchedBadge(Modifier.align(Alignment.BottomEnd).padding(8.design))
                     // Cote sur l'affiche choisie (focus), en haut à droite.
-                    val r = item.rating
+                    val r = average ?: item.rating
                     if (f && r != null && r > 0.0) Text(
                         "★ " + "%.1f".format(java.util.Locale.ROOT, r), color = Color(0xFFFFD54F), fontFamily = Manrope, fontWeight = FontWeight.ExtraBold,
                         fontSize = 20.spx, maxLines = 1,

@@ -136,7 +136,7 @@ class TraktCompleteTest {
         val lists = (1..7).map { TraktListRow("$it", "L$it", listOf(TraktCard(false, it.toLong(), "t", null, null, null))) }
         val r = TraktRows(emptyList(), emptyList(), lists = lists)
         val shown = TraktCatalogMatcher.visibleLists(r, TraktPrefs(hiddenLists = setOf("2")))
-        assertEquals(listOf("1", "3", "4", "5", "6"), shown.lists.map { it.id })
+        assertEquals(listOf("1", "3", "4", "5", "6", "7"), shown.lists.map { it.id })
         val p = TraktPrefs(autoWatched = false, hiddenLists = setOf("2", "9"))
         assertEquals(p, TraktPrefs.decode(p.encode()))
         assertEquals(TraktPrefs(), TraktPrefs.decode("{oops"))

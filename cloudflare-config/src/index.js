@@ -1896,7 +1896,10 @@ async function deviceRatings(req, env, url) {
   const rl = (await limited(env, `ratings:ip:${clientIp(req)}`, 300, 600, true))
     || (await limited(env, `ratings:dev:${auth.device.id}`, 120, 600, true));
   if (rl) return rl;
-  return ratingsProxy(url.searchParams, env);
+  return ratingsProxy(url.searchParams, env, { allowOmdb: async () => {
+    try { return (await guardStub(env, "omdb:daily-budget").hit(900, 86400)).ok; }
+    catch { return false; }
+  } });
 }
 
 // Sous-titres OpenSubtitles : mêmes garde-fous que TMDB (appareil appairé, débit par appareil et par IP), plus serrés

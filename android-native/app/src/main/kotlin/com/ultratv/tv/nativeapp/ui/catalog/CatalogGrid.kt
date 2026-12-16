@@ -893,6 +893,19 @@ internal fun PosterCell(
     val touch = com.ultratv.tv.nativeapp.ui.mobile.LocalTouch.current
     // TV : affiche v2 (contour + titre au focus) ; tactile : cellule d'origine.
     if (!touch) { PosterCellTv(item, modifier, kind, imageWidth, onClick); return }
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.ultratv.tv.nativeapp.UltraTvApp
+    var average by remember(item.id, item.title, item.year, kind) { mutableStateOf<Double?>(null) }
+    LaunchedEffect(item.id, item.title, item.year, kind) {
+        if (kind != null && app != null) {
+            kotlinx.coroutines.delay(1500)
+            do {
+                val result = app.ratingsClient.get().forTitle(kind, item.title, item.year)
+                average = result?.average
+                if (result?.partial != true) break
+                kotlinx.coroutines.delay(5 * 60_000L)
+            } while (true)
+        }
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (touch) 6.dp else 12.design)) {
         FocusSurface(onClick = onClick, shape = RoundedCornerShape(18.design), bg = Ux.Surface, ringWidth = 5.design, focusedBg = Color0xE4E4E7, modifier = Modifier.fillMaxWidth().aspectRatio23()) {
             Box(Modifier.fillMaxSize()) {
@@ -908,7 +921,7 @@ internal fun PosterCell(
         Text(item.title, color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = if (touch) 13.sp else 22.spx,
             lineHeight = if (touch) 16.sp else 27.spx, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         // Formatage (String.format) une fois par affiche, pas à chaque recomposition de la cellule.
-        val meta = androidx.compose.runtime.remember(item.year, item.rating) { listOfNotNull(item.year?.toString(), item.rating?.let { "★ %.1f".format(java.util.Locale.ROOT, it) }).joinToString(" · ") }
+        val meta = androidx.compose.runtime.remember(item.year, item.rating, average) { listOfNotNull(item.year?.toString(), (average ?: item.rating)?.let { "★ %.1f".format(java.util.Locale.ROOT, it) }).joinToString(" · ") }
         Text(meta, color = Ux.Text3, fontFamily = Manrope, fontSize = if (touch) 12.sp else 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(if (touch) 16.dp else 30.design))
     }
 }

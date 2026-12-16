@@ -119,8 +119,10 @@ export async function fetchTraktLibrary(clientId, access, fetchFn = fetch) {
     "/sync/ratings/movies", "/sync/ratings/shows",
     `/sync/playback?extended=full&limit=${MAX_PLAYBACK}`,
     "/users/me/lists",
+    `/movies/watched/weekly?limit=${MAX_PUBLIC}`, `/shows/watched/weekly?limit=${MAX_PUBLIC}`,
+    `/movies/anticipated?limit=${MAX_PUBLIC}`, `/shows/anticipated?limit=${MAX_PUBLIC}`,
   ];
-  const [wm, ws, rm, rs, hm, hs, tm, ts, pm, ps, qm, qs, pb, ul] = await Promise.all(first.map(get));
+  const [wm, ws, rm, rs, hm, hs, tm, ts, pm, ps, qm, qs, pb, ul, watchedMovies, watchedShows, anticipatedMovies, anticipatedShows] = await Promise.all(first.map(get));
   if (failed === first.length) throw Object.assign(new Error("trakt indisponible"), { upstream: true });
   const watchlist = [...wm.map((x) => item("movie", x.movie)), ...ws.map((x) => item("show", x.show))]
     .filter((x) => x.title).slice(0, MAX_WATCHLIST);
@@ -154,6 +156,13 @@ export async function fetchTraktLibrary(clientId, access, fetchFn = fetch) {
       return [];
     })));
   const lists = metas.map((l, i) => ({ ...l, items: listItems[i].map(listItemOf).filter((x) => x && x.title).slice(0, MAX_LIST_ITEMS) }));
+  const chart = (id, name, data, type) => ({ id, name, items: data.map((x) => item(type, x[type])).filter((x) => x.title) });
+  lists.push(...[
+    chart("chart-watched-movies", "Films les plus regardés cette semaine", watchedMovies, "movie"),
+    chart("chart-watched-shows", "Séries les plus regardées cette semaine", watchedShows, "show"),
+    chart("chart-anticipated-movies", "Films les plus attendus", anticipatedMovies, "movie"),
+    chart("chart-anticipated-shows", "Séries les plus attendues", anticipatedShows, "show"),
+  ].filter((l) => l.items.length));
   return { watchlist, recommendations, watched: { movies, shows }, trending, popular, ratings, lists, playback };
 }
 

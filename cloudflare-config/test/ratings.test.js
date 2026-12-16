@@ -38,6 +38,19 @@ describe("ratingsProxy", () => {
   });
   it("sans clé OMDb : 503", async () =>
     expect((await ratingsProxy(sp("kind=movie&tmdb=1"), { TMDB_READ_TOKEN: "t" }, { fetchFn: vi.fn(), cache: memCache() })).status).toBe(503));
+  it("budget épuisé : aucune requête OMDb", async () => {
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ imdb_id: "tt1375666" }), { status: 200 }));
+    const r = await ratingsProxy(sp("kind=movie&tmdb=27205"), env, { fetchFn, cache: memCache(), allowOmdb: async () => false });
+    expect(r.status).toBe(429);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+  it("garde la note Trakt et signale une réponse partielle si OMDb est indisponible", async () => {
+    const fetchFn = vi.fn(async (u) => new Response(JSON.stringify(String(u).includes("api.trakt.tv")
+      ? [{ movie: { rating: 8.2 } }] : { imdb_id: "tt1375666" }), { status: 200 }));
+    const r = await ratingsProxy(sp("kind=movie&tmdb=27205"), { ...env, TRAKT_CLIENT_ID: "test" }, { fetchFn, cache: memCache(), allowOmdb: async () => false });
+    expect(await r.json()).toEqual({ ratings: { trakt: 8.2 }, partial: true });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
   it("quota OMDb dépassé : 502, rien en cache", async () => {
     const fetchFn = vi.fn(async (u) => new Response(JSON.stringify(u.includes("themoviedb") ? { imdb_id: "tt1375666" } : { Response: "False", Error: "Request limit reached!" }), { status: 200 }));
     const cache = memCache();

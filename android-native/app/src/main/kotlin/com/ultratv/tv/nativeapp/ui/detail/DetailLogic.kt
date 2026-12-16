@@ -18,12 +18,11 @@ data class InfoLine(val texts: List<String>, val imdb: String?, val rt: String?)
  */
 fun buildInfoLine(year: String?, genre: String?, runtime: String?, ratings: ExternalRatings?, fallback: Double?): InfoLine {
     val genres = genre?.split(',', '/', '|', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(2)?.joinToString(", ")
-    val star = if (ratings?.imdb == null && fallback != null && fallback > 0 && fallback <= 10)
-        String.format(java.util.Locale.ROOT, "★ %.1f", fallback) else null
+    val star = (ratings?.average ?: fallback?.takeIf { it > 0 && it <= 10 })?.let { String.format(java.util.Locale.ROOT, "★ %.1f", it) }
     return InfoLine(
         texts = listOfNotNull(year?.takeIf { it.isNotBlank() }, genres?.takeIf { it.isNotBlank() }, runtime?.takeIf { it.isNotBlank() }, star),
-        imdb = ratings?.imdb?.let { String.format(java.util.Locale.ROOT, "IMDb %.1f", it) },
-        rt = ratings?.rt?.let { "$it%" },
+        imdb = null,
+        rt = null,
     )
 }
 
