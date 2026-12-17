@@ -101,6 +101,25 @@ fun composeLibraryShelves(shelves: List<LibraryShelfUi>): List<LibraryShelfUi> =
 fun mergeResume(iptv: List<WatchHistoryEntity>, libraries: List<WatchHistoryEntity>, max: Int): List<WatchHistoryEntity> =
     (iptv + libraries).sortedByDescending { it.watchedAt }.distinctBy { Triple(it.providerId, it.kind, it.remoteId) }.take(max)
 
+/**
+ * Une seule reprise par œuvre, même regardée en deux langues (titres différents) : la plus récente (la liste arrive du plus
+ * récent au plus ancien) reste. Deux reprises sont la même œuvre si elles ont le même identifiant TMDB ([tmdbId] : celui
+ * du film, ou de la SÉRIE pour un épisode) ou le même nom nettoyé ; pour un épisode, avec la même saison et le même
+ * numéro. Le titre de l'épisode, traduit d'une copie à l'autre, ne compte pas.
+ */
+fun onePerWork(history: List<WatchHistoryEntity>, tmdbId: (WatchHistoryEntity) -> Int?): List<WatchHistoryEntity> {
+    val seen = HashSet<String>()
+    return history.filter { h ->
+        val parts = com.ultratv.tv.nativeapp.data.repo.TitleCleaner.historyTitle(h.title).split(" · ")
+        val tag = if (h.kind == "EPISODE") parts.getOrNull(1)?.uppercase().orEmpty() else ""
+        val name = if (tag.isEmpty()) parts.joinToString(" · ") else parts[0]
+        val keys = listOfNotNull("${h.kind}|$tag|${name.trim().lowercase()}", tmdbId(h)?.let { "${h.kind}|$tag|#$it" })
+        val duplicate = keys.any { it in seen }
+        seen += keys
+        !duplicate
+    }
+}
+
 /** Index de la liste Trakt affichée par cette rangée (0..4), ou -1. */
 val HomeSectionId.traktListIndex: Int get() = TRAKT_LIST_SECTIONS.indexOf(this)
 

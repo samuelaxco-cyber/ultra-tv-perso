@@ -217,6 +217,29 @@ class HomeViewModel @Inject constructor(
         if (ps.isEmpty()) flowOf(emptyList()) else combine(ps.map { history.continueWatching(it.id, 12) }) { it.toList().flatten() }
     }
 
+    private val TMDB_WAIT_MS = 2_500L
+
+    /**
+     * « Reprendre » : un film ou un épisode regardé en deux langues ne fait qu'une carte ([onePerWork]). L'identifiant TMDB
+     * vient du cache ; sinon il est demandé une fois, sans retenir la rangée plus de [TMDB_WAIT_MS] par titre.
+     */
+    private suspend fun mergeLanguages(l: List<WatchHistoryEntity>): List<WatchHistoryEntity> {
+        val ids = HashMap<Triple<Long, String, String>, Int>()
+        for (h in l) {
+            val id = kotlinx.coroutines.withTimeoutOrNull(TMDB_WAIT_MS) {
+                runCatching {
+                    when (h.kind) {
+                        "MOVIE" -> movieDao.byRemoteId(h.providerId, h.remoteId)?.let { tmdb.forMovie(it) }?.tmdbId
+                        "EPISODE" -> h.parentRemoteId?.let { seriesDao.byRemoteId(h.providerId, it) }?.let { tmdb.forSeries(it) }?.tmdbId
+                        else -> null
+                    }
+                }.getOrNull()
+            }
+            if (id != null) ids[Triple(h.providerId, h.kind, h.remoteId)] = id
+        }
+        return onePerWork(l) { ids[Triple(it.providerId, it.kind, it.remoteId)] }
+    }
+
     val continueWatching: StateFlow<List<WatchHistoryEntity>> = combine(pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else history.continueWatching(id, 12) }, libraryResume) { a, b -> mergeResume(a, b, 12) }
         // Reçu d'un autre appareil sans adresse locale (épisode d'une série jamais ouverte ici) : pas de carte cliquable.
@@ -227,6 +250,7 @@ class HomeViewModel @Inject constructor(
             else h
         } }
         .combine(guard) { l, g -> l to g }.mapLatest { (l, g) -> guardHistory(l, g) }
+        .mapLatest { l -> mergeLanguages(l) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
@@ -419,11 +443,12 @@ class HomeViewModel @Inject constructor(
                             if (!g.allows("SERIES", pid, s.categoryId, s.title)) return@runCatching null
                             val tmdbId = tmdb.forSeries(s)?.tmdbId ?: return@runCatching null
                             val ids = tmdb.externalIds(com.ultratv.tv.nativeapp.data.tmdb.TmdbKind.TV, tmdbId) ?: return@runCatching null
-                            s to tvMaze.show(ids, now)
+                            tmdbId to (s to tvMaze.show(ids, now))
                         }.getOrNull()
                     }
                 }
             }.awaitAll().filterNotNull()
+                .distinctBy { it.first }.map { it.second }   // même série en deux langues : une seule carte
         }
         return com.ultratv.tv.nativeapp.data.extmeta.TvMazeLogic.select(shows, now).map { (s, pick) ->
             NewEpisodeCardUi(

@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [Non publié]
+
+### Corrigé
+- Un film ou un épisode regardé en deux langues n'apparaît qu'une fois dans « Reprendre la lecture », et une série en deux langues qu'une fois dans « Nouveaux épisodes ».
+
+### In English
+- A title watched in two languages now shows only once in Continue watching and New episodes.
+
 ## [1.5.58] — 2026-12-16 (Android) — Trakt entre appareils et appairage
 
 ### Corrigé
