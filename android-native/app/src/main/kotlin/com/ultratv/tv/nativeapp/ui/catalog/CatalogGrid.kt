@@ -124,6 +124,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -314,7 +317,7 @@ class CatalogGridViewModel @Inject constructor(
                 }.map { cnt ->
                     val live = cnt.filter { it.n > 0 && it.categoryId != null }
                     src to com.ultratv.tv.nativeapp.data.repo.CatalogLists.sorted(live, { it.categoryId!! }, { it.n }).map { val id = it.categoryId!!; CategoryChip(id, id, it.n, isGenre = true) }
-                }
+                }.runningFold(src to emptyList<CategoryChip>()) { shown, fresh -> src to keepOrder(shown.second, fresh.second) { it.remoteId } }.drop(1)
             } else {
                 val counts: Flow<List<CategoryCount>> = if (k == CatalogKind.MOVIES) movieDao.observeCategoryCounts(p).atMostEvery(1_000).snapshotWhile(syncing) else seriesDao.observeCategoryCounts(p).atMostEvery(1_000).snapshotWhile(syncing)
                 combine(catalog.categories(p, kindName), counts, favCats.keys) { cats: List<CategoryEntity>, cnt, fk ->
@@ -331,6 +334,27 @@ class CatalogGridViewModel @Inject constructor(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val chips: StateFlow<List<CategoryChip>?> = chipsFull.map { it?.second }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * Catégories des rangées : avec une note ou une période, seulement celles qui ont au moins un titre (sinon une rangée
+     * apparaissait en gris puis disparaissait). null = pas encore calculées.
+     */
+    val rowChips: StateFlow<List<CategoryChip>?> by lazy {
+        combine(chipsFull, _filter, pid, kind) { cf, f, p, k -> RowChipsQuery(cf, f, p, k) }.mapLatest { (cf, f, p, k) ->
+            when {
+                cf == null -> null
+                p == null || (f.minRating <= 0 && f.yearFrom == 0 && f.yearTo == 0) -> cf.second
+                else -> {
+                    val genre = cf.first == CategorySource.GENRES
+                    val ids = (if (k == CatalogKind.MOVIES) (if (genre) movieDao.genresMatching(p, f.minRating, f.yearFrom, f.yearTo) else movieDao.categoriesMatching(p, f.minRating, f.yearFrom, f.yearTo))
+                        else (if (genre) seriesDao.genresMatching(p, f.minRating, f.yearFrom, f.yearTo) else seriesDao.categoriesMatching(p, f.minRating, f.yearFrom, f.yearTo))).toHashSet()
+                    cf.second.filter { it.remoteId in ids }
+                }
+            }
+        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }
+
+    private data class RowChipsQuery(val chips: Pair<CategorySource, List<CategoryChip>>?, val filter: CatalogFilter, val pid: Long?, val kind: CatalogKind)
 
     /**
      * Catégorie réellement affichée. Liste + grille : toujours une catégorie (la sélection, sinon la première) ; rangées :
@@ -380,7 +404,7 @@ class CatalogGridViewModel @Inject constructor(
                         else if (k == CatalogKind.MOVIES) (if (genre) movieDao.observeGenreRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE) else movieDao.observeRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> val lib = trakt.library.value; l.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating, watched = lib.isMovieWatched(it.title, it.year)) } }
                         else (if (genre) seriesDao.observeGenreRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE) else seriesDao.observeRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> l.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } },
                     )
-                }
+                }.firstFilled()
             }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(30_000), null)
     }
 
@@ -511,7 +535,7 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
         // La position dans les rangées survit à une fiche ouverte puis refermée, et à un « Voir tout ».
         val rowsState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         if (selected == null && chips.isNotEmpty() && !filter.flat) {
-            rowsState.SaveableStateProvider("rows") { CategoryRows(vm, chips, touch, onOpen) }
+            rowsState.SaveableStateProvider("rows") { CategoryRows(vm, touch, onOpen) }
             return@Column
         }
         if (items.itemCount == 0) {
@@ -828,11 +852,14 @@ internal fun categorySections(chips: List<CategoryChip>): List<Pair<String?, Lis
 }
 
 @Composable
-private fun CategoryRows(vm: CatalogGridViewModel, chips: List<CategoryChip>, touch: Boolean, onOpen: (Long) -> Unit) =
+private fun CategoryRows(vm: CatalogGridViewModel, touch: Boolean, onOpen: (Long) -> Unit) {
+    val rowChips by vm.rowChips.collectAsState()
+    val chips = rowChips ?: run { RowsSkeleton(touch); return }
     CategoryRowsBody(
         chips, touch, rowItems = { id -> remember(id) { vm.rowItems(id) }.collectAsState().value }, onSeeAll = { vm.select(it) }, onOpen = onOpen,
         preload = { ids -> vm.preloadRows(ids) },
     )
+}
 
 private const val PRELOAD_ROWS = 3
 

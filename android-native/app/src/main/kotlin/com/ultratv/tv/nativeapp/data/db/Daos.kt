@@ -660,6 +660,14 @@ interface MovieDao {
     @Query("SELECT m.* FROM movie m WHERE m.providerId = :pid AND m.id != :excludeId AND m.categoryId = :cat AND m.poster IS NOT NULL AND m.poster != '' AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM movie m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.categoryId IS m.categoryId AND m2.id != :excludeId AND m2.categoryId = :cat AND m2.poster IS NOT NULL AND m2.poster != '' AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY sortRank DESC, sortRating DESC, addedKey DESC LIMIT :limit")
     suspend fun sameCategory(pid: Long, cat: String, excludeId: Long, limit: Int): List<MovieEntity>
 
+    /** Catégories ayant au moins un titre avec cette note et cette période (rangées filtrées). */
+    @Query("SELECT DISTINCT m.categoryId FROM movie m WHERE m.providerId = :pid AND m.categoryId IS NOT NULL AND (:minRating <= 0 OR (m.sortRating >= :minRating AND m.sortRating <= 10)) AND (:yearFrom = 0 OR m.year >= :yearFrom) AND (:yearTo = 0 OR (m.year > 0 AND m.year <= :yearTo))")
+    suspend fun categoriesMatching(pid: Long, minRating: Int, yearFrom: Int, yearTo: Int): List<String>
+
+    /** [categoriesMatching] pour les catégories Ultra TV. */
+    @Query("SELECT DISTINCT g.genre FROM title_genre g JOIN movie m ON m.providerId = g.providerId AND m.remoteId = g.remoteId WHERE g.providerId = :pid AND g.kind = 'MOVIE' AND (:minRating <= 0 OR (m.sortRating >= :minRating AND m.sortRating <= 10)) AND (:yearFrom = 0 OR m.year >= :yearFrom) AND (:yearTo = 0 OR (m.year > 0 AND m.year <= :yearTo))")
+    suspend fun genresMatching(pid: Long, minRating: Int, yearFrom: Int, yearTo: Int): List<String>
+
     /** Rangée d'une catégorie (accueil Films) : les plus récents d'abord. */
     @Query("SELECT m.* FROM movie m WHERE m.providerId = :pid AND m.categoryId = :cat AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM movie m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.categoryId IS m.categoryId AND m2.categoryId = :cat AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY addedKey DESC LIMIT :limit")
     fun observeRow(pid: Long, cat: String, limit: Int): Flow<List<MovieEntity>>
@@ -914,6 +922,14 @@ interface SeriesDao {
     /** « Séries les mieux notées » (accueil) : note valide et affiche présente. */
     @Query("SELECT m.* FROM series m WHERE m.providerId = :pid AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating > 0 AND m.sortRating <= 10 AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM series m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.poster IS NOT NULL AND m2.poster != '' AND m2.sortRating > 0 AND m2.sortRating <= 10 AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY sortRank DESC, sortRating DESC, addedKey DESC LIMIT :limit")
     fun observeTopRated(pid: Long, limit: Int): Flow<List<SeriesEntity>>
+
+    /** Catégories ayant au moins un titre avec cette note et cette période (rangées filtrées). */
+    @Query("SELECT DISTINCT m.categoryId FROM series m WHERE m.providerId = :pid AND m.categoryId IS NOT NULL AND (:minRating <= 0 OR (m.sortRating >= :minRating AND m.sortRating <= 10)) AND (:yearFrom = 0 OR m.year >= :yearFrom) AND (:yearTo = 0 OR (m.year > 0 AND m.year <= :yearTo))")
+    suspend fun categoriesMatching(pid: Long, minRating: Int, yearFrom: Int, yearTo: Int): List<String>
+
+    /** [categoriesMatching] pour les catégories Ultra TV. */
+    @Query("SELECT DISTINCT g.genre FROM title_genre g JOIN series m ON m.providerId = g.providerId AND m.remoteId = g.remoteId WHERE g.providerId = :pid AND g.kind = 'SERIES' AND (:minRating <= 0 OR (m.sortRating >= :minRating AND m.sortRating <= 10)) AND (:yearFrom = 0 OR m.year >= :yearFrom) AND (:yearTo = 0 OR (m.year > 0 AND m.year <= :yearTo))")
+    suspend fun genresMatching(pid: Long, minRating: Int, yearFrom: Int, yearTo: Int): List<String>
 
     /** Rangée d'une catégorie (accueil Séries) : les plus récentes d'abord. */
     @Query("SELECT m.* FROM series m WHERE m.providerId = :pid AND m.categoryId = :cat AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM series m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.categoryId IS m.categoryId AND m2.categoryId = :cat AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY addedKey DESC LIMIT :limit")
