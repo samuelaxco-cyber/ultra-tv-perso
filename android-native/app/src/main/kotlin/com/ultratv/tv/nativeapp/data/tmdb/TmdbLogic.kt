@@ -22,7 +22,7 @@ fun tmdbQueryFor(rawName: String, knownYear: Int?): TmdbQuery {
 fun parseSourceTmdbId(raw: String?): Int? = raw?.trim()?.toIntOrNull()?.takeIf { it > 0 }
 
 fun isFresh(row: TmdbInfoEntity, lang: String, nowMs: Long): Boolean {
-    if (row.lang != lang) return false
+    if (row.lang != lang || (row.tmdbId != null && row.releaseDate == null)) return false
     val ttl = if (row.tmdbId == null) TMDB_NEGATIVE_TTL_MS else TMDB_TTL_MS
     return nowMs - row.fetchedAt < ttl
 }
@@ -212,6 +212,7 @@ object TmdbParser {
             genreIds = o.optJSONArray("genres")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optInt("id", 0)?.takeIf { g -> g > 0 } } }.orEmpty(),
             imdbId = imdbIdOf(o.optJSONObject("external_ids")?.optString("imdb_id")) ?: imdbIdOf(o.optString("imdb_id")),
             tvdbId = o.optJSONObject("external_ids")?.optInt("tvdb_id", 0)?.takeIf { it > 0 },
+            releaseDate = str("release_date") ?: str("first_air_date"),
         )
     }
 }
@@ -246,6 +247,7 @@ fun mergeVodInfo(src: VodInfoEntity?, movie: MovieEntity, t: TmdbInfoEntity?): V
     return base.copy(
         plot = preferredPlot(base.plot, t),
         cast = base.cast.orNullIfBlank() ?: t.cast,
+        releaseDate = base.releaseDate.orNullIfBlank() ?: t.releaseDate.orNullIfBlank(),
         rating = base.rating?.takeIf { it > 0.0 } ?: t.rating,
         backdrop = base.backdrop.orNullIfBlank() ?: t.backdropUrl,
         trailer = base.trailer.orNullIfBlank() ?: t.trailerKey?.let(TmdbTrailer::webUrl),

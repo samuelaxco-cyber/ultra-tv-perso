@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.61] — 2026-12-16 (Android) — Dates de sortie
+
+### Ajouté
+- La date de sortie complète s'affiche sur les fiches des films et des séries, et la date de diffusion à côté de chaque épisode.
+
+### In English
+- Full release date on movie and series pages, and the air date on each episode.
+
 ## [1.5.60] — 2026-12-16 (Android) — Carrousel du bandeau, grande image retirée
 
 ### Corrigé

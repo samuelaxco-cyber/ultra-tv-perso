@@ -27,6 +27,8 @@ data class TmdbDetails(
     val imdbId: String? = null,
     /** Identifiant TheTVDB (séries surtout) des `external_ids` ; null si inconnu. */
     val tvdbId: Int? = null,
+    /** Date de sortie (film) ou de première diffusion (série), « 2024-03-15 ». */
+    val releaseDate: String? = null,
 )
 
 /**
@@ -50,6 +52,8 @@ data class TmdbInfoEntity(
     val lang: String = "",
     /** Identifiants de genres TMDB séparés par des virgules (null = inconnus : fiche enrichie avant la v20). */
     val genreIds: String? = null,
+    /** Date de sortie ou de première diffusion ; vide = TMDB n'en a pas ; null = fiche enrichie avant la v29, à relire. */
+    val releaseDate: String? = null,
     val fetchedAt: Long = System.currentTimeMillis(),
 ) {
     val posterUrl: String? get() = posterPath?.let { TmdbImages.poster(it) }

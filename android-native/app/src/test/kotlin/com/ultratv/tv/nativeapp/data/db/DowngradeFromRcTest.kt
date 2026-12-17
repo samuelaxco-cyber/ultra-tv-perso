@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 /**
  * Incident 1.3.75-rc1 (alors base 25) → 1.3.75 (alors base 24) : Room reconstruit la base (rétrogradation destructive) mais n'appelle pas
  * onCreate, donc plus aucun profil : « Qui regarde ? » et les préférences n'émettaient jamais, écran noir permanent.
- * La base est aujourd'hui en version 28 (notes combinées) : le même scénario est rejoué avec une base « d'une pré-version plus récente » (29).
+ * La base est aujourd'hui en version 29 (date de sortie) : le même scénario est rejoué avec une base « d'une pré-version plus récente » (30).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -29,18 +29,18 @@ class DowngradeFromRcTest {
 
     private fun profileCount(db: UltraDb): Int = db.openHelper.writableDatabase.query("SELECT COUNT(*) FROM profile").use { it.moveToFirst(); it.getInt(0) }
 
-    @Test fun baseEn29_rouverteEn28_reconstruiteAvecProfilPrincipal() {
+    @Test fun baseEn30_rouverteEn29_reconstruiteAvecProfilPrincipal() {
         val name = "downgrade-test.db"
-        // Base « d'une pré-version » : version 29, table propre à la 29, aucun profil exploitable.
+        // Base « d'une pré-version » : version 30, table propre à la 30, aucun profil exploitable.
         ctx.getDatabasePath(name).parentFile?.mkdirs()
         SQLiteDatabase.openOrCreateDatabase(ctx.getDatabasePath(name), null).use {
             it.execSQL("CREATE TABLE channel_group (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL)")
-            it.version = 29
+            it.version = 30
         }
         val db = open(name)
         assertEquals(1, profileCount(db))
         db.openHelper.writableDatabase.query("SELECT name FROM profile WHERE id = 1").use { c -> c.moveToFirst(); assertEquals("Principal", c.getString(0)) }
-        assertEquals(28, db.openHelper.writableDatabase.version)
+        assertEquals(29, db.openHelper.writableDatabase.version)
         db.openHelper.writableDatabase.query("SELECT name FROM sqlite_master WHERE name = 'channel_group'").use { assertEquals(0, it.count) }
         db.close()
     }

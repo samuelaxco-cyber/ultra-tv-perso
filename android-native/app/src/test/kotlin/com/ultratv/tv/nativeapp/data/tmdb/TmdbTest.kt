@@ -75,7 +75,9 @@ class TmdbLogicTest {
         assertEquals(603, parseSourceTmdbId(" 603 ")); assertNull(parseSourceTmdbId("0")); assertNull(parseSourceTmdbId("abc")); assertNull(parseSourceTmdbId(null))
     }
     @Test fun isFresh_ttl30Jours_etNegatifPlusCourt_etChangementDeLangue() {
-        val ok = TmdbInfoEntity("movie", 1, "a", tmdbId = 1, lang = "fr-FR", fetchedAt = 0)
+        val ok = TmdbInfoEntity("movie", 1, "a", tmdbId = 1, lang = "fr-FR", releaseDate = "", fetchedAt = 0)
+        // Fiche d'avant la date de sortie (null) : relue une fois.
+        assertFalse(isFresh(ok.copy(releaseDate = null), "fr-FR", DAY))
         assertTrue(isFresh(ok, "fr-FR", 29 * DAY)); assertFalse(isFresh(ok, "fr-FR", 31 * DAY)); assertFalse(isFresh(ok, "en-US", DAY))
         val neg = ok.copy(tmdbId = null)
         assertTrue(isFresh(neg, "fr-FR", 2 * DAY)); assertFalse(isFresh(neg, "fr-FR", 4 * DAY))

@@ -166,6 +166,15 @@ class SeriesDetailViewModel @Inject constructor(
     /** Saisons TMDB déjà chargées (numéro → épisodes), pour compléter titres génériques, résumés et vignettes. */
     private val _tmdbSeasons = MutableStateFlow<Map<Int, List<com.ultratv.tv.nativeapp.data.tmdb.TmdbEpisode>>>(emptyMap())
 
+    /** Date de première diffusion (TMDB), « 2024-03-15 » ; null tant qu'inconnue. */
+    private val _released = MutableStateFlow<String?>(null)
+    val released: StateFlow<String?> = _released.asStateFlow()
+
+    /** Date de diffusion de chaque épisode connu de TMDB, par clé « saison/épisode ». */
+    val airDates: StateFlow<Map<String, String>> = _tmdbSeasons.map { seasons ->
+        buildMap { seasons.forEach { (s, eps) -> eps.forEach { e -> e.airDate?.let { put(com.ultratv.tv.nativeapp.data.trakt.TraktLibrary.episodeKey(s, e.number), it) } } } }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** Identifiant TMDB de la série, une fois la fiche enrichie résolue (null hors appairage ou série inconnue). */
     private val _tmdbId = MutableStateFlow<Int?>(null)
 
@@ -336,7 +345,9 @@ class SeriesDetailViewModel @Inject constructor(
         _series.value = s
         _loading.value = false
         // Fiche enrichie TMDB (désactivée si l'appareil n'est pas appairé) : comble ce que la source ne fournit pas.
+        _released.value = null
         enrich("tmdb") { tmdb.forSeries(s) }?.let {
+            _released.value = it.releaseDate?.takeIf { d -> d.isNotBlank() }
             _series.value = com.ultratv.tv.nativeapp.data.tmdb.mergeSeries(s, it)
             it.trailerKey?.let { k -> _trailer.value = com.ultratv.tv.nativeapp.data.tmdb.TmdbTrailer.webUrl(k) }
             it.tmdbId?.let { tid ->

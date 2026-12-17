@@ -1,5 +1,6 @@
 package com.ultratv.tv.nativeapp.ui.detail
 
+import com.ultratv.tv.nativeapp.i18n.locale
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -116,6 +117,10 @@ class SeriesDetailData(
     val versions: VersionsUi? = null,
     /** Copie d'où l'on vient : « Ma liste » lui reste attachée quelle que soit la version affichée ; null = la série affichée. */
     val favoriteRemoteId: String? = null,
+    /** Date de première diffusion de la série (« 2024-03-15 ») ; null = l'année seule. */
+    val released: String? = null,
+    /** Date de diffusion par épisode (clé de [TraktLibrary.episodeKey]). */
+    val airDates: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -249,9 +254,9 @@ fun SeriesDetailTvContent(
             TitleLogo(data.logo, T.tidy(series.title), maxWidth = 620.design, maxHeight = 170.design) {
                 Text(T.tidy(series.title), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 64.spx, lineHeight = 64.spx, letterSpacing = (-1).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            val line = remember(series.id, series.year, series.genre, data.seasons.size, data.episodes.size, data.ratings, series.rating, D.lang) {
+            val line = remember(data.released, series.id, series.year, series.genre, data.seasons.size, data.episodes.size, data.ratings, series.rating, D.lang) {
                 buildInfoLine(
-                    series.year?.toString(), T.presentable(series.genre),
+                    fullDate(data.released, D.locale) ?: series.year?.toString(), T.presentable(series.genre),
                     if (data.seasons.isEmpty()) null else D.seasonsCount(data.seasons.size),
                     data.ratings, series.shownRating,
                 )
@@ -343,6 +348,7 @@ fun SeriesDetailTvContent(
                                 .then(if (i == 0) Modifier.focusProperties { up = barReq } else Modifier),
                             onLongClick = { onLongPressEpisode(ep) },
                             onClick = { onPlayEpisode(ep) },
+                            aired = data.airDates[com.ultratv.tv.nativeapp.data.trakt.TraktLibrary.episodeKey(ep.season, ep.episode)],
                         )
                     }
                 }
@@ -443,7 +449,7 @@ private fun SeasonTabs(
 @Composable
 private fun EpisodeCard(
     ep: EpisodeEntity, title: String, fallbackImage: String?, h: WatchHistoryEntity?, D: DesignStrings, seen: Boolean,
-    modifier: Modifier, onLongClick: () -> Unit, onClick: () -> Unit,
+    modifier: Modifier, onLongClick: () -> Unit, onClick: () -> Unit, aired: String? = null,
 ) {
     val dur = h?.durationMs ?: 0L
     val pos = h?.positionMs ?: 0L
@@ -454,7 +460,7 @@ private fun EpisodeCard(
     val done = isDone(dur, pos) || (seen && dur <= 0)
     val left = if (!done && dur > 0 && pos > 0) D.remainingMin(((dur - pos) / 60_000L).toInt().coerceAtLeast(1)) else null
     val state = if (done) D.watchedLabel.replaceFirstChar { it.uppercase() } else left
-    val meta = listOfNotNull(length, state).joinToString(" · ")
+    val meta = listOfNotNull(fullDate(aired, D.locale), length, state).joinToString(" · ")
     FocusSurface(
         onClick = onClick, onLongClick = onLongClick, shape = RoundedCornerShape(22.design), bg = Ux.Card2, focusedBg = Ux.Cta,
         ringWidth = 4.design, focusedScale = 1f, modifier = modifier.fillMaxWidth(),

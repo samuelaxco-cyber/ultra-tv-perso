@@ -1,5 +1,6 @@
 package com.ultratv.tv.nativeapp.ui.movies
 
+import com.ultratv.tv.nativeapp.i18n.locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -380,6 +381,8 @@ private fun MovieDetailBody(
     val T = com.ultratv.tv.nativeapp.data.repo.TitleCleaner
     val title = remember(movie.id) { T.tidy(movie.title) }
     val year = movie.year?.toString() ?: T.presentable(info?.releaseDate)?.take(4)?.takeIf { it.all(Char::isDigit) }
+    // Fiche : la date complète quand elle est connue, sinon l'année.
+    val released = com.ultratv.tv.nativeapp.ui.detail.fullDate(info?.releaseDate, D.locale) ?: year
     val duration = movieDuration(T.presentable(info?.duration) ?: T.presentable(movie.duration), D.hourShort.replace("%d", "").trim(), D.minShort.replace("%d", "").trim())
     val genre = T.presentable(info?.genre) ?: T.presentable(movie.genre)
     val plot = T.presentable(info?.plot) ?: T.presentable(movie.plot)
@@ -417,7 +420,7 @@ private fun MovieDetailBody(
         com.ultratv.tv.nativeapp.ui.mobile.MobileDetailFrame(backdrop, movie.poster, title, onBack) {
             Text(title, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 33.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (skeleton) Skeleton(Modifier.width(220.dp).height(18.dp))
-            else com.ultratv.tv.nativeapp.ui.mobile.MetaRow(listOfNotNull(year, duration, genre) + com.ultratv.tv.nativeapp.data.tmdb.RatingsLogic.labels(extRatings, rating), listOfNotNull(quality, langBadge, seenBadge))
+            else com.ultratv.tv.nativeapp.ui.mobile.MetaRow(listOfNotNull(released, duration, genre) + com.ultratv.tv.nativeapp.data.tmdb.RatingsLogic.labels(extRatings, rating), listOfNotNull(quality, langBadge, seenBadge))
             com.ultratv.tv.nativeapp.ui.mobile.MobilePrimaryButton(S.play, { if (resume > 0) vm.restart(movie, onPlay) else vm.play(movie, onPlay) })
             if (resume > 0) com.ultratv.tv.nativeapp.ui.mobile.MobileSecondaryButton(D.resumeAt(formatClock(resume)), onClick = { vm.play(movie, onPlay) })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -468,8 +471,8 @@ private fun MovieDetailBody(
     ).joinToString(" · ")
     // La pastille de qualité suit la version choisie (lue aussi dans le nom de sa catégorie), sinon celle du nom de la copie.
     val shownQuality = versionsUi?.selected?.badge ?: quality
-    val chips = remember(year, genre, shownQuality, langBadge, seenBadge) {
-        listOfNotNull(year) + genre?.split(',', '/', '|', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(3).orEmpty() + listOfNotNull(shownQuality, langBadge, seenBadge)
+    val chips = remember(released, genre, shownQuality, langBadge, seenBadge) {
+        listOfNotNull(released) + genre?.split(',', '/', '|', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(3).orEmpty() + listOfNotNull(shownQuality, langBadge, seenBadge)
     }
     val ratingCells = buildList {
         // Moyenne d'abord, puis chaque source qui la compose, nommée et dans son échelle.

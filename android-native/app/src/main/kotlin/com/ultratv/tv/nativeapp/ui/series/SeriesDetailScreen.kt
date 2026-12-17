@@ -1,5 +1,6 @@
 package com.ultratv.tv.nativeapp.ui.series
 
+import com.ultratv.tv.nativeapp.i18n.locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.widthIn
@@ -97,6 +98,8 @@ private fun SeriesDetailBody(
     val trailerUrl by vm.trailer.collectAsState()
     val logo by vm.logo.collectAsState()
     val epLine by vm.episodeLine.collectAsState()
+    val released by vm.released.collectAsState()
+    val airDates by vm.airDates.collectAsState()
     val versionSet by vm.versions.collectAsState()
     var versionsPanel by remember { mutableStateOf(false) }
     // Bande-annonce : lue dans l'appli (lecteur intégré), jamais dans l'appli ou le site YouTube.
@@ -158,7 +161,7 @@ private fun SeriesDetailBody(
         val info: @Composable ColumnScope.() -> Unit = {
             Text(tc.tidy(series.title), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 31.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             com.ultratv.tv.nativeapp.ui.mobile.MetaRow(
-                listOfNotNull(series.year?.toString(), if (seasons.isNotEmpty()) D.seasonsCount(seasons.size) else null, tc.presentable(series.genre)) + com.ultratv.tv.nativeapp.data.tmdb.RatingsLogic.labels(extRatings, series.shownRating),
+                listOfNotNull(com.ultratv.tv.nativeapp.ui.detail.fullDate(released, D.locale) ?: series.year?.toString(), if (seasons.isNotEmpty()) D.seasonsCount(seasons.size) else null, tc.presentable(series.genre)) + com.ultratv.tv.nativeapp.data.tmdb.RatingsLogic.labels(extRatings, series.shownRating),
                 listOfNotNull(series.lang.takeIf { it.isNotBlank() }?.uppercase()),
             )
             if (target != null) com.ultratv.tv.nativeapp.ui.mobile.MobilePrimaryButton(
@@ -193,7 +196,7 @@ private fun SeriesDetailBody(
             val epKeys = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(shown) { "${it.season}:${it.episode}:${it.remoteId}" }
             itemsIndexed(shown, key = { i, _ -> epKeys[i] }) { _, ep ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EpisodeRow(ep, cleanEpisodeTitle(ep.title, series.name, series.title), series.backdrop ?: series.poster, progress[ep.remoteId], D, traktSeen = com.ultratv.tv.nativeapp.data.trakt.TraktLibrary.episodeKey(ep.season, ep.episode) in traktSeen, modifier = Modifier.weight(1f)) { vm.playEpisode(series.name, series.remoteId, series.providerId, ep, onPlayEpisode) }
+                    EpisodeRow(ep, cleanEpisodeTitle(ep.title, series.name, series.title), series.backdrop ?: series.poster, progress[ep.remoteId], D, traktSeen = com.ultratv.tv.nativeapp.data.trakt.TraktLibrary.episodeKey(ep.season, ep.episode) in traktSeen, modifier = Modifier.weight(1f), aired = airDates[com.ultratv.tv.nativeapp.data.trakt.TraktLibrary.episodeKey(ep.season, ep.episode)]) { vm.playEpisode(series.name, series.remoteId, series.providerId, ep, onPlayEpisode) }
                     com.ultratv.tv.nativeapp.ui.downloads.EpisodeDownloadButton(series, ep, downloads[ep.remoteId], dlVm)
                 }
             }
@@ -230,6 +233,7 @@ private fun SeriesDetailBody(
 
     com.ultratv.tv.nativeapp.ui.detail.SeriesDetailTv(
         data = com.ultratv.tv.nativeapp.ui.detail.SeriesDetailData(
+            released = released, airDates = airDates,
             series = series, episodes = eps, seasons = seasons, activeSeason = activeSeason, target = target, resuming = resuming,
             progress = progress, traktSeen = traktSeen, ratings = extRatings, trailerUrl = trailerUrl, downloads = downloads, loading = loading,
             episodesError = epError, logo = logo,
@@ -286,7 +290,7 @@ fun BackLink(label: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun EpisodeRow(ep: EpisodeEntity, title: String, fallbackImage: String?, h: com.ultratv.tv.nativeapp.data.db.WatchHistoryEntity?, D: com.ultratv.tv.nativeapp.i18n.DesignStrings, modifier: Modifier = Modifier, traktSeen: Boolean = false, onClick: () -> Unit) {
+private fun EpisodeRow(ep: EpisodeEntity, title: String, fallbackImage: String?, h: com.ultratv.tv.nativeapp.data.db.WatchHistoryEntity?, D: com.ultratv.tv.nativeapp.i18n.DesignStrings, modifier: Modifier = Modifier, traktSeen: Boolean = false, aired: String? = null, onClick: () -> Unit) {
     val dur = h?.durationMs ?: 0L
     val pos = h?.positionMs ?: 0L
     val done = dur > 0 && pos >= dur - 60_000
@@ -298,7 +302,7 @@ private fun EpisodeRow(ep: EpisodeEntity, title: String, fallbackImage: String?,
         dur > 0 && pos > 0 -> D.remainingMin(((dur - pos) / 60_000L).toInt().coerceAtLeast(1))
         else -> null
     }
-    val meta = listOfNotNull(length, state).joinToString(" · ")
+    val meta = listOfNotNull(com.ultratv.tv.nativeapp.ui.detail.fullDate(aired, D.locale), length, state).joinToString(" · ")
     FocusSurface(onClick = onClick, shape = RoundedCornerShape(20.design), bg = Ux.SurfaceDeep, ringWidth = 5.design, focusedScale = 1f, modifier = modifier.fillMaxWidth().height(150.design)) { f ->
         Row(Modifier.fillMaxSize().padding(horizontal = 20.design), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.design)) {
             Box(Modifier.width(240.design).aspectRatio(16f / 9f)) {

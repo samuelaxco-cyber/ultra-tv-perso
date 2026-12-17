@@ -37,7 +37,7 @@ import androidx.room.RoomDatabase
         ProfileCategoryOrderEntity::class,
         TitleRatingEntity::class,
     ],
-    version = 28,
+    version = 29,
     exportSchema = true,
 )
 abstract class UltraDb : RoomDatabase() {

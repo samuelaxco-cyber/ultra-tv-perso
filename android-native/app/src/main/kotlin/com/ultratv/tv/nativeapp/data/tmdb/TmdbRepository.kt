@@ -246,7 +246,7 @@ class TmdbRepository @Inject constructor(
                 posterPath = d?.posterPath, backdropPath = d?.backdropPath, rating = d?.rating,
                 cast = d?.cast?.takeIf { it.isNotEmpty() }?.joinToString(", "), trailerKey = d?.trailerKey,
                 originalLanguage = d?.originalLanguage, lang = lang,
-                genreIds = d?.genreIds?.takeIf { it.isNotEmpty() }?.joinToString(","), fetchedAt = now,
+                genreIds = d?.genreIds?.takeIf { it.isNotEmpty() }?.joinToString(","), releaseDate = d?.let { it.releaseDate.orEmpty() }, fetchedAt = now,
             )
             dao.upsert(row)
             if (d != null) externalIdsStore.put(kind, d.tmdbId, ExternalIds(d.imdbId, d.tvdbId), now)
