@@ -9,8 +9,12 @@ Chaque version Android peut finir par une sous-section `### In English` : quelqu
 ### Corrigé
 - Un film ou un épisode regardé en deux langues n'apparaît qu'une fois dans « Reprendre la lecture », et une série en deux langues qu'une fois dans « Nouveaux épisodes ».
 
+### Modifié
+- Le grand bandeau de l'accueil (télé et téléphone) montre les titres populaires sur Trakt présents dans votre liste.
+
 ### In English
 - A title watched in two languages now shows only once in Continue watching and New episodes.
+- The home banner now features Trakt's popular titles found in your playlist.
 
 ## [1.5.58] — 2026-12-16 (Android) — Trakt entre appareils et appairage
 

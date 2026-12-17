@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.mapLatest
@@ -331,15 +332,20 @@ class HomeViewModel @Inject constructor(
      * Le bandeau « À la une » défile-t-il (niveau d'animation complet) ? Posé par l'écran dès sa première composition ; nul
      * tant qu'inconnu (rien n'est préparé avant). Faux : un seul titre est préparé (fond, notes, logo), voir [heroPoolSize].
      */
+    private val HERO_FALLBACK_WAIT_MS = 1_500L
     private val heroRotating = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
     fun setHeroRotating(rotating: Boolean) { heroRotating.value = rotating }
 
     /**
-     * « À la une » (rotation) : séries les mieux notées avec image paysage, alternées avec les films les mieux notés.
-     * Le premier élément est celui d'avant (série la mieux notée, à défaut le film le mieux noté).
+     * « À la une » (rotation) : les titres POPULAIRES sur Trakt présents dans la source (dans l'ordre de Trakt). Sans Trakt
+     * (compte non relié, aucun titre trouvé) : séries et films les mieux notés, après [HERO_FALLBACK_WAIT_MS] pour ne pas
+     * les montrer un instant avant que Trakt réponde.
      */
-    val heroes: StateFlow<List<HeroItem>> = combine(pid, heroRotating.filterNotNull().distinctUntilChanged()) { id, rot -> id to heroPoolSize(rot) }.flatMapLatest { (id, pool) ->
+    val heroes: StateFlow<List<HeroItem>> = combine(
+        pid, heroRotating.filterNotNull().distinctUntilChanged(), trakt.map { it.popular }.distinctUntilChanged(),
+    ) { id, rot, popular -> Triple(id, heroPoolSize(rot), popular) }.flatMapLatest { (id, pool, popular) ->
         if (id == null) flowOf(emptyList())
+        else if (popular.isNotEmpty()) traktHeroFlow(popular, pool)
         // Pendant la synchro, les tables changent sans arrêt : au plus une relecture par seconde.
         else combine(
             // Lot large puis filtré par profil : un profil qui masque beaucoup de catégories gardait sinon un bandeau vide
@@ -347,9 +353,34 @@ class HomeViewModel @Inject constructor(
             catalog.heroSeriesCopies(id, HERO_POOL * 40).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "SERIES", { it.title }) { it.categoryId }.map { it.bestCopies().take(HERO_POOL) },
             catalog.heroMovieCopies(id, HERO_CANDIDATES * 20).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "MOVIE", { it.title }) { it.categoryId }.map { it.bestCopies().take(HERO_CANDIDATES) },
         ) { ss, ms -> ss to ms }
+            .onStart { delay(HERO_FALLBACK_WAIT_MS) }
             .flatMapLatest { (ss, ms) -> heroFlow(ss, ms, pool) }
     }.distinctUntilChanged().flowOn(kotlinx.coroutines.Dispatchers.Default) // méta formatée hors fil principal
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Bandeau Trakt : les [pool] premiers titres populaires ayant une image paysage (source, sinon TMDB, au plus
+     * [HERO_RESOLVE_MAX] recherches) ; si aucun n'en a, les affiches.
+     */
+    private fun traktHeroFlow(popular: List<com.ultratv.tv.nativeapp.data.trakt.TraktCard>, pool: Int): Flow<List<HeroItem>> = flow {
+        val wide = ArrayList<HeroItem>()
+        val others = ArrayList<HeroItem>()
+        var lookups = 0
+        for (c in popular) {
+            if (wide.size >= pool) break
+            val item = (if (c.isShow) catalog.seriesById(c.id)?.let { s ->
+                val image = s.backdrop?.takeIf { it.isNotBlank() }
+                    ?: if (lookups++ < HERO_RESOLVE_MAX) runCatching { tmdb.forSeries(s)?.backdropUrl }.getOrNull() else null
+                HeroItem(HeroItem.Kind.SERIES, s.id, s.title, s.year, s.genre?.substringBefore(','), s.shownRating, image, s.poster, plot = s.plot?.trim(), providerId = s.providerId, remoteId = s.remoteId)
+            } else catalog.movieById(c.id)?.let { m ->
+                val image = m.backdrop?.takeIf { it.isNotBlank() } ?: runCatching { catalog.cachedTmdbBackdrop(m) }.getOrNull()
+                    ?: if (lookups++ < HERO_RESOLVE_MAX) runCatching { catalog.resolveTmdbBackdrop(m) }.getOrNull() else null
+                HeroItem(HeroItem.Kind.MOVIE, m.id, m.title, m.year, m.genre?.substringBefore(','), m.shownRating, image, m.poster, plot = m.plot?.trim(), runtimeMin = durationMinutes(m.duration), providerId = m.providerId, remoteId = m.remoteId, streamUrl = m.streamUrl)
+            }) ?: continue
+            if (item.backdrop.isNullOrBlank()) others += item else wide += item
+        }
+        emit(wide.ifEmpty { others.take(pool) })
+    }
 
     /**
      * Sélection « À la une » : uniquement des titres avec image paysage (celle de la source, sinon le backdrop TMDB déjà
