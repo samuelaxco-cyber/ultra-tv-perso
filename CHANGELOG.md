@@ -4,7 +4,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
-## [Non publié]
+## [1.5.60] — 2026-12-16 (Android) — Carrousel du bandeau, grande image retirée
 
 ### Corrigé
 - Le bandeau de l'accueil est un vrai carrousel des titres populaires Trakt, aussi quand les animations sont réduites : on le fait défiler et il change seul.
