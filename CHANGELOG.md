@@ -4,6 +4,24 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.57] — 2026-12-16 (Android) — Trakt : rangées selon vos goûts
+
+### Ajouté
+- **Séries en cours** : les séries commencées qui ont encore des épisodes sortis à voir (vues depuis moins de 180 jours).
+- **Nouveaux épisodes de vos séries** : les épisodes sortis ces 14 derniers jours dans des séries que vous avez déjà regardées (calendrier Trakt).
+- **Parce que vous avez aimé…** : des titres proches du film et de la série que vous avez le mieux notés, sans ceux déjà vus.
+- **« [Genre] pour vous »** : les titres populaires de vos deux genres les plus regardés.
+
+### Modifié
+- L'accueil affiche jusqu'à 16 rangées Trakt (10 avant), les rangées selon vos goûts en premier.
+
+### Serveur
+- La bibliothèque Trakt calcule ces rangées. Les titres localisés (TMDB) sont complétés 15 par 15 au lieu de 20, pour rester sous la limite de sous-requêtes de l'offre gratuite.
+
+### In English
+- New Trakt rows based on your taste: series in progress, new episodes of shows you watch, "Because you liked…", and "[Genre] for you".
+- The home screen now shows up to 16 Trakt rows (was 10), taste-based rows first.
+
 ## [1.5.56] — 2026-12-16 (Android) — Notes combinées : fiches, cartes et classement
 
 ### Ajouté
