@@ -8,9 +8,11 @@ Chaque version Android peut finir par une sous-section `### In English` : quelqu
 
 ### Corrigé
 - Une reprise faite sur un appareil apparaît sur l'autre au retour à l'accueil, après une minute environ (jusqu'à 30 minutes avant).
+- Appairage sur téléphone : passer au navigateur pour saisir le code ne fait plus échouer l'attente à la première coupure réseau.
 
 ### In English
 - Resume positions now show up on your other device in about a minute (was up to 30).
+- Pairing a phone no longer fails when the app is briefly in the background.
 
 ## [1.5.57] — 2026-12-16 (Android) — Trakt : rangées selon vos goûts
 

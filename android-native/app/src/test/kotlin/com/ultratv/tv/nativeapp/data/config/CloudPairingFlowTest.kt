@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +50,16 @@ class CloudPairingFlowTest {
         assertEquals(listOf(PairingEvent.CodeReady("ABCD-EFGH", 600), PairingEvent.Paired), events)
         assertEquals("utv_tok", store.token())
         assertEquals("d1", store.deviceId())
+    }
+
+    @Test fun `une coupure pendant l'attente ne fait pas perdre le jeton`() = runBlocking {
+        server.enqueue(MockResponse().setBody(start))
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        server.enqueue(MockResponse().setBody("""{"token":"utv_tok","deviceId":"d1"}"""))
+        val events = pairing().run(base, "x").toList()
+        assertEquals(PairingEvent.Paired, events.last())
+        assertEquals("utv_tok", store.token())
     }
 
     @Test fun `code expire cote serveur`() = runBlocking {

@@ -3,6 +3,7 @@ package com.ultratv.tv.nativeapp.data.config
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -18,7 +19,9 @@ sealed interface PairingEvent {
  * Déroulé de l'appairage : demande un code, l'affiche, interroge le Worker
  * jusqu'à ce que l'utilisateur l'ait saisi dans le tableau de bord, puis range
  * le jeton dans le Keystore. Le flux se termine sur Paired, Expired ou Failed ;
- * annuler la collecte arrête l'interrogation.
+ * annuler la collecte arrête l'interrogation. Une coupure réseau ou une erreur du serveur pendant l'attente ne
+ * l'arrête pas : sur téléphone, saisir le code dans le navigateur met l'appli en veille, et abandonner ici perdait
+ * le jeton d'un code pourtant accepté.
  */
 @Singleton
 class CloudPairing @Inject constructor(
@@ -49,6 +52,10 @@ class CloudPairing @Inject constructor(
                 }
             } catch (e: RateLimitedException) {
                 intervalMs = (e.retryAfterSec.coerceIn(1, 60)) * 1000L // on ralentit au lieu d'insister
+            } catch (_: IOException) {
+                // réseau coupé (appli en veille, changement de Wi-Fi…) : on redemande jusqu'à l'expiration
+            } catch (_: CloudSyncException) {
+                // erreur passagère du serveur : idem
             } catch (e: Exception) {
                 emit(PairingEvent.Failed(e.message ?: "Network error")); return@flow
             }
