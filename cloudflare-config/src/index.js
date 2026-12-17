@@ -45,7 +45,7 @@ import { queryAnon, anonFacets, anonOverview, countEvents, queryEvents, eventFac
 import { overviewPage, accountsPage, anonPage, devicesPage, eventsAdminPage, alertsPage } from "./adminui.js";
 import {
   TRAKT_STATE_TTL_S, pkcePair, authorizeUrl, exchangeCode, refreshTokens, traktUsername, revokeToken,
-  parseScrobble, resolveTmdb, traktScrobbleBody, sendScrobble,
+  parseScrobble, resolveTmdb, traktScrobbleBody, sendScrobble, scrobbleStalesLibrary,
   parseWatchlist, parseHistory, parseRating, traktWriteRequest, sendSync,
 } from "./trakt.js";
 import { LIB_TTL_S, LANGS, fetchTraktLibrary, enrichTitles, libraryForDevice } from "./traktlib.js";
@@ -1366,8 +1366,7 @@ async function deviceTraktScrobble(req, env) {
     if (!access) return json({ linked: false });
     r = await sendScrobble(env.TRAKT_CLIENT_ID, access, s.action, payload);
   }
-  // Vu (Trakt marque « vu » au-delà de 80 %) : la bibliothèque en cache est périmée.
-  if (r === "ok" && s.action === "stop" && s.progress >= 80) await forgetTraktLibrary(env, auth.acct.login);
+  if (scrobbleStalesLibrary(s.action, r)) await forgetTraktLibrary(env, auth.acct.login);
   return json({ linked: true, matched: r !== "unmatched", ok: r === "ok" });
 }
 

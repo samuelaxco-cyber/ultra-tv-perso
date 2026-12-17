@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { pkcePair, authorizeUrl, exchangeCode, refreshTokens, parseScrobble, searchTitle, resolveTmdb, traktScrobbleBody, sendScrobble } from "../src/trakt.js";
+import { pkcePair, authorizeUrl, exchangeCode, refreshTokens, parseScrobble, searchTitle, resolveTmdb, traktScrobbleBody, sendScrobble, scrobbleStalesLibrary } from "../src/trakt.js";
 import { call, newAccount, pairDevice, bearer, freshIp } from "./helpers.js";
 
 const res = (status, body) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
@@ -58,6 +58,12 @@ describe("trakt : scrobble", () => {
     expect(traktScrobbleBody({ kind: "movie", progress: 50 }, 348)).toMatchObject({ movie: { ids: { tmdb: 348 } }, progress: 50 });
     expect(traktScrobbleBody({ kind: "episode", progress: 80, season: 1, episode: 2 }, 4607)).toMatchObject({ show: { ids: { tmdb: 4607 } }, episode: { season: 1, number: 2 } });
     expect(traktScrobbleBody({ kind: "movie", progress: 1 }, null)).toBeNull();
+  });
+  it("pause ou arrêt accepté : la bibliothèque en cache est périmée (reprise visible sur l'autre appareil)", () => {
+    expect(scrobbleStalesLibrary("pause", "ok")).toBe(true);
+    expect(scrobbleStalesLibrary("stop", "ok")).toBe(true);
+    expect(scrobbleStalesLibrary("start", "ok")).toBe(false);
+    for (const r of ["unauthorized", "unmatched", "upstream"]) expect(scrobbleStalesLibrary("pause", r)).toBe(false);
   });
   it("réponses Trakt traduites", async () => {
     const st = async (s) => sendScrobble("C", "A", "start", {}, async () => res(s, "{}"));

@@ -39,14 +39,14 @@ class TraktLibraryRepositoryTest {
     }
 
     @Test
-    fun refresh_moinsDeQuinzeMinutes_nInterrogePasDeNouveau() = runBlocking {
+    fun refresh_moinsDUneMinute_nInterrogePasDeNouveau() = runBlocking {
         val src = FakeSource()
         val r = repo(src)
         r.refreshIfStale("fr")
-        now += 14 * MIN
+        now += 50_000
         r.refreshIfStale("fr")
         assertEquals(1, src.calls)
-        now += 2 * MIN
+        now += 11_000
         r.refreshIfStale("fr")
         assertEquals(2, src.calls)
     }
@@ -116,11 +116,11 @@ class TraktLibraryRepositoryTest {
         first.refreshIfStale("fr")
         // Nouveau « lancement » : même disque, réseau en panne.
         val src = FakeSource(body = null)
-        val second = TraktLibraryRepository(src, store) { now + 5 * MIN }
+        val second = TraktLibraryRepository(src, store) { now + 30_000 }
         second.restore()
         assertTrue(second.library.value.linked)
         assertEquals("Alien", second.library.value.watchlist.single().title)
-        // Fichier de moins de 15 min et même langue : aucun appel réseau.
+        // Fichier de moins d'une minute et même langue : aucun appel réseau.
         second.refreshIfStale("fr")
         assertEquals(0, src.calls)
     }

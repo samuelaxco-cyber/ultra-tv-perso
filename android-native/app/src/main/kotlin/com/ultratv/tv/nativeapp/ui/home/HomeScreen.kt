@@ -176,7 +176,7 @@ fun HomeScreen(
     // n'est plus recomposé à chaque pour-cent de synchro.
     val syncPct = vm.syncPercent.collectAsStateWithLifecycle()
     val isSyncing by vm.isSyncing.collectAsStateWithLifecycle()
-    // Retour au premier plan : relecture de la bibliothèque Trakt si elle a plus de 15 min (sinon sans effet).
+    // Retour au premier plan : relecture de la bibliothèque Trakt si elle a plus d'une minute (sinon sans effet).
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_START) vm.refreshTrakt() }

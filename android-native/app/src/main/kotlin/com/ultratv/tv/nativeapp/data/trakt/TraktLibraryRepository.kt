@@ -64,8 +64,10 @@ class WorkerTraktLibrarySource @Inject constructor(
 }
 
 /**
- * Bibliothèque Trakt en mémoire. Le Worker met la réponse en cache 15 min et limite à 30 requêtes / 10 min / appareil :
- * on ne la relit donc qu'au plus toutes les 15 min (ou si la langue change), et après un échec pas avant une minute.
+ * Bibliothèque Trakt en mémoire. Elle est relue au plus une fois par minute (ou si la langue change), et après un échec
+ * pas avant une minute. Le Worker garde la réponse 15 min, mais l'oublie dès qu'une pause ou un arrêt est envoyé par un
+ * appareil : la reprise faite sur le téléphone apparaît au retour à l'accueil de la télé. Sa limite (30 requêtes /
+ * 10 min / appareil) reste loin : au plus 10 ici.
  * Tout échec est ignoré en silence (la dernière valeur valide est conservée) ; un appareil non appairé ou un compte
  * non lié donne [TraktLibrary.EMPTY] : aucune rangée Trakt n'est alors affichée.
  */
@@ -88,7 +90,7 @@ class TraktLibraryRepository(
 
     /**
      * Recharge la dernière bibliothèque enregistrée sur disque (une fois) : les rangées peuvent ainsi être calculées
-     * tout de suite au lancement, sans attendre le réseau. L'âge du fichier compte pour la règle des 15 min. Sans effet
+     * tout de suite au lancement, sans attendre le réseau. L'âge du fichier compte pour la règle d'une minute. Sans effet
      * si une valeur plus récente est déjà là, si l'appareil n'est pas appairé ou si le fichier est illisible.
      */
     suspend fun restore() {
@@ -112,7 +114,7 @@ class TraktLibraryRepository(
         }
     }
 
-    /** Relit la bibliothèque si elle a plus de 15 min (ou [force]). Ne lève jamais (hors annulation). */
+    /** Relit la bibliothèque si elle a plus d'une minute (ou [force]). Ne lève jamais (hors annulation). */
     suspend fun refreshIfStale(lang: String, force: Boolean = false) {
         if (!source.isPaired) {
             // Appareil désappairé : on oublie le compte précédent.
@@ -160,7 +162,7 @@ class TraktLibraryRepository(
     }
 
     companion object {
-        const val REFRESH_MS = 15 * 60_000L
+        const val REFRESH_MS = 60_000L
         const val RETRY_MS = 60_000L
         private val SUPPORTED = setOf("fr", "en", "es", "ar")
 

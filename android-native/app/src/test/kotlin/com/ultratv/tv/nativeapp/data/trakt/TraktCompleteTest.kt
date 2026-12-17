@@ -217,7 +217,7 @@ class TraktCompleteTest {
         assertEquals("watchlist", path)
         assertEquals(mapOf("title" to "Heat", "year" to 1995, "tmdb" to 949, "action" to "add", "type" to "movie"), body.keys().asSequence().associateWith { body.get(it) })
         advanceUntilIdle()
-        assertEquals("relecture forcée malgré les 15 min", 2, src.calls)
+        assertEquals("relecture forcée malgré le délai d'une minute", 2, src.calls)
     }
 
     @Test fun ecriture_echec_rienNeChange() = runTest {

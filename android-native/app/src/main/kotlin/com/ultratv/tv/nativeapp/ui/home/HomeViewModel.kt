@@ -238,11 +238,11 @@ class HomeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.ultratv.tv.nativeapp.data.trakt.TraktRows.EMPTY)
 
     init {
-        // Changement de source active → relecture si la bibliothèque a plus de 15 min (sinon sans effet).
+        // Changement de source active → relecture si la bibliothèque a plus d'une minute (sinon sans effet).
         viewModelScope.launch { pid.collect { refreshTrakt() } }
     }
 
-    /** Appelé aussi au retour au premier plan : la bibliothèque n'est relue qu'au bout de 15 min. */
+    /** Appelé aussi au retour au premier plan : la bibliothèque n'est relue qu'au bout d'une minute. */
     fun refreshTrakt() {
         viewModelScope.launch {
             val lang = com.ultratv.tv.nativeapp.data.trakt.TraktLibraryRepository.langParam(

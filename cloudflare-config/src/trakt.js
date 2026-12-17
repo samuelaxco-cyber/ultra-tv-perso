@@ -175,6 +175,12 @@ export async function sendScrobble(clientId, access, action, body, fetchFn = fet
   return "upstream";
 }
 
+/**
+ * Une pause ou un arrêt accepté déplace la reprise (ou marque « vu ») chez Trakt : la bibliothèque gardée en cache est
+ * périmée, l'autre appareil doit la relire tout de suite. Un `start` ne change rien.
+ */
+export const scrobbleStalesLibrary = (action, result) => result === "ok" && action !== "start";
+
 // ---- écritures depuis les appareils (watchlist, historique, notes) -------------------------------------------------
 //   POST /api/device/trakt/watchlist {action: add|remove, type: movie|show, title, year?, tmdb?}
 //   POST /api/device/trakt/history   {action: add|remove, type: movie|episodes, title, year?, tmdb?, episodes?: [{season, episode}]}
