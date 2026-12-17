@@ -128,4 +128,35 @@ class CatalogRenderTest {
 
     @Test fun capture_avis_classement_tv() { renderNotice(false, "rating-notice-tv-fr.png") }
     @Test @Config(sdk = [34], qualifiers = "w384dp-h824dp-xhdpi") fun capture_avis_classement_telephone() { renderNotice(true, "rating-notice-phone-fr.png") }
+
+    /** Grande image au-dessus des rangées, et retour à la même affiche après une fiche (état recréé). */
+    @Test fun grandeImage_etRetourALaMemeAffiche() {
+        I18n.init(ApplicationProvider.getApplicationContext())
+        val chips = listOf(CategoryChip("action", "Action", 120), CategoryChip("comedie", "Comédie", 90))
+        val focused = mutableListOf<String>()
+        val restorer = androidx.compose.ui.test.junit4.StateRestorationTester(rule)
+        restorer.setContent {
+            CompositionLocalProvider(LocalDs provides designStringsFor(AppLang.French), LocalStrings provides stringsFor(AppLang.French), LocalTouch provides false) {
+                val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
+                androidx.compose.runtime.SideEffect { inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+                Column(Modifier.fillMaxSize().background(Ux.Bg).padding(start = 36.dp, end = 48.dp, top = 27.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    FilterBar(CatalogFilter(), {}) { Chip("☰  Catégories  ▾", false) {} }
+                    CatalogPreviewPanel(CatalogPreview(1, "Un très long voyage", "2024 · ★ 7.4 · Aventure", null, "Une équipe part à la recherche d'un équipage disparu. ".repeat(5)))
+                    CategoryRowsBody(chips, touch = false, rowItems = { posters("Film $it", 8) }, onSeeAll = {}, onOpen = {}, onFocused = { focused += it.title })
+                }
+            }
+        }
+        rule.waitForIdle()
+        fun key(k: Key) { rule.onRoot().performKeyInput { pressKey(k) }; rule.waitForIdle() }
+        key(Key.DirectionDown); key(Key.DirectionDown); key(Key.DirectionRight); key(Key.DirectionRight)
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        File(outDir, "movies-tv-preview.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val before = focused.last()
+        focused.clear()
+        restorer.emulateSavedInstanceStateRestore()
+        rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
+        println("Affiche avant : $before ; après : ${focused.lastOrNull()}")
+        assertTrue(before != "Film action 1")
+        assertEquals(before, focused.lastOrNull())
+    }
 }

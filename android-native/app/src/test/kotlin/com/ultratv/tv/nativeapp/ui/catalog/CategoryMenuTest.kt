@@ -58,24 +58,22 @@ class CategoryMenuTest {
     }
     private fun tap(text: String) { rule.onNodeWithText(text, substring = true, useUnmergedTree = true).performClick(); rule.waitForIdle() }
 
-    @Test fun deuxCategoriesCochees_seCombinent() {
-        val combos = mutableListOf<Set<String>>(); val picks = mutableListOf<String?>(); var closed = 0
-        render("ACTION", CategorySource.GENRES, CategoryMenuActions({}, { picks += it }, { combos += it }, { flowOf(it.size * 10) })) { closed++ }
+    @Test fun cocherUneDeuxiemeCategorie_combineAussitot() {
+        val combos = mutableListOf<Set<String>>(); var closed = 0
+        render("ACTION", CategorySource.GENRES, CategoryMenuActions({}, {}, { combos += it }, { flowOf(it.size * 10) })) { closed++ }
         shot("category-menu-phone")
-        tap("Drame · 250"); tap("Comédie · 180"); tap("Action · 300")        // Action était cochée (catégorie en cours) : décochée
-        shot("category-menu-combine-phone")
-        tap("Voir 20 titres")
-        assertEquals(listOf(setOf("DRAMA", "COMEDY")), combos)
-        assertEquals(emptyList<String?>(), picks)
+        tap("Drame · 250")
+        assertEquals(listOf(setOf("ACTION", "DRAMA")), combos)
         assertEquals(1, closed)
+        assertEquals(0, rule.onAllNodesWithText("Voir 20 titres").fetchSemanticsNodes().size)
     }
 
-    @Test fun uneCategorieCochee_sOuvre() {
-        val picks = mutableListOf<String?>(); val combos = mutableListOf<Set<String>>()
-        render(null, CategorySource.GENRES, CategoryMenuActions({}, { picks += it }, { combos += it }, { flowOf(it.size * 10) })) {}
-        tap("Drame · 250"); tap("Voir 10 titres")
+    @Test fun unAppuiSurUneCategorie_lOuvreAussitot() {
+        val picks = mutableListOf<String?>(); var closed = 0
+        render(null, CategorySource.GENRES, CategoryMenuActions({}, { picks += it }, {}, { flowOf(it.size * 10) })) { closed++ }
+        tap("Drame · 250")
         assertEquals(listOf<String?>("DRAMA"), picks)
-        assertEquals(emptyList<Set<String>>(), combos)
+        assertEquals(1, closed)
     }
 
     @Test fun fournisseur_unAppuiOuvre() {

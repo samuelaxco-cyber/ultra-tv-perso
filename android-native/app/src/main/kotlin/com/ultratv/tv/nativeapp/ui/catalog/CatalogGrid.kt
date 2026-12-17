@@ -103,7 +103,6 @@ import com.ultratv.tv.nativeapp.i18n.catSection
 import com.ultratv.tv.nativeapp.i18n.comboClear
 import com.ultratv.tv.nativeapp.i18n.comboHint
 import com.ultratv.tv.nativeapp.i18n.comboPill
-import com.ultratv.tv.nativeapp.i18n.comboShow
 import com.ultratv.tv.nativeapp.i18n.metaReadingProgress
 import com.ultratv.tv.nativeapp.i18n.categoriesCount
 import com.ultratv.tv.nativeapp.i18n.genreDetecting
@@ -122,6 +121,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -169,6 +171,7 @@ class CatalogGridViewModel @Inject constructor(
     private val metaEnricher: com.ultratv.tv.nativeapp.data.repo.TitleMetaEnricher,
     private val titleKeys: com.ultratv.tv.nativeapp.data.repo.TitleSortKeys,
     private val ranking: com.ultratv.tv.nativeapp.data.repo.RatingRanking,
+    private val tmdb: com.ultratv.tv.nativeapp.data.tmdb.TmdbRepository,
 ) : ViewModel() {
     private val kind = MutableStateFlow(CatalogKind.MOVIES)
     fun bind(k: CatalogKind) { kind.value = k }
@@ -367,13 +370,45 @@ class CatalogGridViewModel @Inject constructor(
     private val pressure = com.ultratv.tv.nativeapp.data.memory.MemoryPressure.register { rowCache.clear() }
     override fun onCleared() { pressure.close(); super.onCleared() }
     fun rowItems(cat: String): StateFlow<List<PosterItem>?> = rowCache.getOrPut(cat) {
-        combine(pid, kind, sourceFlow) { p, k, s -> Triple(p, k, s) }.flatMapLatest { (p, k, s) ->
-            val genre = s == CategorySource.GENRES
-            if (p == null) flowOf(emptyList())
-            else if (k == CatalogKind.MOVIES) (if (genre) movieDao.observeGenreRow(p, cat, ROW_SIZE) else movieDao.observeRow(p, cat, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> val lib = trakt.library.value; l.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating, watched = lib.isMovieWatched(it.title, it.year)) } }
-            else (if (genre) seriesDao.observeGenreRow(p, cat, ROW_SIZE) else seriesDao.observeRow(p, cat, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> l.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
-        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(30_000), null)
+        combine(pid, kind, sourceFlow, _filter, filterReady) { p, k, s, f, ok -> if (ok) RowQuery(p, k, s, f) else null }.filterNotNull().distinctUntilChanged()
+            .flatMapLatest { (p, k, s, f) ->
+                val genre = s == CategorySource.GENRES
+                flow {
+                    if (f.sort == CatalogFilter.Sort.TITLE) titleKeys.ensure()
+                    if (p != null && f.usesRating) try { ranking.apply(p, kindName(k)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+                    emitAll(
+                        if (p == null) flowOf(emptyList())
+                        else if (k == CatalogKind.MOVIES) (if (genre) movieDao.observeGenreRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE) else movieDao.observeRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> val lib = trakt.library.value; l.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating, watched = lib.isMovieWatched(it.title, it.year)) } }
+                        else (if (genre) seriesDao.observeGenreRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE) else seriesDao.observeRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> l.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } },
+                    )
+                }
+            }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(30_000), null)
     }
+
+    /** Rangées proches préparées d'avance : la requête est lancée et gardée en cache avant d'arriver à l'écran. */
+    suspend fun preloadRows(ids: List<String>, onItems: (List<PosterItem>) -> Unit) = kotlinx.coroutines.coroutineScope {
+        ids.forEach { id -> launch { onItems(rowItems(id).filterNotNull().first()) } }
+    }
+
+    /** Fiche courte de l'affiche ciblée : la source d'abord, TMDB pour l'image ou le résumé qui manquent. */
+    suspend fun preview(item: PosterItem, onUpdate: (CatalogPreview) -> Unit) {
+        val base = previewOf(item)
+        val movie = if (kind.value == CatalogKind.MOVIES) movieDao.byId(item.id) else null
+        val series = if (kind.value == CatalogKind.SERIES) seriesDao.byId(item.id) else null
+        var image = (movie?.backdrop ?: series?.backdrop)?.takeIf { it.isNotBlank() }
+        var plot = (movie?.plot ?: series?.plot)?.trim()?.takeIf { it.isNotBlank() }
+        val genre = (movie?.genre ?: series?.genre)?.substringBefore(',')?.trim()?.takeIf { it.isNotBlank() }
+        val meta = listOfNotNull(base.meta.takeIf { it.isNotBlank() }, genre).joinToString(" · ")
+        onUpdate(base.copy(meta = meta, image = image, synopsis = plot))
+        if (image != null && plot != null) return
+        val info = try { movie?.let { tmdb.forMovie(it) } ?: series?.let { tmdb.forSeries(it) } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: return
+        image = image ?: info.backdropUrl
+        plot = plot ?: info.overview?.takeIf { it.isNotBlank() }
+        onUpdate(base.copy(meta = meta, image = image, synopsis = plot))
+    }
+
+    private data class RowQuery(val pid: Long?, val kind: CatalogKind, val source: CategorySource, val filter: CatalogFilter)
 
     private val readyFilter: Flow<CatalogFilter?> = combine(_filter, filterReady) { f, ok -> if (ok) f else null }
 
@@ -492,8 +527,10 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
         // Chargement : squelette de rangées à taille fixe (la mise en page ne saute plus quand les données arrivent).
         if (chipsOrNull == null || lp == null) { RowsSkeleton(touch); return@Column }
         // « Tous » : une rangée par catégorie (comme Netflix), « Voir tout » ouvre la grille de la catégorie.
-        if (selected == null && chips.isNotEmpty() && !filter.narrows) {
-            CategoryRows(vm, chips, touch, onOpen)
+        // La position dans les rangées survit à une fiche ouverte puis refermée, et à un « Voir tout ».
+        val rowsState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+        if (selected == null && chips.isNotEmpty() && !filter.flat) {
+            rowsState.SaveableStateProvider("rows") { CategoryRows(vm, chips, touch, onOpen) }
             return@Column
         }
         if (items.itemCount == 0) {
@@ -716,7 +753,8 @@ internal fun CategoryMenuContent(
 ) {
     val D = LocalDs.current
     val touch = com.ultratv.tv.nativeapp.ui.mobile.LocalTouch.current
-    // Catégories Ultra TV : on COCHE une ou plusieurs catégories, « Voir n titres » applique (une = elle, plusieurs = combinées).
+    // Catégories Ultra TV : un appui coche ou décoche et S'APPLIQUE aussitôt (le panneau se ferme) ; rouvrir et cocher une
+    // autre catégorie les combine. Aucun bouton à valider.
     // Catégories du fournisseur (non combinables) : un appui ouvre la catégorie, un second appui la quitte.
     // Aucune catégorie = tout le catalogue : pas de bouton « Tous » (implicite, demande du 13 déc.) ; décocher la
     // dernière catégorie revient à tout voir sur-le-champ.
@@ -732,7 +770,6 @@ internal fun CategoryMenuContent(
             },
         )
     }
-    val n by remember(picked) { act.comboCount(picked) }.collectAsState(0)
     val sections = remember(list, D.lang) { categorySections(list) }
     // Une seule cible de focus : le choix en cours.
     val focusKey = when {
@@ -764,11 +801,7 @@ internal fun CategoryMenuContent(
             if (multi) {
                 Text(D.catMenuHint, color = Ux.Text2, fontFamily = Manrope, fontSize = if (touch) 13.sp else 22.spx, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (picked.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
-                    Chip(D.comboShow(n), true) {
-                        if (picked.size == 1) act.select(picked.first()) else act.setCombo(picked)
-                        onClose()
-                    }
-                    Chip(D.comboClear, false) { picked = emptySet(); act.select(null) }
+                    Chip(D.comboClear, false) { picked = emptySet(); act.select(null); onClose() }
                     if (picked.size > 1) Text(comboLabel(picked), color = Ux.Text3, fontFamily = Manrope, fontSize = if (touch) 12.sp else 20.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
             }
@@ -784,7 +817,8 @@ internal fun CategoryMenuContent(
                                 Chip((if (multi && on) "✓ " else "") + label, on, f(id)) {
                                     if (multi) {
                                         picked = if (id in picked) picked - id else picked + id
-                                        if (picked.isEmpty()) act.select(null)
+                                        when (picked.size) { 0 -> act.select(null); 1 -> act.select(picked.first()); else -> act.setCombo(picked) }
+                                        onClose()
                                     } else { act.select(if (on) null else id); onClose() }
                                 }
                             }
@@ -813,19 +847,68 @@ internal fun categorySections(chips: List<CategoryChip>): List<Pair<String?, Lis
 }
 
 @Composable
-private fun CategoryRows(vm: CatalogGridViewModel, chips: List<CategoryChip>, touch: Boolean, onOpen: (Long) -> Unit) =
-    CategoryRowsBody(chips, touch, rowItems = { id -> remember(id) { vm.rowItems(id) }.collectAsState().value }, onSeeAll = { vm.select(it) }, onOpen = onOpen)
+private fun CategoryRows(vm: CatalogGridViewModel, chips: List<CategoryChip>, touch: Boolean, onOpen: (Long) -> Unit) {
+    // Télé : grande image qui suit l'affiche ciblée (lue dans le panneau seul, les rangées ne se redessinent pas).
+    val focused = remember { mutableStateOf<PosterItem?>(null) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val width = if (touch) 120.dp else 200.design
+    val px = with(density) { width.roundToPx().coerceAtLeast(1) to (width * 1.5f).roundToPx().coerceAtLeast(1) }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.design)) {
+        if (!touch) FocusedPreview(vm, focused)
+        CategoryRowsBody(
+            chips, touch, rowItems = { id -> remember(id) { vm.rowItems(id) }.collectAsState().value }, onSeeAll = { vm.select(it) }, onOpen = onOpen,
+            onFocused = { focused.value = it },
+            preload = { ids ->
+                vm.preloadRows(ids) { list ->
+                    val loader = coil3.SingletonImageLoader.get(ctx)
+                    list.take(if (touch) 4 else 7).mapNotNull { it.poster?.takeIf { u -> u.isNotBlank() } }.forEach { url ->
+                        loader.enqueue(coil3.request.ImageRequest.Builder(ctx).data(url).size(px.first, px.second).scale(coil3.size.Scale.FILL).build())
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FocusedPreview(vm: CatalogGridViewModel, focused: androidx.compose.runtime.State<PosterItem?>) {
+    val item = focused.value
+    var shown by remember { mutableStateOf<CatalogPreview?>(null) }
+    LaunchedEffect(item?.id) {
+        val it = item ?: return@LaunchedEffect
+        // Flèche tenue : rien n'est lu tant que le focus ne s'est pas posé.
+        delay(PREVIEW_PANEL_DELAY_MS)
+        vm.preview(it) { p -> shown = p }
+    }
+    CatalogPreviewPanel(shown)
+}
+
+private const val PREVIEW_PANEL_DELAY_MS = 350L
+private const val PRELOAD_ROWS = 3
 
 /** Une rangée par catégorie, « Voir tout » au bout ; sans état (rendue seule en test). */
 @Composable
 internal fun CategoryRowsBody(
     chips: List<CategoryChip>, touch: Boolean, rowItems: @Composable (String) -> List<PosterItem>?, onSeeAll: (String) -> Unit, onOpen: (Long) -> Unit,
+    onFocused: (PosterItem) -> Unit = {}, preload: suspend (List<String>) -> Unit = {},
 ) {
     val D = LocalDs.current
     val first = remember { FocusRequester() }
     var firstFocused by remember { mutableStateOf(false) }
     RequestInitialFocus(first, hasFocus = { firstFocused }, key = chips.firstOrNull()?.remoteId)
+    // Dernière affiche ciblée, gardée quand on ouvre une fiche : au retour, c'est elle qui reprend le focus. Lue une seule
+    // fois à la composition (l'écrire à chaque déplacement ne redessine rien).
+    val saved = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val restore = remember { saved.value }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val currentPreload by androidx.compose.runtime.rememberUpdatedState(preload)
+    LaunchedEffect(listState, chips) {
+        androidx.compose.runtime.snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+            .collectLatest { last -> if (last != null) currentPreload(chips.drop(last + 1).take(PRELOAD_ROWS).map { it.remoteId }) }
+    }
     androidx.compose.foundation.lazy.LazyColumn(
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(if (touch) 18.dp else 36.design),
         contentPadding = PaddingValues(bottom = if (touch) 16.dp else 54.design),
         modifier = Modifier.fillMaxWidth(),
@@ -836,6 +919,7 @@ internal fun CategoryRowsBody(
             val loaded = rowItems(c.remoteId)
             val list = loaded.orEmpty()
             val listKeys = remember(list) { com.ultratv.tv.nativeapp.ui.common.uniqueKeys(list) { it.id } }
+            if (loaded != null && loaded.isEmpty()) return@items
             Column(verticalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 16.design)) {
                 Text(categoryLabel(c), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = if (touch) 18.sp else 30.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (loaded == null) { SkeletonRow(touch); return@Column }
@@ -846,7 +930,10 @@ internal fun CategoryRowsBody(
                         val it = list[i]
                         val w = if (touch) 120.dp else 200.design
                         val m = Modifier.width(w)
-                        PosterCell(it, if (idx == 0 && i == 0) m.focusRequester(first).onFocusChanged { f -> firstFocused = f.isFocused } else m, imageWidth = w) { onOpen(it.id) }
+                        val key = "${c.remoteId}|${it.id}"
+                        val target = if (restore != null) key == restore else idx == 0 && i == 0
+                        val tracked = m.onFocusChanged { f -> if (f.hasFocus) { saved.value = key; onFocused(it) }; if (target) firstFocused = f.hasFocus }
+                        PosterCell(it, if (target) tracked.focusRequester(first) else tracked, imageWidth = w) { onOpen(it.id) }
                     }
                     if (list.size >= ROW_SIZE) item(key = "more-${c.remoteId}") {
                         FocusSurface(onClick = { onSeeAll(c.remoteId) }, shape = RoundedCornerShape(18.design), bg = Ux.Surface,

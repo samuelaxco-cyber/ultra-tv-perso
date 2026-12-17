@@ -4,17 +4,22 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
-## [Non publié]
+## [1.5.59] — 2026-12-16 (Android) — Films et Séries comme Netflix, bandeau Trakt
 
 ### Corrigé
 - Un film ou un épisode regardé en deux langues n'apparaît qu'une fois dans « Reprendre la lecture », et une série en deux langues qu'une fois dans « Nouveaux épisodes ».
 
 ### Modifié
 - Le grand bandeau de l'accueil (télé et téléphone) montre les titres populaires sur Trakt présents dans votre liste.
+- Films et Séries : les rangées par catégorie restent affichées avec un tri, une note ou une période, qui s'appliquent dans chaque rangée.
+- Menu des catégories : un appui applique aussitôt, sans bouton à valider.
+- Films et Séries : sur la télé, une grande image suit l'affiche choisie (titre, résumé) ; les rangées suivantes se préparent d'avance ; au retour d'une fiche, on reprend à la même affiche.
 
 ### In English
 - A title watched in two languages now shows only once in Continue watching and New episodes.
 - The home banner now features Trakt's popular titles found in your playlist.
+- Movies and Series: category rows stay when sorting or filtering, and picking a category applies it at once.
+- Movies and Series: large preview of the focused title on TV, next rows preloaded, and your place is kept after closing a title.
 
 ## [1.5.58] — 2026-12-16 (Android) — Trakt entre appareils et appairage
 
