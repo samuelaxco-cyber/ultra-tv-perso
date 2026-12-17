@@ -30,6 +30,9 @@ data class Animations(val level: AnimationLevel) {
      */
     val rotateHero get() = level == AnimationLevel.NORMAL
 
+    /** Le bandeau change seul de titre tant que les animations ne sont pas désactivées (sans fondu hors niveau normal). */
+    val autoHero get() = level != AnimationLevel.OFF
+
     /** Zoom d'un élément focalisé selon le niveau (1 = pas de zoom). */
     fun focusScale(full: Float): Float = when (level) {
         AnimationLevel.OFF -> 1f

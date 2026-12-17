@@ -150,7 +150,7 @@ fun HomeScreen(
     val loaded by vm.providersLoaded.collectAsStateWithLifecycle()
     val heroAnim = com.ultratv.tv.nativeapp.ui.design.LocalAnimations.current
     // Défilement de « À la une » seulement au niveau d'animation complet : le ViewModel ne prépare alors qu'un titre sinon.
-    vm.setHeroRotating(heroAnim.rotateHero)
+    vm.setHeroRotating(heroAnim.autoHero)
     val heroes by vm.heroes.collectAsStateWithLifecycle()
     // « À la une » qui défile toutes les 9 s (sans focus volé : seul le contenu change, OK ouvre le titre affiché).
     var heroIdx by rememberSaveable { mutableStateOf(0) }
@@ -159,8 +159,8 @@ fun HomeScreen(
     var heroHeld by remember { mutableStateOf(false) }
     var heroManual by remember { mutableStateOf(0) }
     val listState = rememberLazyListState()
-    LaunchedEffect(heroes.size, heroAnim.rotateHero, heroHeld, heroManual) {
-        if (heroes.size < 2 || !heroAnim.rotateHero || heroHeld) return@LaunchedEffect
+    LaunchedEffect(heroes.size, heroAnim.autoHero, heroHeld, heroManual) {
+        if (heroes.size < 2 || !heroAnim.autoHero || heroHeld) return@LaunchedEffect
         // Bloc « À la une » sorti de l'écran (défilement vers les rangées) : il ne tourne plus — chaque changement
         // recomposait tout l'accueil et décodait une grande image (saccades sur Fire Stick).
         while (true) { kotlinx.coroutines.delay(HERO_ROTATE_MS); if (listState.firstVisibleItemIndex == 0) heroIdx = heroStep(heroIdx, heroes.size, 1) }

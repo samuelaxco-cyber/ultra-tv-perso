@@ -410,6 +410,8 @@ fun pivotScrollDistance(
 
 /** Nombre de titres « à la une » qui défilent. */
 const val HERO_POOL = 6
+/** Titres populaires Trakt du bandeau : toujours plusieurs, même animations réduites (c'est un carrousel qu'on fait défiler). */
+const val TRAKT_HERO_POOL = 8
 /** Films candidats lus pour « À la une » : seuls ceux qui ont (ou obtiennent) une image paysage sont retenus. */
 const val HERO_CANDIDATES = 20
 /** Au plus ce nombre de films sans image paysage voient leur fiche TMDB résolue en arrière-plan pour en trouver une. */

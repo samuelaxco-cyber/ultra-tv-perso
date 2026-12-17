@@ -171,7 +171,6 @@ class CatalogGridViewModel @Inject constructor(
     private val metaEnricher: com.ultratv.tv.nativeapp.data.repo.TitleMetaEnricher,
     private val titleKeys: com.ultratv.tv.nativeapp.data.repo.TitleSortKeys,
     private val ranking: com.ultratv.tv.nativeapp.data.repo.RatingRanking,
-    private val tmdb: com.ultratv.tv.nativeapp.data.tmdb.TmdbRepository,
 ) : ViewModel() {
     private val kind = MutableStateFlow(CatalogKind.MOVIES)
     fun bind(k: CatalogKind) { kind.value = k }
@@ -386,26 +385,8 @@ class CatalogGridViewModel @Inject constructor(
     }
 
     /** Rangées proches préparées d'avance : la requête est lancée et gardée en cache avant d'arriver à l'écran. */
-    suspend fun preloadRows(ids: List<String>, onItems: (List<PosterItem>) -> Unit) = kotlinx.coroutines.coroutineScope {
-        ids.forEach { id -> launch { onItems(rowItems(id).filterNotNull().first()) } }
-    }
-
-    /** Fiche courte de l'affiche ciblée : la source d'abord, TMDB pour l'image ou le résumé qui manquent. */
-    suspend fun preview(item: PosterItem, onUpdate: (CatalogPreview) -> Unit) {
-        val base = previewOf(item)
-        val movie = if (kind.value == CatalogKind.MOVIES) movieDao.byId(item.id) else null
-        val series = if (kind.value == CatalogKind.SERIES) seriesDao.byId(item.id) else null
-        var image = (movie?.backdrop ?: series?.backdrop)?.takeIf { it.isNotBlank() }
-        var plot = (movie?.plot ?: series?.plot)?.trim()?.takeIf { it.isNotBlank() }
-        val genre = (movie?.genre ?: series?.genre)?.substringBefore(',')?.trim()?.takeIf { it.isNotBlank() }
-        val meta = listOfNotNull(base.meta.takeIf { it.isNotBlank() }, genre).joinToString(" · ")
-        onUpdate(base.copy(meta = meta, image = image, synopsis = plot))
-        if (image != null && plot != null) return
-        val info = try { movie?.let { tmdb.forMovie(it) } ?: series?.let { tmdb.forSeries(it) } }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: return
-        image = image ?: info.backdropUrl
-        plot = plot ?: info.overview?.takeIf { it.isNotBlank() }
-        onUpdate(base.copy(meta = meta, image = image, synopsis = plot))
+    suspend fun preloadRows(ids: List<String>) = kotlinx.coroutines.coroutineScope {
+        ids.forEach { id -> launch { rowItems(id).filterNotNull().first() } }
     }
 
     private data class RowQuery(val pid: Long?, val kind: CatalogKind, val source: CategorySource, val filter: CatalogFilter)
@@ -847,51 +828,19 @@ internal fun categorySections(chips: List<CategoryChip>): List<Pair<String?, Lis
 }
 
 @Composable
-private fun CategoryRows(vm: CatalogGridViewModel, chips: List<CategoryChip>, touch: Boolean, onOpen: (Long) -> Unit) {
-    // Télé : grande image qui suit l'affiche ciblée (lue dans le panneau seul, les rangées ne se redessinent pas).
-    val focused = remember { mutableStateOf<PosterItem?>(null) }
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val width = if (touch) 120.dp else 200.design
-    val px = with(density) { width.roundToPx().coerceAtLeast(1) to (width * 1.5f).roundToPx().coerceAtLeast(1) }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.design)) {
-        if (!touch) FocusedPreview(vm, focused)
-        CategoryRowsBody(
-            chips, touch, rowItems = { id -> remember(id) { vm.rowItems(id) }.collectAsState().value }, onSeeAll = { vm.select(it) }, onOpen = onOpen,
-            onFocused = { focused.value = it },
-            preload = { ids ->
-                vm.preloadRows(ids) { list ->
-                    val loader = coil3.SingletonImageLoader.get(ctx)
-                    list.take(if (touch) 4 else 7).mapNotNull { it.poster?.takeIf { u -> u.isNotBlank() } }.forEach { url ->
-                        loader.enqueue(coil3.request.ImageRequest.Builder(ctx).data(url).size(px.first, px.second).scale(coil3.size.Scale.FILL).build())
-                    }
-                }
-            },
-        )
-    }
-}
+private fun CategoryRows(vm: CatalogGridViewModel, chips: List<CategoryChip>, touch: Boolean, onOpen: (Long) -> Unit) =
+    CategoryRowsBody(
+        chips, touch, rowItems = { id -> remember(id) { vm.rowItems(id) }.collectAsState().value }, onSeeAll = { vm.select(it) }, onOpen = onOpen,
+        preload = { ids -> vm.preloadRows(ids) },
+    )
 
-@Composable
-private fun FocusedPreview(vm: CatalogGridViewModel, focused: androidx.compose.runtime.State<PosterItem?>) {
-    val item = focused.value
-    var shown by remember { mutableStateOf<CatalogPreview?>(null) }
-    LaunchedEffect(item?.id) {
-        val it = item ?: return@LaunchedEffect
-        // Flèche tenue : rien n'est lu tant que le focus ne s'est pas posé.
-        delay(PREVIEW_PANEL_DELAY_MS)
-        vm.preview(it) { p -> shown = p }
-    }
-    CatalogPreviewPanel(shown)
-}
-
-private const val PREVIEW_PANEL_DELAY_MS = 350L
 private const val PRELOAD_ROWS = 3
 
 /** Une rangée par catégorie, « Voir tout » au bout ; sans état (rendue seule en test). */
 @Composable
 internal fun CategoryRowsBody(
     chips: List<CategoryChip>, touch: Boolean, rowItems: @Composable (String) -> List<PosterItem>?, onSeeAll: (String) -> Unit, onOpen: (Long) -> Unit,
-    onFocused: (PosterItem) -> Unit = {}, preload: suspend (List<String>) -> Unit = {},
+    preload: suspend (List<String>) -> Unit = {},
 ) {
     val D = LocalDs.current
     val first = remember { FocusRequester() }
@@ -932,7 +881,7 @@ internal fun CategoryRowsBody(
                         val m = Modifier.width(w)
                         val key = "${c.remoteId}|${it.id}"
                         val target = if (restore != null) key == restore else idx == 0 && i == 0
-                        val tracked = m.onFocusChanged { f -> if (f.hasFocus) { saved.value = key; onFocused(it) }; if (target) firstFocused = f.hasFocus }
+                        val tracked = m.onFocusChanged { f -> if (f.hasFocus) { saved.value = key }; if (target) firstFocused = f.hasFocus }
                         PosterCell(it, if (target) tracked.focusRequester(first) else tracked, imageWidth = w) { onOpen(it.id) }
                     }
                     if (list.size >= ROW_SIZE) item(key = "more-${c.remoteId}") {

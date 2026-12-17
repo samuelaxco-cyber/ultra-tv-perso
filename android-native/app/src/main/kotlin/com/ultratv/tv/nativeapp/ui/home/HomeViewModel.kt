@@ -345,7 +345,7 @@ class HomeViewModel @Inject constructor(
         pid, heroRotating.filterNotNull().distinctUntilChanged(), trakt.map { it.popular }.distinctUntilChanged(),
     ) { id, rot, popular -> Triple(id, heroPoolSize(rot), popular) }.flatMapLatest { (id, pool, popular) ->
         if (id == null) flowOf(emptyList())
-        else if (popular.isNotEmpty()) traktHeroFlow(popular, pool)
+        else if (popular.isNotEmpty()) traktHeroFlow(popular, TRAKT_HERO_POOL)
         // Pendant la synchro, les tables changent sans arrêt : au plus une relecture par seconde.
         else combine(
             // Lot large puis filtré par profil : un profil qui masque beaucoup de catégories gardait sinon un bandeau vide

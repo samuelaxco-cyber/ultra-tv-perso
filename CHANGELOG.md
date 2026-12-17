@@ -4,6 +4,16 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [Non publié]
+
+### Corrigé
+- Le bandeau de l'accueil est un vrai carrousel des titres populaires Trakt, aussi quand les animations sont réduites : on le fait défiler et il change seul.
+- Films et Séries : la grande image en haut, qui faisait bugger la télé, est retirée. Les rangées restent.
+
+### In English
+- The home banner is a real carousel of Trakt's popular titles, including with reduced animations.
+- Movies and Series: removed the large preview that caused trouble on TV.
+
 ## [1.5.59] — 2026-12-16 (Android) — Films et Séries comme Netflix, bandeau Trakt
 
 ### Corrigé
