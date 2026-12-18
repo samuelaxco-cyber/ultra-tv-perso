@@ -71,10 +71,10 @@ class UltraCategoriesTest {
         assertEquals(2027, CatalogLists.newWindow(Calendar.getInstance().apply { set(2027, Calendar.SEPTEMBER, 2) }.timeInMillis).minYear)
     }
 
-    @Test fun ordre_listesThemesPaysGenresDecenniesAutres_etPetitsPaysRetires() {
+    @Test fun ordre_listesThemesPaysGenresDecenniesAutres_etPaysRetires() {
         val e = listOf("D_1990" to 9, "DRAMA" to 5, "OTHER" to 50, "L_TOP" to 3, "ACTION" to 8, "L_NEW" to 1, "D_2020" to 4,
             "C_US" to 400, "C_KR" to 12, "C_IS" to 2, "T_CHRISTMAS" to 20, "T_ZOMBIE" to 1)
-        assertEquals(listOf("L_NEW", "L_TOP", "T_CHRISTMAS", "C_US", "C_KR", "ACTION", "DRAMA", "D_2020", "D_1990", "OTHER"), CatalogLists.sorted(e, { it.first }, { it.second }).map { it.first })
+        assertEquals(listOf("L_NEW", "L_TOP", "T_CHRISTMAS", "ACTION", "DRAMA", "D_2020", "D_1990", "OTHER"), CatalogLists.sorted(e, { it.first }, { it.second }).map { it.first })
     }
 
     @Test fun themes_motsEntiers_etOrigine() {

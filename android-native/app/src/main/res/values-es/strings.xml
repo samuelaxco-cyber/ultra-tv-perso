@@ -60,6 +60,7 @@
     <string name="ds_because_watched_block">Porque viste…</string>
     <string name="ds_because_watched">Porque viste %s</string>
     <string name="ds_top_rated_movies">Películas mejor valoradas</string>
+    <string name="ds_family_row">Familia</string>
     <string name="ds_top_rated_series">Series mejor valoradas</string>
     <string name="ds_any_rating">Cualquier nota</string>
     <string name="ds_anim_off">Desactivadas</string>

@@ -92,7 +92,7 @@ object CatalogLists {
      * trop peu fournies (pays, thèmes, sagas, équipe, plateformes, adaptations) sont retirées.
      */
     fun <T> sorted(entries: List<T>, code: (T) -> String, count: (T) -> Int): List<T> =
-        entries.filter { count(it) >= minTitles(code(it)) }
+        entries.filter { !UltraThemes.isCountry(code(it)) && count(it) >= minTitles(code(it)) }
             .sortedWith(compareBy<T>(
                 { displayRank(code(it)) },
                 { val c = code(it); fixedOrder(c).takeIf { o -> o >= 0 } ?: -count(it) },

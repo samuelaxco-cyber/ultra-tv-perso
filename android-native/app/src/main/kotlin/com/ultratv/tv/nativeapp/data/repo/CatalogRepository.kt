@@ -59,6 +59,9 @@ class CatalogRepository @Inject constructor(
     fun heroMovieList(pid: Long, limit: Int): Flow<List<MovieEntity>> = movieDao.observeHeroes(pid, limit)
     fun latestMovies(pid: Long, limit: Int): Flow<List<MovieEntity>> = movieDao.observeLatest(pid, limit)
     fun latestSeries(pid: Long, limit: Int): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> = seriesDao.observeLatest(pid, limit)
+    /** Genre « Famille » (code FAMILY), les mieux notés d'abord. */
+    fun familyMovies(pid: Long, limit: Int): Flow<List<MovieEntity>> = movieDao.observeGenreRowFiltered(pid, "FAMILY", 2, 0, 0, 0, limit)
+    fun familySeries(pid: Long, limit: Int): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> = seriesDao.observeGenreRowFiltered(pid, "FAMILY", 2, 0, 0, 0, limit)
     fun topRatedMovies(pid: Long, limit: Int): Flow<List<MovieEntity>> = movieDao.observeTopRated(pid, limit)
     fun topRatedSeries(pid: Long, limit: Int): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> = seriesDao.observeTopRated(pid, limit)
 
