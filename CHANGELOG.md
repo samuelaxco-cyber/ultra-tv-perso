@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.63] — 2026-12-18 (Android) — Menu des catégories allégé (Fire TV)
+
+### Corrigé
+- Le menu des catégories ne construit plus toutes les pastilles d'un coup : il ne prépare que celles qu'on voit. Il bloquait la Fire TV 5 à 20 secondes, puis Android fermait l'application.
+
+### In English
+- The category menu now builds only the visible chips, fixing multi-second freezes and crashes on Fire TV.
+
 ## [1.5.62] — 2026-12-16 (Android) — Rangées stables dans Films et Séries
 
 ### Corrigé

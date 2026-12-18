@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -782,6 +783,11 @@ internal fun CategoryMenuContent(
         !flat && selected != null && list.any { it.remoteId == selected } -> selected
         else -> null
     } ?: list.firstOrNull()?.remoteId
+    val entries = remember(sections, touch) { menuEntries(sections, if (touch) 3 else 6) }
+    // Ouvre la liste sur le groupe qui contient le choix en cours (il doit être composé pour recevoir le focus).
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState(
+        initialFirstVisibleItemIndex = remember { maxOf(0, entries.indexOfFirst { e -> e.chips?.any { it.remoteId == focusKey } == true } - 1) },
+    )
     val selReq = remember { FocusRequester() }
     LaunchedEffect(source) { for (i in 0 until 10) { if (runCatching { selReq.requestFocus() }.getOrDefault(false)) break; kotlinx.coroutines.delay(30) } }
     fun f(key: String) = if (key == focusKey) Modifier.focusRequester(selReq) else Modifier
@@ -810,12 +816,15 @@ internal fun CategoryMenuContent(
                     if (picked.size > 1) Text(comboLabel(picked), color = Ux.Text3, fontFamily = Manrope, fontSize = if (touch) 12.sp else 20.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
             }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (touch) 14.dp else 26.design)) {
-                sections.forEach { (title, items) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 12.design)) {
-                        if (title != null) Text(D.catSection(title), color = Ux.Text2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = if (touch) 14.sp else 24.spx, maxLines = 1)
+            // Liste PARESSEUSE : seules les pastilles visibles sont composées (des centaines d'un coup bloquaient la Fire TV 5 à 20 s).
+            // Chaque famille est coupée en petits groupes qui se replient seuls.
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 12.design)) {
+                entries.forEach { e ->
+                    if (e.chips == null) item(key = "h" + e.key, contentType = "title") {
+                        Text(D.catSection(e.title.orEmpty()), color = Ux.Text2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = if (touch) 14.sp else 24.spx, maxLines = 1, modifier = Modifier.padding(top = if (touch) 6.dp else 14.design))
+                    } else item(key = "c" + e.key, contentType = "chips") {
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-                            items.forEach { c ->
+                            e.chips.forEach { c ->
                                 val id = c.remoteId
                                 val on = if (multi) id in picked else id == selected && !flat
                                 val label = if (c.count > 0) "${categoryLabel(c)} · ${c.count}" else categoryLabel(c)
@@ -833,6 +842,19 @@ internal fun CategoryMenuContent(
             }
         }
     }
+}
+
+/** Ligne du panneau : un titre de famille (chips == null) ou un petit groupe de pastilles. */
+internal class MenuEntry(val key: String, val title: String?, val chips: List<CategoryChip>?)
+
+/** Familles découpées en groupes de [perRow] pastilles : le panneau ne compose que ce qui se voit. */
+internal fun menuEntries(sections: List<Pair<String?, List<CategoryChip>>>, perRow: Int): List<MenuEntry> {
+    val out = ArrayList<MenuEntry>()
+    sections.forEachIndexed { i, (title, items) ->
+        if (title != null) out += MenuEntry("s$i", title, null)
+        items.chunked(perRow).forEach { out += MenuEntry(it.first().remoteId, null, it) }
+    }
+    return out
 }
 
 /** Familles du panneau, dans l'ordre d'arrivée des puces (déjà triées) : (code représentatif de la famille ou null, puces). */
