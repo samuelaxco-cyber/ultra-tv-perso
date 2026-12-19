@@ -497,8 +497,8 @@ private fun HomeSection(
         HomeSectionId.LATEST_MOVIES -> Section(D.latestMovies) { PosterRow(rows.latestMovies, openPoster) }
         HomeSectionId.LATEST_SERIES -> Section(D.latestSeries) { PosterRow(rows.latestSeries, openPoster) }
         HomeSectionId.BECAUSE_WATCHED -> Section(D.becauseWatched(rows.becauseTitle)) { PosterRow(rows.because, openPoster) }
-        HomeSectionId.FAMILY -> Section(D.familyRow) { PosterRow(rows.family, openPoster) }
-        HomeSectionId.FAMILY_SERIES -> Section(D.familySeriesRow) { PosterRow(rows.familySeries, openPoster) }
+        HomeSectionId.FAMILY -> Section(D.familyRow) { PosterRow(rows.family, openPoster, D.seeAll) { com.ultratv.tv.nativeapp.ui.catalog.CatalogSourceChoice.pendingGenre.value = "FAMILY"; onShortcut(ShortcutId.MOVIES) } }
+        HomeSectionId.FAMILY_SERIES -> Section(D.familySeriesRow) { PosterRow(rows.familySeries, openPoster, D.seeAll) { com.ultratv.tv.nativeapp.ui.catalog.CatalogSourceChoice.pendingGenre.value = "FAMILY"; onShortcut(ShortcutId.SERIES) } }
         HomeSectionId.TOP_MOVIES -> Section(D.topRatedMovies) { PosterRow(rows.topMovies, openPoster) }
         HomeSectionId.TOP_SERIES -> Section(D.topRatedSeries) { PosterRow(rows.topSeries, openPoster) }
         // « En direct maintenant » (maquette) ; le libellé est celui de la rubrique Sport, même sens.
@@ -532,11 +532,23 @@ private fun NewEpisodesRow(cards: List<NewEpisodeCardUi>, onOpen: (PosterCardUi)
 
 /** Rangée d'affiches (catalogue ou Trakt, films et séries mêlés) ; sélectionner ouvre la fiche existante. */
 @Composable
-private fun PosterRow(rawCards: List<PosterCardUi>, onOpen: (PosterCardUi) -> Unit) {
+private fun PosterRow(rawCards: List<PosterCardUi>, onOpen: (PosterCardUi) -> Unit, seeAll: String? = null, onSeeAll: () -> Unit = {}) {
     val cards = remember(rawCards) { rawCards.withUniqueKeys() }
     LazyRow(Modifier.homeRow(), horizontalArrangement = Arrangement.spacedBy(28.design), contentPadding = PosterRowPadding) {
         items(cards, key = { it.key }, contentType = { "poster" }) { p ->
             com.ultratv.tv.nativeapp.ui.catalog.PosterCell(p.item, Modifier.width(PosterWidth), kind = p.kind, imageWidth = PosterWidth) { onOpen(p) }
+        }
+        // Dernière carte : ouvre la catégorie complète (Films / Séries) quand la rangée est pleine.
+        if (seeAll != null) item(key = "see-all", contentType = "see-all") { SeeAllPosterCard(seeAll, onSeeAll) }
+    }
+}
+
+/** « Tout voir » à la taille d'une affiche. */
+@Composable
+private fun SeeAllPosterCard(label: String, onClick: () -> Unit) {
+    FocusSurface(onClick = onClick, shape = RoundedCornerShape(18.design), bg = Ux.Surface, modifier = Modifier.width(PosterWidth).height(PosterWidth * 3 / 2)) { f ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(label, color = if (f) Ux.TextOnLight else Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 24.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

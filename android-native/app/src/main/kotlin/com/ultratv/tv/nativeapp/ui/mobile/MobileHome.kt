@@ -217,8 +217,8 @@ fun MobileHomeScreen(
                     HomeSectionId.TRAKT_POPULAR -> TraktPosterRow(D.traktPopular, rows.popular, wide, openPoster, rowMenu(id))
                     HomeSectionId.TRAKT_UP_NEXT -> TraktPosterRow(D.traktUpNext, rows.upNext, wide, openPoster, rowMenu(id))
                     HomeSectionId.BECAUSE_WATCHED -> TraktPosterRow(D.becauseWatched(rows.becauseTitle), rows.because, wide, openPoster, rowMenu(id))
-                    HomeSectionId.FAMILY -> TraktPosterRow(D.familyRow, rows.family, wide, openPoster, rowMenu(id))
-                    HomeSectionId.FAMILY_SERIES -> TraktPosterRow(D.familySeriesRow, rows.familySeries, wide, openPoster, rowMenu(id))
+                    HomeSectionId.FAMILY -> TraktPosterRow(D.familyRow, rows.family, wide, openPoster, rowMenu(id), D.seeAll) { com.ultratv.tv.nativeapp.ui.catalog.CatalogSourceChoice.pendingGenre.value = "FAMILY"; onShortcut(ShortcutId.MOVIES) }
+                    HomeSectionId.FAMILY_SERIES -> TraktPosterRow(D.familySeriesRow, rows.familySeries, wide, openPoster, rowMenu(id), D.seeAll) { com.ultratv.tv.nativeapp.ui.catalog.CatalogSourceChoice.pendingGenre.value = "FAMILY"; onShortcut(ShortcutId.SERIES) }
                     HomeSectionId.TOP_MOVIES -> TraktPosterRow(D.topRatedMovies, rows.topMovies, wide, openPoster, rowMenu(id))
                     HomeSectionId.LATEST_MOVIES -> TraktPosterRow(D.latestMovies, rows.latestMovies, wide, openPoster, rowMenu(id))
                     HomeSectionId.LATEST_SERIES -> TraktPosterRow(D.latestSeries, rows.latestSeries, wide, openPoster, rowMenu(id))
@@ -255,7 +255,7 @@ fun MobileHomeScreen(
 
 /** Rangée d'affiches Trakt (films et séries mêlés, ordre de Trakt) ; toucher ouvre la fiche existante. */
 @Composable
-private fun TraktPosterRow(title: String, cards: List<PosterCardUi>, wide: Boolean, onOpen: (PosterCardUi) -> Unit, onTitleLongPress: (() -> Unit)? = null) {
+private fun TraktPosterRow(title: String, cards: List<PosterCardUi>, wide: Boolean, onOpen: (PosterCardUi) -> Unit, onTitleLongPress: (() -> Unit)? = null, seeAll: String? = null, onSeeAll: () -> Unit = {}) {
     val w = if (wide) 150.dp else 110.dp
     val unique = androidx.compose.runtime.remember(cards) { cards.withUniqueKeys() }
     Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -263,6 +263,12 @@ private fun TraktPosterRow(title: String, cards: List<PosterCardUi>, wide: Boole
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
             items(unique, key = { it.key }, contentType = { "poster" }) { p ->
                 com.ultratv.tv.nativeapp.ui.catalog.PosterCell(p.item, Modifier.width(w), kind = p.kind, imageWidth = w) { onOpen(p) }
+            }
+            if (seeAll != null) item(key = "see-all", contentType = "see-all") {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.width(w).height(w * 3 / 2).clip(RoundedCornerShape(12.dp)).background(Ux.Surface).clickable(onClick = onSeeAll),
+                    contentAlignment = Alignment.Center,
+                ) { Text(seeAll, color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }

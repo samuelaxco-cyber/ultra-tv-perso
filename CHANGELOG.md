@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.65] — 2026-12-18 (Android) — Accueil : « Tout voir » au bout des rangées Famille
+
+### Ajouté
+- Au bout des rangées « Films famille » et « Séries famille », une carte « Tout voir » ouvre la catégorie Famille complète dans Films ou Séries (TV et téléphone).
+
+### In English
+- A "See all" card at the end of the Family movies and Family series rows opens the full Family category in Movies or Series (TV and phone).
+
 ## [1.5.64] — 2026-12-18 (Android) — Accueil : Films famille et Séries famille, plus de pays
 
 ### Ajouté

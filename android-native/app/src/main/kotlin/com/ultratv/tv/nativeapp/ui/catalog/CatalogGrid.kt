@@ -488,6 +488,8 @@ fun CatalogGridScreen(kind: CatalogKind, onOpen: (Long) -> Unit) {
         vm.bind(kind)
         // « Tout voir » d'une bibliothèque : on arrive directement sur cette bibliothèque (catégorie du serveur).
         CatalogSourceChoice.pendingCategory.value?.let { vm.select(it); CatalogSourceChoice.pendingCategory.value = null }
+        // « Tout voir » d'une rangée de l'accueil (ex. Famille) : on passe aux catégories automatiques et on ouvre ce genre.
+        CatalogSourceChoice.pendingGenre.value?.let { vm.setSource(CategorySource.GENRES); vm.select(it); CatalogSourceChoice.pendingGenre.value = null }
     }
     // Télé = téléphone (demande du 13 déc.) : plus de mode « liste » (catégories en colonne) ni d'affiche « À la une ».
     LaunchedEffect(Unit) { vm.setSplitCapable(false) }
