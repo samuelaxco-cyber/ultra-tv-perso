@@ -301,15 +301,13 @@ class HomeViewModel @Inject constructor(
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.topRatedMoviesCopies(id, 40).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "MOVIE", { it.title }) { it.categoryId }.map { it.bestCopies().take(15) } }
         .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    /** « Famille » : films et séries du genre Famille, les mieux notés, en alternance. */
+    /** « Famille » : films du genre Famille, les mieux notés. */
     val family: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
-        .flatMapLatest { id ->
-            if (id == null) flowOf(emptyList())
-            else combine(
-                catalog.familyMovies(id, 60).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "MOVIE", { it.title }) { it.categoryId }.map { it.bestCopies().take(10).map { m -> com.ultratv.tv.nativeapp.ui.catalog.PosterItem(m.id, m.title, m.poster, m.year, m.shownRating) } },
-                catalog.familySeries(id, 60).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "SERIES", { it.title }) { it.categoryId }.map { it.bestCopies().take(10).map { s -> com.ultratv.tv.nativeapp.ui.catalog.PosterItem(s.id, s.title, s.poster, s.year, s.shownRating) } },
-            ) { m, s -> m.zip(s) { a, b -> listOf(a, b) }.flatten() + m.drop(s.size) + s.drop(m.size) }
-        }
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.familyMovies(id, 60).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "MOVIE", { it.title }) { it.categoryId }.map { it.bestCopies().take(15).map { m -> com.ultratv.tv.nativeapp.ui.catalog.PosterItem(m.id, m.title, m.poster, m.year, m.shownRating) } } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** « Famille » : séries du genre Famille, les mieux notées. */
+    val familySeries: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.familySeries(id, 60).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "SERIES", { it.title }) { it.categoryId }.map { it.bestCopies().take(15).map { m -> com.ultratv.tv.nativeapp.ui.catalog.PosterItem(m.id, m.title, m.poster, m.year, m.shownRating) } } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val topSeries: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.topRatedSeriesCopies(id, 40).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "SERIES", { it.title }) { it.categoryId }.map { it.bestCopies().take(15) } }
@@ -571,7 +569,7 @@ class HomeViewModel @Inject constructor(
         }.flowOn(kotlinx.coroutines.Dispatchers.IO)
 
     val rows: StateFlow<HomeRows> = combine(
-        listOf(continueWatching, trakt, recentChannels, latestMovies, latestSeries, channels, showingFavorites, nowPlaying, homeLayout, topMovies, topSeries, because, counts, newEpisodes, libraryShelves, family),
+        listOf(continueWatching, trakt, recentChannels, latestMovies, latestSeries, channels, showingFavorites, nowPlaying, homeLayout, topMovies, topSeries, because, counts, newEpisodes, libraryShelves, family, familySeries),
     ) { a ->
         @Suppress("UNCHECKED_CAST") val resume = a[0] as List<WatchHistoryEntity>
         val t = a[1] as com.ultratv.tv.nativeapp.data.trakt.TraktRows
@@ -609,6 +607,7 @@ class HomeViewModel @Inject constructor(
             layout = a[8] as HomeLayout,
             topMovies = (a[9] as List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>).map { catalogPosterOf(it, isShow = false) }.distinctKeys { it.key },
             family = (a[15] as List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>).map { catalogPosterOf(it, isShow = false) }.distinctKeys { it.key },
+            familySeries = (a[16] as List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>).map { catalogPosterOf(it, isShow = true) }.distinctKeys { it.key },
             topSeries = (a[10] as List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>).map { catalogPosterOf(it, isShow = true) }.distinctKeys { it.key },
             becauseTitle = (a[11] as Pair<String, List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>>).first,
             because = (a[11] as Pair<String, List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>>).second.map { catalogPosterOf(it, isShow = false) }.distinctKeys { it.key },

@@ -30,7 +30,7 @@ class HomeLogicTest {
             resume = listOf(resumeCardOf(hist("1"), "", { it })),
             watchlist = listOf(poster(1)), recommended = listOf(poster(2)), trending = listOf(poster(3)), popular = listOf(poster(4)),
             libraries = (1L..6L).map { LibraryShelfUi(it, "S$it", listOf(poster(60L + it))) },
-            upNext = listOf(poster(7, true)), availableNow = listOf(poster(9)), newEpisodes = listOf(newEp(8)), family = (70L..73L).map { poster(it) }, traktLists = (1..10).map { TraktListUi("$it", "L$it", listOf(poster(10L + it))) },
+            upNext = listOf(poster(7, true)), availableNow = listOf(poster(9)), newEpisodes = listOf(newEp(8)), family = (70L..73L).map { poster(it) }, familySeries = (80L..83L).map { poster(it, true) }, traktLists = (1..10).map { TraktListUi("$it", "L$it", listOf(poster(10L + it))) },
             recentChannels = listOf(resumeCardOf(hist("2", "LIVE"), "rc-", { it })),
             latestMovies = listOf(poster(5)), latestSeries = listOf(poster(6, true)), channels = listOf(channel(1)),
             // Rangées calculées en local : présentes à partir de MIN_LOCAL_ROW titres.
@@ -56,7 +56,7 @@ class HomeLogicTest {
         assertEquals(
             listOf(
                 HomeSectionId.SHORTCUTS, HomeSectionId.CHANNELS, HomeSectionId.TOP10,
-                HomeSectionId.RESUME, HomeSectionId.TRAKT_UP_NEXT, HomeSectionId.TRAKT_AVAILABLE, HomeSectionId.FAMILY,
+                HomeSectionId.RESUME, HomeSectionId.TRAKT_UP_NEXT, HomeSectionId.TRAKT_AVAILABLE, HomeSectionId.FAMILY, HomeSectionId.FAMILY_SERIES,
                 HomeSectionId.LIBRARY_1, HomeSectionId.LIBRARY_2, HomeSectionId.LIBRARY_3, HomeSectionId.LIBRARY_4, HomeSectionId.LIBRARY_5, HomeSectionId.LIBRARY_6,
                 HomeSectionId.BECAUSE_WATCHED, HomeSectionId.TOP_MOVIES, HomeSectionId.TOP_SERIES, HomeSectionId.TRAKT_WATCHLIST, HomeSectionId.TRAKT_RECOMMENDED, HomeSectionId.TRAKT_TRENDING, HomeSectionId.TRAKT_POPULAR,
                 HomeSectionId.TRAKT_LIST_1, HomeSectionId.TRAKT_LIST_2, HomeSectionId.TRAKT_LIST_3, HomeSectionId.TRAKT_LIST_4, HomeSectionId.TRAKT_LIST_5, HomeSectionId.TRAKT_LIST_6, HomeSectionId.TRAKT_LIST_7, HomeSectionId.TRAKT_LIST_8, HomeSectionId.TRAKT_LIST_9, HomeSectionId.TRAKT_LIST_10,

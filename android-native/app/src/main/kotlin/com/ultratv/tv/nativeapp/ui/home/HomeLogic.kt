@@ -29,6 +29,7 @@ enum class HomeSectionId(val contentType: String) {
     NEW_EPISODES("posters"),
     /** « Famille » : films et séries du genre Famille, presque en haut de l'accueil (sous « Reprendre » et les rangées Trakt). */
     FAMILY("posters"),
+    FAMILY_SERIES("posters"),
     // « Ajoutés récemment · <serveur> » : un serveur multimédia (Plex, Jellyfin, Emby, NAS) visible du profil par rangée (6 au plus).
     LIBRARY_1("posters"),
     LIBRARY_2("posters"),
@@ -68,7 +69,7 @@ val MOBILE_SECTIONS: Set<HomeSectionId> = setOf(
     HomeSectionId.TRAKT_TRENDING, HomeSectionId.TRAKT_POPULAR, HomeSectionId.CHANNELS,
     HomeSectionId.TRAKT_UP_NEXT, HomeSectionId.TRAKT_LIST_1, HomeSectionId.TRAKT_LIST_2, HomeSectionId.TRAKT_LIST_3,
     HomeSectionId.TRAKT_LIST_4, HomeSectionId.TRAKT_LIST_5, HomeSectionId.TRAKT_LIST_6, HomeSectionId.TRAKT_LIST_7, HomeSectionId.TRAKT_LIST_8, HomeSectionId.TRAKT_LIST_9, HomeSectionId.TRAKT_LIST_10,
-    HomeSectionId.BECAUSE_WATCHED, HomeSectionId.TOP_MOVIES, HomeSectionId.TOP_SERIES, HomeSectionId.FAMILY,
+    HomeSectionId.BECAUSE_WATCHED, HomeSectionId.TOP_MOVIES, HomeSectionId.TOP_SERIES, HomeSectionId.FAMILY, HomeSectionId.FAMILY_SERIES,
     HomeSectionId.SHORTCUTS,
 )
 
@@ -230,6 +231,7 @@ data class HomeRows(
     val topMovies: List<PosterCardUi> = emptyList(),
     val topSeries: List<PosterCardUi> = emptyList(),
     val family: List<PosterCardUi> = emptyList(),
+    val familySeries: List<PosterCardUi> = emptyList(),
     val channels: List<ChannelCardUi> = emptyList(),
     val shortcuts: List<ShortcutUi> = emptyList(),
     val top10: List<PosterCardUi> = emptyList(),
@@ -261,6 +263,7 @@ private fun presentSections(rows: HomeRows): List<HomeSectionId> = buildList {
     if (rows.availableNow.isNotEmpty()) add(HomeSectionId.TRAKT_AVAILABLE)
     if (rows.newEpisodes.isNotEmpty()) add(HomeSectionId.NEW_EPISODES)
     if (rows.family.size >= MIN_LOCAL_ROW) add(HomeSectionId.FAMILY)
+    if (rows.familySeries.size >= MIN_LOCAL_ROW) add(HomeSectionId.FAMILY_SERIES)
     rows.libraries.take(LIBRARY_SECTIONS.size).forEachIndexed { i, l -> if (l.cards.isNotEmpty()) add(LIBRARY_SECTIONS[i]) }
     if (rows.because.size >= MIN_LOCAL_ROW) add(HomeSectionId.BECAUSE_WATCHED)
     if (rows.topMovies.size >= MIN_LOCAL_ROW) add(HomeSectionId.TOP_MOVIES)

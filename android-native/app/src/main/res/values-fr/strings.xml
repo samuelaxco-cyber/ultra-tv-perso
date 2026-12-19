@@ -67,7 +67,8 @@
     <string name="ds_because_watched_block">Parce que vous avez regardé…</string>
     <string name="ds_because_watched">Parce que vous avez regardé %s</string>
     <string name="ds_top_rated_movies">Films les mieux notés</string>
-    <string name="ds_family_row">Famille</string>
+    <string name="ds_family_row">Films famille</string>
+    <string name="ds_family_series_row">Séries famille</string>
     <string name="ds_top_rated_series">Séries les mieux notées</string>
     <string name="ds_any_rating">Toutes notes</string>
     <string name="ds_anim_off">Désactivées</string>

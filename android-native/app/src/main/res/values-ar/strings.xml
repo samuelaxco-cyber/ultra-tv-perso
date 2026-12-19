@@ -68,7 +68,8 @@
     <string name="ds_because_watched_block">لأنك شاهدت…</string>
     <string name="ds_because_watched">لأنك شاهدت %s</string>
     <string name="ds_top_rated_movies">الأفلام الأعلى تقييمًا</string>
-    <string name="ds_family_row">عائلي</string>
+    <string name="ds_family_row">أفلام عائلية</string>
+    <string name="ds_family_series_row">مسلسلات عائلية</string>
     <string name="ds_top_rated_series">المسلسلات الأعلى تقييمًا</string>
     <string name="ds_any_rating">كل التقييمات</string>
     <string name="ds_anim_off">متوقفة</string>

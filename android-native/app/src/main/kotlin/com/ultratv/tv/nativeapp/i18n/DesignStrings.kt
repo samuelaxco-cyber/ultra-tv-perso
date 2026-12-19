@@ -95,6 +95,7 @@ class DesignStrings(val lang: AppLang) {
     fun becauseWatched(title: String) = tx(R.string.ds_because_watched).format(title)
     val topRatedMovies get() = tx(R.string.ds_top_rated_movies)
     val familyRow get() = tx(R.string.ds_family_row)
+    val familySeriesRow get() = tx(R.string.ds_family_series_row)
     val topRatedSeries get() = tx(R.string.ds_top_rated_series)
     val anyRating get() = tx(R.string.ds_any_rating)
     val animOff get() = tx(R.string.ds_anim_off)

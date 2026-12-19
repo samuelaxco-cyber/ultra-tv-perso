@@ -218,6 +218,7 @@ fun MobileHomeScreen(
                     HomeSectionId.TRAKT_UP_NEXT -> TraktPosterRow(D.traktUpNext, rows.upNext, wide, openPoster, rowMenu(id))
                     HomeSectionId.BECAUSE_WATCHED -> TraktPosterRow(D.becauseWatched(rows.becauseTitle), rows.because, wide, openPoster, rowMenu(id))
                     HomeSectionId.FAMILY -> TraktPosterRow(D.familyRow, rows.family, wide, openPoster, rowMenu(id))
+                    HomeSectionId.FAMILY_SERIES -> TraktPosterRow(D.familySeriesRow, rows.familySeries, wide, openPoster, rowMenu(id))
                     HomeSectionId.TOP_MOVIES -> TraktPosterRow(D.topRatedMovies, rows.topMovies, wide, openPoster, rowMenu(id))
                     HomeSectionId.LATEST_MOVIES -> TraktPosterRow(D.latestMovies, rows.latestMovies, wide, openPoster, rowMenu(id))
                     HomeSectionId.LATEST_SERIES -> TraktPosterRow(D.latestSeries, rows.latestSeries, wide, openPoster, rowMenu(id))

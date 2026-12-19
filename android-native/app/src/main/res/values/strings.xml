@@ -71,7 +71,8 @@
     <string name="ds_because_watched_block">Because you watched…</string>
     <string name="ds_because_watched">Because you watched %s</string>
     <string name="ds_top_rated_movies">Top rated movies</string>
-    <string name="ds_family_row">Family</string>
+    <string name="ds_family_row">Family movies</string>
+    <string name="ds_family_series_row">Family series</string>
     <string name="ds_top_rated_series">Top rated series</string>
     <string name="ds_any_rating">Any rating</string>
     <string name="ds_anim_off">Off</string>

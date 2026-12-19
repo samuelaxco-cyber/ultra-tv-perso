@@ -4,6 +4,18 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.64] — 2026-12-18 (Android) — Accueil : Films famille et Séries famille, plus de pays
+
+### Ajouté
+- L'accueil (TV et téléphone) a deux rangées, « Films famille » et « Séries famille », presque en haut, sous « Reprendre » et « À suivre ».
+
+### Modifié
+- Les catégories par pays sont retirées de Films et Séries.
+
+### In English
+- Home has two new rows, Family movies and Family series, near the top.
+- Country categories are removed from Movies and Series.
+
 ## [1.5.63] — 2026-12-18 (Android) — Menu des catégories allégé (Fire TV)
 
 ### Corrigé
