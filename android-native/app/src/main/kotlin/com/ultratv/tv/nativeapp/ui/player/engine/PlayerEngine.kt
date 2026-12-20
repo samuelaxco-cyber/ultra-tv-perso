@@ -93,6 +93,8 @@ data class EngineConfig(
     val deinterlace: Boolean = false,
     /** Audio du système (MediaCodec) avant FFmpeg : repli d'une chaîne dont l'audio FFmpeg ne sort jamais (voir [LiveEngineMemo]). */
     val platformAudioFirst: Boolean = false,
+    /** Direct sans piste audio : dernier repli d'une chaîne dont le son ne sort avec aucun décodeur (l'image fige sinon). */
+    val audioOff: Boolean = false,
 )
 
 /**
@@ -154,6 +156,10 @@ interface PlayerEngine {
     fun stats(): EngineStats
     /** Progression du chargement (position tamponnée, ms) ; -1 si le moteur ne l'expose pas. Sert à ne pas couper un démarrage lent mais vivant. */
     fun loadProgress(): Long = -1L
+    /** Direct Exo : la piste audio est choisie mais aucun échantillon n'est sorti alors que des images l'ont été (audio jamais démarré) ; faux si inconnu. */
+    fun audioNeverStarted(): Boolean = false
+    /** Passe à la piste audio suivante du flux (non essayée) ; faux s'il n'y en a pas. */
+    fun tryNextAudioTrack(): Boolean = false
     /** Images vidéo sorties du décodeur (rendues, sautées ou perdues) depuis l'ouverture ; -1 si le moteur ne l'expose pas. */
     fun renderedFrames(): Long = -1L
     /**

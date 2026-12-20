@@ -598,7 +598,8 @@ class PlaybackSession(
         val cfg = EngineConfig(c.decoder, buffer, isLive, autoFrameRate, launchedUa, sub.style, audioPref, textPref, textOff = !sub.autoOn, uiLanguage = ui, textureView = textureNow, headers = o.headers,
             maxQuality = s.maxQuality, maxVideoHeight = s.maxVideoHeight, maxVideoBitrateBps = PlaybackAdapter.scaleBitrate(s.maxVideoBitrateBps, adapter.level), tunneling = s.tunneling,
             deinterlace = isLive && key?.let { memory.interlaced(it) } == true,
-            platformAudioFirst = isLive && key?.let { liveEngineMemo.prefersPlatformAudio(it) } == true)
+            platformAudioFirst = isLive && key?.let { liveEngineMemo.prefersPlatformAudio(it) } == true,
+            audioOff = isLive && key?.let { liveEngineMemo.prefersVideoOnly(it) } == true)
         val e = runCatching { engineFactory(c.engine, cfg) }.getOrElse { onError(PlayErrorKind.UNKNOWN); return }
         if (isProtected && !e.supportsProtected) {
             runCatching { e.release() }
@@ -678,6 +679,19 @@ class PlaybackSession(
                 if (again) android.util.Log.i("UltraPlay", "picture again (surface changed) engine=${combo.engine}")
                 else android.util.Log.i("UltraPlay", "firstFrame engine=${combo.engine} decoder=${combo.decoder} ms=${(System.nanoTime() - launchedAtNs) / 1_000_000}")
                 if (reconnectAllowed && frozenJob?.isActive != true) armFrozenWatch(e)
+                // Direct Exo : image rendue mais la piste audio choisie ne sort rien au bout de 4 s → piste suivante du flux (avant le gel).
+                if (isLive && !again && e.kind == EngineKind.EXO) {
+                    silentAudioJob?.cancel()
+                    silentAudioJob = scope.launch {
+                        repeat(3) {
+                            delay(4_000)
+                            if (engine !== e || !e.audioNeverStarted()) return@launch
+                            val switched = e.tryNextAudioTrack()
+                            com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live audio silent -> next track switched=$switched")
+                            if (!switched) return@launch
+                        }
+                    }
+                }
                 // Nom « HDR » mais aucun HDR signalé par le flux au bout de 10 s : signalisation couleur brute au journal (diagnostic).
                 if (hdrHint && !again && hdrDiagJob?.isActive != true) hdrDiagJob = scope.launch {
                     delay(10_000)
@@ -1063,6 +1077,7 @@ class PlaybackSession(
      */
     /** Dernière erreur « inconnue » (ExoPlayer bloqué sans erreur réseau) : déclenche l'essai de l'audio du système. */
     private var stuckError = false
+    private var silentAudioJob: Job? = null
 
     private fun reconnectLive(cause: LiveRecoveryPolicy.Cause) {
         val stuck = stuckError; stuckError = false
@@ -1104,7 +1119,12 @@ class PlaybackSession(
             firstFrame = false; launchedAtNs = System.nanoTime(); watchdog?.cancel(); blackJob?.cancel()
             val e = engine
             val platformKey = key
-            if (stuck && platformKey != null && LiveRecoveryPolicy.tryPlatformAudio(cause, combo.engine, reconnects, liveEngineMemo.prefersPlatformAudio(platformKey))) {
+            val silent = stuck && combo.engine == EngineKind.EXO && e?.audioNeverStarted() == true
+            if (platformKey != null && LiveRecoveryPolicy.tryVideoOnly(cause, combo.engine, reconnects, silent, liveEngineMemo.prefersVideoOnly(platformKey))) {
+                liveEngineMemo.preferVideoOnly(platformKey)
+                com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live audio never started -> video only (no audio track), rebuild engine=${combo.engine.name} attempt=$reconnects")
+                launch(combo)
+            } else if (stuck && platformKey != null && LiveRecoveryPolicy.tryPlatformAudio(cause, combo.engine, reconnects, liveEngineMemo.prefersPlatformAudio(platformKey))) {
                 liveEngineMemo.preferPlatformAudio(platformKey)
                 com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live repeated failure -> platform audio first, rebuild engine=${combo.engine.name} attempt=$reconnects")
                 launch(combo)
@@ -1123,6 +1143,7 @@ class PlaybackSession(
     }
 
     private fun releaseEngine() {
+        silentAudioJob?.cancel()
         audioOnlyJob?.cancel()
         surfaceWatchJob?.cancel()
         unwatchSurfaceLog()

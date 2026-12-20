@@ -55,6 +55,10 @@ class LiveRecoveryPolicy(
         /** Deuxième panne Exo d'affilée sur une chaîne : essayer l'audio du système au lieu de FFmpeg (moteur reconstruit). */
         fun tryPlatformAudio(cause: Cause, engine: EngineKind, attempt: Int, alreadyTried: Boolean): Boolean =
             !alreadyTried && cause != Cause.ENDED && engine == EngineKind.EXO && attempt == 2
+
+        /** Image rendue mais audio jamais démarré, panne bloquée : jouer l'image seule (le son de cette copie est cassé) plutôt que rester figé. */
+        fun tryVideoOnly(cause: Cause, engine: EngineKind, attempt: Int, audioNeverStarted: Boolean, alreadyTried: Boolean): Boolean =
+            audioNeverStarted && !alreadyTried && cause != Cause.ENDED && engine == EngineKind.EXO && attempt >= 1
     }
 }
 
@@ -66,12 +70,17 @@ class LiveEngineMemo {
     private val keys = java.util.Collections.synchronizedSet(HashSet<String>())
     fun preferVlc(key: String) { keys += key }
     fun prefersVlc(key: String) = key in keys
-    fun clear() { keys.clear(); platformAudio.clear() }
+    fun clear() { keys.clear(); platformAudio.clear(); videoOnly.clear() }
 
     /** Chaînes dont l'audio FFmpeg ne sort jamais (image figée, aucun son) : audio du système d'abord, durée de l'appli seulement. */
     private val platformAudio = java.util.Collections.synchronizedSet(HashSet<String>())
     fun preferPlatformAudio(key: String) { platformAudio += key }
     fun prefersPlatformAudio(key: String) = key in platformAudio
+
+    /** Chaînes jouées sans audio (dernier repli, durée de l'appli seulement). */
+    private val videoOnly = java.util.Collections.synchronizedSet(HashSet<String>())
+    fun preferVideoOnly(key: String) { videoOnly += key }
+    fun prefersVideoOnly(key: String) = key in videoOnly
 
     companion object { val session = LiveEngineMemo() }
 }

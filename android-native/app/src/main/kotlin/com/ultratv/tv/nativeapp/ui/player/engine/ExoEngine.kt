@@ -216,6 +216,12 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
                     eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String,
                     initializedTimestampMs: Long, initializationDurationMs: Long,
                 ) { audioDecoderName = decoderName }
+                // Compteurs gardés ici : ExoPlayer les remet à null dès qu'une erreur coupe les décodeurs (voir [audioNeverStarted]).
+                override fun onAudioEnabled(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderCounters: androidx.media3.exoplayer.DecoderCounters) { audioCounters = decoderCounters }
+                override fun onVideoEnabled(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderCounters: androidx.media3.exoplayer.DecoderCounters) { videoCounters = decoderCounters }
+                override fun onAudioCodecError(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, audioCodecError: Exception) {
+                    com.ultratv.tv.nativeapp.UtvLog.i(com.ultratv.tv.nativeapp.UtvLog.PLAY, "erreur décodeur audio ${audioCodecError.javaClass.simpleName}")
+                }
                 override fun onAudioInputFormatChanged(
                     eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, format: androidx.media3.common.Format,
                     decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
@@ -230,7 +236,8 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
                 // Horodatages du flux qui sautent (fournisseur qui relance son flux) : compté pour la détection de gel
                 // (ce n'en est pas un) et journalisé une ligne par saut, sans adresse. Voir [JumpTolerantAudioSink].
                 override fun onAudioSinkError(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, audioSinkError: Exception) {
-                    val d = audioSinkError as? androidx.media3.exoplayer.audio.AudioSink.UnexpectedDiscontinuityException ?: return
+                    val d = audioSinkError as? androidx.media3.exoplayer.audio.AudioSink.UnexpectedDiscontinuityException
+                        ?: run { com.ultratv.tv.nativeapp.UtvLog.i(com.ultratv.tv.nativeapp.UtvLog.PLAY, "erreur sortie audio ${audioSinkError.javaClass.simpleName}"); return }
                     val n = jumps.incrementAndGet()
                     android.util.Log.i("UltraPlay", TimestampJumpLog.line(d.expectedPresentationTimeUs, d.actualPresentationTimeUs, n, config.isLive))
                 }
@@ -257,6 +264,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             .setPreferredAudioLanguages(*config.preferredAudio.flatMap { languageVariants(it) }.distinct().toTypedArray())
             .setPreferredTextLanguages(*config.preferredText.flatMap { languageVariants(it) }.distinct().toTypedArray())
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, config.textOff)
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, config.audioOff)
             // Qualité « Maximale » : variante du plus haut débit dès le départ, sans plafond (la piste est ensuite forcée, voir [forceHighestVideo]).
             .setForceHighestSupportedBitrate(config.maxQuality)
             .build()
@@ -394,6 +402,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         if (released) return
         streamHeaders = props?.let { DrmMedia.streamHeaders(it) } ?: emptyMap()
         // Flux précédent arrêté et libéré AVANT d'ouvrir le suivant (connexion unique du fournisseur).
+        triedAudio.clear(); audioCounters = null; videoCounters = null
         audioManual = false; textManual = false; lastAutoAudio = null; lastAutoText = null; hdrSignalled = false; forcedVideo = null
         firstFrameRendered = false; fpsMeasured = false; afrFps = null; fpsEstimator.reset(); frameProgress.reset(); displayedProgress.reset()
         ccProbe.clear()   // chaîne suivante : les CC vus sur la précédente ne comptent plus
@@ -403,6 +412,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .clearOverrides()
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, config.textOff)
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, config.audioOff)
                 .build()
         }
         val item = if (props?.isProtected == true) DrmMedia.mediaItem(url, props, if (config.isLive) config.buffer.liveOffsetMs else null)
@@ -440,6 +450,27 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     override fun seekToLiveEdge() = player.seekToDefaultPosition()
     override val isPlaying get() = player.isPlaying
     override val positionMs get() = player.currentPosition
+    @Volatile private var audioCounters: androidx.media3.exoplayer.DecoderCounters? = null
+    @Volatile private var videoCounters: androidx.media3.exoplayer.DecoderCounters? = null
+    private val triedAudio = mutableSetOf<String>()
+
+    override fun audioNeverStarted(): Boolean = runCatching {
+        val a = audioCounters?.also { it.ensureUpdated() } ?: return@runCatching false
+        val v = videoCounters?.also { it.ensureUpdated() }
+        a.renderedOutputBufferCount == 0 && (v?.renderedOutputBufferCount ?: 0) > 0
+    }.getOrDefault(false)
+
+    /** Piste audio suivante du flux (pas encore essayée) quand la choisie ne sort rien ; faux s'il n'en reste aucune. */
+    override fun tryNextAudioTrack(): Boolean = runCatching {
+        val a = flat(C.TRACK_TYPE_AUDIO)
+        a.firstOrNull { it.group.isTrackSelected(it.ti) }?.let { triedAudio += "${it.gi}:${it.ti}" }
+        val next = a.firstOrNull { "${it.gi}:${it.ti}" !in triedAudio } ?: return@runCatching false
+        triedAudio += "${next.gi}:${next.ti}"
+        audioManual = true
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(next.group.mediaTrackGroup, next.ti)).build()
+        true
+    }.getOrDefault(false)
     override fun renderedFrames(): Long = frameProgress.count(player.videoDecoderCounters?.let { c ->
         c.ensureUpdated(); (c.renderedOutputBufferCount + c.skippedOutputBufferCount + c.droppedBufferCount).toLong()
     })
@@ -469,7 +500,8 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             // Son : canaux, fréquence, débit, langue de la piste jouée, nombre de pistes (diagnostic « le son sort mal », 12 déc.).
             (player.audioFormat?.let { a -> " acodecs=${a.codecs} ach=${a.channelCount} arate=${a.sampleRate} abr=${a.bitrate} apcm=${a.pcmEncoding} alang=${a.language}" } ?: "") +
             " atracks=${runCatching { tracks(C.TRACK_TYPE_AUDIO).size }.getOrDefault(-1)} vol=${player.volume} speed=${player.playbackParameters.speed} pos=${player.currentPosition}" +
-            (player.audioDecoderCounters?.also { it.ensureUpdated() }?.let { " arendered=${it.renderedOutputBufferCount} askipped=${it.skippedOutputBufferCount}" } ?: "")
+            (player.audioDecoderCounters?.also { it.ensureUpdated() }?.let { " arendered=${it.renderedOutputBufferCount} askipped=${it.skippedOutputBufferCount} aq=${it.queuedInputBufferCount}" } ?: "") +
+            " state=${player.playbackState} loading=${player.isLoading} buf=${player.totalBufferedDuration}"
     }.getOrNull()
 
     private fun tracks(type: Int): List<TrackInfo> = player.currentTracks.groups.withIndex().filter { it.value.type == type }.flatMap { (gi, g) ->

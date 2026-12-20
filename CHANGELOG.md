@@ -4,6 +4,18 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.67] — 2026-12-20 (Android) — Direct sans son : autre piste audio, puis image seule
+
+### Corrigé
+- Direct dont l'image joue mais dont la piste audio ne sort rien : au bout de 4 s, le lecteur essaie la piste audio suivante du flux (jusqu'à 3 essais).
+- Si le son ne démarre jamais et que l'image se fige, la chaîne rejoue sans piste audio (image seule) au lieu de rester figée, jusqu'à la fermeture de l'appli.
+- Journaux de lecture : erreurs du décodeur et de la sortie audio, état du lecteur.
+
+### In English
+- Live channel with picture but silent audio: after 4 s the player switches to the stream's next audio track (up to 3 tries).
+- If audio never starts and the picture freezes, the channel replays video-only instead of staying frozen, until the app is closed.
+- Playback logs now include audio decoder and audio sink errors.
+
 ## [1.5.66] — 2026-12-20 (Android) — Direct figé sans son : essai de l'audio du système
 
 ### Corrigé

@@ -26,6 +26,15 @@ class LiveRecoveryPolicyTest {
         assertFalse(m.prefersPlatformAudio("a:1")); m.preferPlatformAudio("a:1")
         assertTrue(m.prefersPlatformAudio("a:1")); assertFalse(m.prefersPlatformAudio("a:2"))
     }
+    @Test fun audioJamaisDemarreJoueImageSeuleDesLaPremierePanne() {
+        assertTrue(LiveRecoveryPolicy.tryVideoOnly(Cause.ERROR, EngineKind.EXO, 1, true, false))
+        assertFalse(LiveRecoveryPolicy.tryVideoOnly(Cause.ERROR, EngineKind.EXO, 1, false, false))   // le son a démarré : on reconnecte
+        assertFalse(LiveRecoveryPolicy.tryVideoOnly(Cause.ERROR, EngineKind.EXO, 2, true, true))    // déjà sans audio : pas de boucle
+        assertFalse(LiveRecoveryPolicy.tryVideoOnly(Cause.ENDED, EngineKind.EXO, 1, true, false))
+        assertFalse(LiveRecoveryPolicy.tryVideoOnly(Cause.ERROR, EngineKind.VLC, 1, true, false))
+        val m = LiveEngineMemo(); m.preferVideoOnly("a:1")
+        assertTrue(m.prefersVideoOnly("a:1")); m.clear(); assertFalse(m.prefersVideoOnly("a:1"))
+    }
     private fun exo(p: LiveRecoveryPolicy, now: Long, cause: Cause = Cause.FROZEN, vlc: Boolean = true) =
         p.onFailure(now, EngineKind.EXO, cause, vlcAllowed = vlc)
 
