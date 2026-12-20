@@ -91,6 +91,8 @@ data class EngineConfig(
     val tunneling: Boolean = false,
     /** Image entrelacée (1080i) : VLC la désentrelace lui-même (décodage matériel sans rendu direct + yadif2x). */
     val deinterlace: Boolean = false,
+    /** Audio du système (MediaCodec) avant FFmpeg : repli d'une chaîne dont l'audio FFmpeg ne sort jamais (voir [LiveEngineMemo]). */
+    val platformAudioFirst: Boolean = false,
 )
 
 /**

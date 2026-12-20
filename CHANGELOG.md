@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.66] — 2026-12-20 (Android) — Direct figé sans son : essai de l'audio du système
+
+### Corrigé
+- Une chaîne en direct qui se fige sans son (image fixe, ExoPlayer bloqué) : à la 2e panne, le lecteur se reconstruit et essaie l'audio du système au lieu de FFmpeg, pour cette chaîne seulement et jusqu'à la fermeture de l'appli.
+
+### In English
+- Live channel frozen with no sound: after the second stall the player rebuilds and tries the system audio decoder instead of FFmpeg, for that channel only and until the app is closed.
+
 ## [1.5.65] — 2026-12-18 (Android) — Accueil : « Tout voir » au bout des rangées Famille
 
 ### Ajouté

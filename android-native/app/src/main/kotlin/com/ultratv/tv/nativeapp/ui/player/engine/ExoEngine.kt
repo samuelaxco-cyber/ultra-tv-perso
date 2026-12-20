@@ -172,7 +172,8 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             }
         renderers = AudioOnlyFfmpegRenderersFactory(ctx).apply {
             setEnableDecoderFallback(true)
-            when (config.decoder) {
+            if (config.platformAudioFirst) setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            else when (config.decoder) {
                 // « Matériel » ne concerne que la VIDÉO : l'audio garde FFmpeg (AC-3, E-AC-3, MP2…), comme en logiciel. Avec FFmpeg
                 // coupé, l'audio partait au décodeur du système ; sur certains boîtiers (Google TV Streamer) il bloquait l'horloge :
                 // une seconde d'image puis gel, alors que le mode Logiciel jouait.

@@ -597,7 +597,8 @@ class PlaybackSession(
         val textPref = if (sub.autoOn) tc.effectivePreferred(sub.languages.text, null, ui) else emptyList()
         val cfg = EngineConfig(c.decoder, buffer, isLive, autoFrameRate, launchedUa, sub.style, audioPref, textPref, textOff = !sub.autoOn, uiLanguage = ui, textureView = textureNow, headers = o.headers,
             maxQuality = s.maxQuality, maxVideoHeight = s.maxVideoHeight, maxVideoBitrateBps = PlaybackAdapter.scaleBitrate(s.maxVideoBitrateBps, adapter.level), tunneling = s.tunneling,
-            deinterlace = isLive && key?.let { memory.interlaced(it) } == true)
+            deinterlace = isLive && key?.let { memory.interlaced(it) } == true,
+            platformAudioFirst = isLive && key?.let { liveEngineMemo.prefersPlatformAudio(it) } == true)
         val e = runCatching { engineFactory(c.engine, cfg) }.getOrElse { onError(PlayErrorKind.UNKNOWN); return }
         if (isProtected && !e.supportsProtected) {
             runCatching { e.release() }
@@ -966,7 +967,7 @@ class PlaybackSession(
         // VLC ne donne pas de code : après un rechargement, une coupure serveur arrive classée FORMAT ; si le flux a déjà
         // joué, c'est une coupure, pas un format illisible.
         val k = if (everPlayed && kind == PlayErrorKind.FORMAT && combo.engine == EngineKind.VLC) PlayErrorKind.NETWORK else kind
-        if (reconnectAllowed && everPlayed && PlaybackPlanner.shouldReconnectLive(k)) { reconnectLive(LiveRecoveryPolicy.Cause.ERROR); return }
+        if (reconnectAllowed && everPlayed && PlaybackPlanner.shouldReconnectLive(k)) { stuckError = k == PlayErrorKind.UNKNOWN; reconnectLive(LiveRecoveryPolicy.Cause.ERROR); return }
         network.onError()
         startupJob?.cancel()
         errorJob?.cancel()
@@ -1060,7 +1061,11 @@ class PlaybackSession(
      * des pannes ExoPlayer répétées : voir [LiveRecoveryPolicy]) ; au-delà du plafond, écran d'erreur. Une reconnexion
      * rouvre l'adresse du direct : le serveur renvoie le point de direct, rien n'est rejoué depuis le tampon.
      */
+    /** Dernière erreur « inconnue » (ExoPlayer bloqué sans erreur réseau) : déclenche l'essai de l'audio du système. */
+    private var stuckError = false
+
     private fun reconnectLive(cause: LiveRecoveryPolicy.Cause) {
+        val stuck = stuckError; stuckError = false
         stallJob?.cancel(); bufferingWatchJob?.cancel(); frozenJob?.cancel(); startupJob?.cancel()
         if (reconnectJob?.isActive == true) return
         // Appli en arrière-plan (lecteur en pause) : surtout pas de rechargement — le son repartirait. Le retour sur
@@ -1098,7 +1103,12 @@ class PlaybackSession(
             delay(wait.delayMs)
             firstFrame = false; launchedAtNs = System.nanoTime(); watchdog?.cancel(); blackJob?.cancel()
             val e = engine
-            if (LiveRecoveryPolicy.rebuildEngine(cause, combo.engine, reconnects)) {
+            val platformKey = key
+            if (stuck && platformKey != null && LiveRecoveryPolicy.tryPlatformAudio(cause, combo.engine, reconnects, liveEngineMemo.prefersPlatformAudio(platformKey))) {
+                liveEngineMemo.preferPlatformAudio(platformKey)
+                com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live repeated failure -> platform audio first, rebuild engine=${combo.engine.name} attempt=$reconnects")
+                launch(combo)
+            } else if (LiveRecoveryPolicy.rebuildEngine(cause, combo.engine, reconnects)) {
                 com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live repeated freeze -> rebuild engine=${combo.engine.name} attempt=$reconnects")
                 launch(combo)
             } else if (e != null && e.reusable) {

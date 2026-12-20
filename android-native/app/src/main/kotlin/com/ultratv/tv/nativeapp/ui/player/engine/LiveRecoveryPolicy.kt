@@ -51,6 +51,10 @@ class LiveRecoveryPolicy(
         /** Après deux gels rapprochés, reconstruire Exo plutôt que recharger sans fin le même décodeur. */
         fun rebuildEngine(cause: Cause, engine: EngineKind, attempt: Int): Boolean =
             cause == Cause.FROZEN && engine == EngineKind.EXO && attempt == 2
+
+        /** Deuxième panne Exo d'affilée sur une chaîne : essayer l'audio du système au lieu de FFmpeg (moteur reconstruit). */
+        fun tryPlatformAudio(cause: Cause, engine: EngineKind, attempt: Int, alreadyTried: Boolean): Boolean =
+            !alreadyTried && cause != Cause.ENDED && engine == EngineKind.EXO && attempt == 2
     }
 }
 
@@ -62,7 +66,12 @@ class LiveEngineMemo {
     private val keys = java.util.Collections.synchronizedSet(HashSet<String>())
     fun preferVlc(key: String) { keys += key }
     fun prefersVlc(key: String) = key in keys
-    fun clear() = keys.clear()
+    fun clear() { keys.clear(); platformAudio.clear() }
+
+    /** Chaînes dont l'audio FFmpeg ne sort jamais (image figée, aucun son) : audio du système d'abord, durée de l'appli seulement. */
+    private val platformAudio = java.util.Collections.synchronizedSet(HashSet<String>())
+    fun preferPlatformAudio(key: String) { platformAudio += key }
+    fun prefersPlatformAudio(key: String) = key in platformAudio
 
     companion object { val session = LiveEngineMemo() }
 }

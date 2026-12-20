@@ -15,6 +15,17 @@ class LiveRecoveryPolicyTest {
         assertFalse(LiveRecoveryPolicy.rebuildEngine(Cause.ERROR, EngineKind.EXO, 2))
         assertFalse(LiveRecoveryPolicy.rebuildEngine(Cause.FROZEN, EngineKind.VLC, 2))
     }
+    @Test fun deuxiemePanneExoEssaieAudioDuSystemUneSeuleFois() {
+        assertFalse(LiveRecoveryPolicy.tryPlatformAudio(Cause.ERROR, EngineKind.EXO, 1, false))
+        assertTrue(LiveRecoveryPolicy.tryPlatformAudio(Cause.ERROR, EngineKind.EXO, 2, false))
+        assertTrue(LiveRecoveryPolicy.tryPlatformAudio(Cause.FROZEN, EngineKind.EXO, 2, false))
+        assertFalse(LiveRecoveryPolicy.tryPlatformAudio(Cause.ERROR, EngineKind.EXO, 2, true))
+        assertFalse(LiveRecoveryPolicy.tryPlatformAudio(Cause.ENDED, EngineKind.EXO, 2, false))
+        assertFalse(LiveRecoveryPolicy.tryPlatformAudio(Cause.ERROR, EngineKind.VLC, 2, false))
+        val m = LiveEngineMemo()
+        assertFalse(m.prefersPlatformAudio("a:1")); m.preferPlatformAudio("a:1")
+        assertTrue(m.prefersPlatformAudio("a:1")); assertFalse(m.prefersPlatformAudio("a:2"))
+    }
     private fun exo(p: LiveRecoveryPolicy, now: Long, cause: Cause = Cause.FROZEN, vlc: Boolean = true) =
         p.onFailure(now, EngineKind.EXO, cause, vlcAllowed = vlc)
 
