@@ -55,6 +55,16 @@ interface RatingDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(rows: List<TitleRatingEntity>)
 
+    @Query("SELECT * FROM title_rating WHERE kind = :kind AND title IN (:titles)")
+    suspend fun ofTitles(kind: String, titles: List<String>): List<TitleRatingEntity>
+
+    /** Titres du catalogue correspondant à des identifiants TMDB (notes reçues en bloc du serveur). */
+    @Query("SELECT m.title AS title, m.year AS year, MIN(t.tmdbId) AS tmdbId, 0 AS seen FROM title_meta t JOIN movie m ON m.providerId = t.providerId AND m.remoteId = t.remoteId WHERE t.providerId = :pid AND t.kind = 'MOVIE' AND t.tmdbId IN (:ids) AND TRIM(m.title) != '' GROUP BY m.title, m.year")
+    suspend fun moviesByTmdb(pid: Long, ids: List<Int>): List<RatingPending>
+
+    @Query("SELECT m.title AS title, m.year AS year, MIN(t.tmdbId) AS tmdbId, 0 AS seen FROM title_meta t JOIN series m ON m.providerId = t.providerId AND m.remoteId = t.remoteId WHERE t.providerId = :pid AND t.kind = 'SERIES' AND t.tmdbId IN (:ids) AND TRIM(m.title) != '' GROUP BY m.title, m.year")
+    suspend fun seriesByTmdb(pid: Long, ids: List<Int>): List<RatingPending>
+
     /** Reporte les notes connues dans le classement ; seules les lignes qui changent sont écrites. Retourne leur nombre.
      *  [since] > 0 : seulement les titres dont la note a été enregistrée depuis (bien plus rapide sur un grand catalogue). */
     @Query("UPDATE movie SET sortRating = COALESCE($MOVIE_SCORE, $PROVIDER), sortRank = COALESCE($MOVIE_SCORE, MIN($PROVIDER, $UNVERIFIED_RANK)) WHERE providerId = :pid AND (sortRating IS NOT COALESCE($MOVIE_SCORE, $PROVIDER) OR sortRank IS NOT COALESCE($MOVIE_SCORE, MIN($PROVIDER, $UNVERIFIED_RANK))) AND (:since = 0 OR title IN (SELECT title FROM title_rating WHERE kind = 'MOVIE' AND savedAt >= :since))")

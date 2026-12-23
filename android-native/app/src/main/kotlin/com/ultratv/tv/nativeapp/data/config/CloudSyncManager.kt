@@ -529,12 +529,23 @@ class CloudSyncManager @Inject constructor(
             val now = System.currentTimeMillis()
             val local = DisplayPrefs.toCloud(localPrefs(localId), now)
             val print = DisplayPrefs.fingerprint(local)
-            if (print == links.prefsPrint(cloudId) || DisplayPrefs.tooLarge(local)) return
+            if (print == links.prefsPrint(cloudId)) return
+            if (DisplayPrefs.tooLarge(local)) { notePrefsFailure("trop volumineux"); return }
             val base = workerBase() ?: return
             val winner = source.withToken(base) { t -> client.putPrefs(base, t, cloudId, DisplayPrefs.toJson(local)) }
             if (winner == null) links.setPrefs(cloudId, now, print)
             else applyRemote(localId, cloudId, winner, isActive = repo.firstActiveId() == localId)
+        }.onFailure { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // Message de notre client seulement (« HTTP 400… ») : celui d'une panne réseau pourrait citer une adresse.
+            notePrefsFailure(if (e is CloudSyncException) e.message.orEmpty().take(80) else e.javaClass.simpleName)
         }
+    }
+
+    /** Réglages d'affichage pas partagés : signalé une fois par cause et par lancement (avant : échec totalement muet). */
+    private val prefsFailures = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private fun notePrefsFailure(why: String) {
+        if (prefsFailures.add(why)) com.ultratv.tv.nativeapp.RemoteLog.warn("cloud", "réglages d'affichage non partagés : $why")
     }
 
     private data class Summary(val added: Int, val updated: Int, val removed: Int, val pending: List<PendingRemoval>, val failedMedia: Int = 0)

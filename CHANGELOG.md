@@ -4,6 +4,24 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.69] — 2026-12-23 (Android, serveur) — Même classement par notes sur la TV et le téléphone
+
+### Classement
+- Les notes Trakt, IMDb, Rotten Tomatoes et Metacritic déjà connues du serveur sont reçues d'un coup par chaque appareil. Avant, chacun les relisait une à une, pendant des jours : la TV et le téléphone classaient donc les titres avec des notes différentes.
+- Ensuite, chaque appareil reçoit les nouvelles notes au plus une fois par heure, et relit le tout une fois par jour.
+- À note égale, les rangées « à la une » et « les mieux notés » montrent le plus récent d'abord, sur tous les appareils.
+
+### Réglages d'affichage partagés
+- Quand l'envoi des catégories et des langues au serveur échoue, la cause est maintenant signalée.
+
+### Serveur
+- Nouvelle adresse `/api/ratings/all`, réservée aux appareils reliés : toutes les notes déjà gardées, sans interroger les sites de notes.
+
+### In English
+- Same rating-based ranking on TV and phone: each device now receives every rating the server already knows at once, instead of re-reading them one by one.
+- New ratings are shared between devices at most hourly, with a full refresh once a day.
+- Failures to share display settings (categories, languages) are now reported.
+
 ## [1.5.68] — 2026-12-23 (Android, serveur) — Révision complète : plus fluide, plus fiable, meilleure image et meilleur son
 
 ### Fluidité

@@ -11,6 +11,9 @@ data class ExternalRatings(val imdb: Double? = null, val rt: Int? = null, val mc
     fun orOlder(old: ExternalRatings?) = if (old == null) this else copy(imdb = imdb ?: old.imdb, rt = rt ?: old.rt, mc = mc ?: old.mc, trakt = trakt ?: old.trakt)
 }
 
+/** Note gardée par le serveur, lue à la date [at] (la plus ancienne de ses sources). */
+data class KnownRating(val ratings: ExternalRatings, val at: Long)
+
 /** Réponse exploitable du Worker ; [partial] : une source n'a pas pu être lue, à redemander après [retryAfterMs]. */
 data class RatingAnswer(val ratings: ExternalRatings, val partial: Boolean, val quota: Boolean, val retryAfterMs: Long)
 
@@ -40,6 +43,24 @@ object RatingsLogic {
         if (code != 200 || !root.has("ratings")) return null
         return RatingAnswer(parse(body) ?: ExternalRatings(), root.optBoolean("partial", false), root.optBoolean("quota", false), wait)
     }
+
+    /** Page de `/api/ratings/all` ; null si illisible. Une source configurée sur le serveur mais jamais lue pour un titre = note incomplète. */
+    fun knownPage(body: String): RatingsClient.KnownPage? = runCatching {
+        val o = org.json.JSONObject(body)
+        val now = o.getLong("now"); val src = o.optString("src"); val r = o.getJSONObject("r")
+        val out = mapOf(TmdbKind.MOVIE to HashMap<Int, KnownRating>(), TmdbKind.TV to HashMap())
+        for (key in r.keys()) {
+            val kind = when (key.substringBefore(':')) { "movie" -> TmdbKind.MOVIE; "tv" -> TmdbKind.TV; else -> continue }
+            val id = key.substringAfter(':').toIntOrNull() ?: continue
+            val d = r.optJSONObject(key) ?: continue
+            val t = d.optJSONObject("t"); val om = d.optJSONObject("o"); val v = om?.optJSONObject("v")
+            if (t == null && om == null) continue
+            fun num(x: org.json.JSONObject?, n: String) = x?.optDouble(n, Double.NaN)?.takeIf { !it.isNaN() }
+            val ratings = ExternalRatings(num(v, "imdb"), num(v, "rt")?.toInt(), num(v, "mc")?.toInt(), num(t, "v"), partial = ('t' in src && t == null) || ('o' in src && om == null))
+            out.getValue(kind)[id] = KnownRating(ratings, listOfNotNull(t, om).minOf { it.optLong("at") })
+        }
+        RatingsClient.KnownPage(now, if (o.isNull("next")) null else o.optString("next").takeIf { it.isNotEmpty() }, out)
+    }.getOrNull()
 
     private fun one(v: Double) = String.format(java.util.Locale.ROOT, "%.1f", v)
 

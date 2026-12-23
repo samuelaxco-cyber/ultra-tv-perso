@@ -46,6 +46,8 @@ class RatingsClientTest {
     private var now = 1_800_000_000_000L
     private val asked = CopyOnWriteArrayList<String>()
     private var reply: (String) -> Pair<Int, String> = { 200 to full(8.0) }
+    private val pages = CopyOnWriteArrayList<String>()
+    private var known: (Long, String?) -> Pair<Int, String> = { _, _ -> 404 to "" }
     private val tokens = DeviceTokenStore(ctx.getSharedPreferences("tok", Context.MODE_PRIVATE), FakeCipher())
     private lateinit var prefs: UserPreferencesStore
 
@@ -60,6 +62,11 @@ class RatingsClientTest {
     private fun client() = RatingsClient(
         OkHttpClient.Builder().addInterceptor { chain ->
             val url = chain.request().url
+            if (url.encodedPath == "/api/ratings/all") {
+                pages += "${url.queryParameter("since")}/${url.queryParameter("after")}"
+                val (code, body) = known(url.queryParameter("since")!!.toLong(), url.queryParameter("after"))
+                return@addInterceptor Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("x").body(body.toResponseBody("application/json".toMediaType())).build()
+            }
             val what = url.queryParameter("tmdb")?.let { "#$it" } ?: url.queryParameter("title").orEmpty()
             asked += what
             val (code, body) = reply(what)
@@ -183,5 +190,70 @@ class RatingsClientTest {
         now += 3_601_000; reply = { 200 to """{"ratings":{"trakt":8.0,"imdb":6.0}}""" }
         assertEquals(2, r.run(7, 0, 0)); assertFalse(r.progress.value["MOVIE"]!!.quota)
         assertEquals(7.0, db.ratingDao().get("MOVIE", "Un", 2020)!!.score!!, 0.001)
+    }
+
+    private fun page(vararg docs: String, next: String? = null, at: Long = now) = 200 to """{"now":$at,"src":"to","next":${next?.let { "\"$it\"" }},"r":{${docs.joinToString(",")}}}"""
+    private fun doc(key: String, trakt: Double, imdb: Double?) = """"$key":{"i":"tt1","t":{"at":$now,"v":$trakt}""" + (if (imdb == null) "}" else ""","o":{"at":$now,"v":{"imdb":$imdb}}}""")
+
+    /** La panne signalée : la télé et le téléphone avaient lu des titres différents, donc classaient différemment. */
+    @Test fun notesPartagees_deuxAppareilsAuxLecturesDifferentes_memeClassement() = runBlocking {
+        db.movieDao().upsertAll(listOf(movie("a", "Un", 9.0), movie("b", "Deux", 5.0), movie("c", "Trois", 8.0)))
+        db.genreDao().upsertMeta(listOf(meta("a", 1, 7.0, 900), meta("b", 2, 7.0, 900), meta("c", 3, 7.0, 900)))
+        val server = page(doc("movie:1", 6.0, 6.0), doc("movie:2", 9.0, 9.0), doc("movie:3", 7.5, 7.5), doc("tv:2", 1.0, 1.0), doc("movie:99", 1.0, 1.0))
+        val orders = listOf(
+            // Télé : a seulement lu « Un », note Trakt seule. Téléphone : a seulement lu « Trois », vieille note.
+            listOf(TitleRatingEntity("MOVIE", "Un", 2020, 9.9, null, null, null, 9.9, true, now, now)),
+            listOf(TitleRatingEntity("MOVIE", "Trois", 2020, 9.8, 9.8, null, null, 9.8, false, now, now + 1)),
+        ).map { local ->
+            db.openHelper.writableDatabase.execSQL("DELETE FROM title_rating")
+            ctx.getSharedPreferences("title_rating", Context.MODE_PRIVATE).edit().clear().commit()
+            db.ratingDao().save(local)
+            val r = ranking(client())
+            r.apply(7, "MOVIE")
+            val before = order()
+            known = { _, _ -> server }
+            assertTrue(r.share(7) > 0)
+            r.apply(7, "MOVIE")
+            before to order()
+        }
+        assertFalse(orders[0].first == orders[1].first)
+        assertEquals(listOf("b", "c", "a"), orders[0].second)
+        assertEquals(orders[0].second, orders[1].second)
+        assertTrue(asked.isEmpty())   // aucun titre demandé un à un
+    }
+
+    @Test fun notesPartagees_plusieursPages_puisSeulementLesNouvelles() = runBlocking {
+        db.movieDao().upsertAll(listOf(movie("a", "Un", 9.0), movie("b", "Deux", 5.0)))
+        db.genreDao().upsertMeta(listOf(meta("a", 1, 7.0, 900), meta("b", 2, 7.0, 900)))
+        val start = now
+        known = { _, after -> if (after == null) page(doc("movie:1", 6.0, 6.0), next = "movie:1") else page(doc("movie:2", 8.0, null)) }
+        val r = ranking(client())
+        assertEquals(2, r.share(7))
+        assertTrue(db.ratingDao().get("MOVIE", "Deux", 2020)!!.partial)      // OMDb pas encore lu : à compléter
+        assertFalse(db.ratingDao().get("MOVIE", "Un", 2020)!!.partial)
+        assertEquals(0, r.share(7)); assertEquals(2, pages.size)             // pas plus d'une fois par heure
+        now += 3_600_001; known = { _, _ -> page(doc("movie:2", 8.0, 6.0)) }
+        assertEquals(1, r.share(7))
+        assertEquals(7.0, db.ratingDao().get("MOVIE", "Deux", 2020)!!.score!!, 0.001)
+        now += 24 * 3_600_000L; assertEquals(0, r.share(7))                  // tout relu, rien de changé : aucune écriture
+        assertEquals(listOf("0/null", "0/movie:1", "${start - 60_000}/null", "0/null"), pages.toList())
+    }
+
+    @Test fun notesPartagees_incompleteNeRemplacePasUneComplete() = runBlocking {
+        db.movieDao().upsertAll(listOf(movie("a", "Un", 9.0)))
+        db.genreDao().upsertMeta(listOf(meta("a", 1, 7.0, 900)))
+        db.ratingDao().save(listOf(TitleRatingEntity("MOVIE", "Un", 2020, 6.0, 6.0, 60, null, 6.0, false, now, now)))
+        known = { _, _ -> page(doc("movie:1", 9.0, null)) }
+        assertEquals(0, ranking(client()).share(7))
+        assertEquals(6.0, db.ratingDao().get("MOVIE", "Un", 2020)!!.score!!, 0.001)
+    }
+
+    @Test fun notesPartagees_ancienServeurOuReponseIllisible_rienDeCasse_essaiPlusTard() = runBlocking {
+        db.movieDao().upsertAll(listOf(movie("a", "Un", 9.0)))
+        val r = ranking(client())
+        assertEquals(0, r.share(7)); assertEquals(0, r.share(7)); assertEquals(1, pages.size)
+        now += 601_000; known = { _, _ -> 200 to "<html>" }
+        assertEquals(0, r.share(7)); assertEquals(2, pages.size)
+        assertEquals(1, r.run(7, pauseMs = 0, failPauseMs = 0))              // lecture titre par titre comme avant
     }
 }

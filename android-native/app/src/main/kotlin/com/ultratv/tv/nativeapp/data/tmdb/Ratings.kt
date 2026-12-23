@@ -5,6 +5,7 @@ import com.ultratv.tv.nativeapp.BuildConfig
 import com.ultratv.tv.nativeapp.data.config.DeviceTokenStore
 import com.ultratv.tv.nativeapp.data.config.WorkerUrl
 import com.ultratv.tv.nativeapp.data.db.RatingDao
+import com.ultratv.tv.nativeapp.data.db.RatingPending
 import com.ultratv.tv.nativeapp.data.db.TitleRatingEntity
 import com.ultratv.tv.nativeapp.data.prefs.UserPreferencesStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -139,6 +140,44 @@ class RatingsClient(
         val kept = if (l.outcome == RatingLookup.Outcome.FETCHED) l.copy(outcome = RatingLookup.Outcome.CACHED) else l
         synchronized(cache) { cache[key] = CacheEntry(kept, until) }
         return l
+    }
+
+    /** Une page de [known] : notes par type et identifiant TMDB ; [next] = page suivante, null à la fin. */
+    class KnownPage(val now: Long, val next: String?, val ratings: Map<TmdbKind, Map<Int, KnownRating>>)
+
+    /** Page des notes déjà gardées par le serveur et écrites depuis [since] (heure du serveur) ; null = panne ou serveur trop ancien. */
+    suspend fun known(since: Long, after: String?): KnownPage? = withContext(Dispatchers.IO) {
+        try {
+            val token = tokens.token()
+            val base = WorkerUrl.normalize(WorkerUrl.resolve(prefs.flow.first().workerBaseUrl), BuildConfig.DEBUG)
+            if (token == null || base == null) return@withContext null
+            val url = "$base/api/ratings/all".toHttpUrl().newBuilder().addQueryParameter("since", since.toString())
+            if (after != null) url.addQueryParameter("after", after)
+            http.newCall(Request.Builder().url(url.build()).header("Authorization", "Bearer $token").get().build()).execute().use { res ->
+                if (res.code != 200) null else RatingsLogic.knownPage(res.body?.string().orEmpty())
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+    }
+
+    /**
+     * Enregistre les notes reçues en bloc pour ces titres : exactement celles du serveur, donc les mêmes sur tous les appareils.
+     * Seules les lignes qui changent sont écrites. Une note incomplète ne remplace jamais une note complète. Retourne leur nombre.
+     */
+    suspend fun saveKnown(kind: TmdbKind, titles: List<Pair<RatingPending, KnownRating>>): Int = withContext(Dispatchers.IO) {
+        val k = rowKind(kind); val now = clock()
+        val old = titles.map { it.first.title }.distinct().chunked(500).flatMap { dao.ofTitles(k, it) }.associateBy { it.title to it.year }
+        val rows = titles.mapNotNull { (t, r) ->
+            val v = r.ratings; val prev = old[t.title to (t.year ?: 0)]
+            if (prev != null && !prev.partial && v.partial) return@mapNotNull null
+            val nextAt = if (v.partial) now + 3600_000L else minOf(r.at, now) + FULL_TTL_MS
+            TitleRatingEntity(k, t.title, t.year ?: 0, v.trakt, v.imdb, v.rt, v.mc, v.average, v.partial, now, nextAt)
+                .takeUnless { prev != null && prev.copy(savedAt = now, nextAt = nextAt) == it }
+        }
+        if (rows.isEmpty()) return@withContext 0
+        rows.chunked(500).forEach { dao.save(it) }
+        synchronized(cache) { rows.forEach { cache.remove("$k:${it.title}:${it.year}") } }
+        versions.merge(k, 1L, Long::plus)
+        rows.size
     }
 
     private sealed interface Reply {

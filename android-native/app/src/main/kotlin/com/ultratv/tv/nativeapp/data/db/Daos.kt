@@ -614,11 +614,11 @@ interface MovieDao {
     suspend fun latestInCategory(pid: Long, cat: String, limit: Int): List<MovieEntity>
 
     /** Films « à la une » (rotation) : les mieux notés qui ont une affiche. */
-    @Query("SELECT m.* FROM movie m WHERE m.providerId = :pid AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM movie m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.poster IS NOT NULL AND m2.poster != '' AND m2.sortRating IS NOT NULL AND m2.sortRating <= 10 AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY sortRank DESC, sortRating DESC LIMIT :limit")
+    @Query("SELECT m.* FROM movie m WHERE m.providerId = :pid AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM movie m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.poster IS NOT NULL AND m2.poster != '' AND m2.sortRating IS NOT NULL AND m2.sortRating <= 10 AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY sortRank DESC, sortRating DESC, addedKey DESC LIMIT :limit")
     fun observeHeroes(pid: Long, limit: Int): Flow<List<MovieEntity>>
 
     /** Film « à la une » : le mieux noté qui a une affiche. */
-    @Query("SELECT m.* FROM movie m WHERE m.providerId = :pid AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM movie m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.poster IS NOT NULL AND m2.poster != '' AND m2.sortRating IS NOT NULL AND m2.sortRating <= 10 AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY sortRank DESC, sortRating DESC LIMIT 1")
+    @Query("SELECT m.* FROM movie m WHERE m.providerId = :pid AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM movie m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.poster IS NOT NULL AND m2.poster != '' AND m2.sortRating IS NOT NULL AND m2.sortRating <= 10 AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY sortRank DESC, sortRating DESC, addedKey DESC LIMIT 1")
     fun observeHero(pid: Long): Flow<MovieEntity?>
 
     @Query("SELECT m.* FROM movie m WHERE m.providerId = :pid AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM movie m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY id LIMIT :limit")
@@ -817,7 +817,7 @@ interface MovieDao {
      * verrouillée, adulte, titre adulte — voir HomeGuard) : le représentant doit être choisi parmi les copies VISIBLES, donc après la garde
      * ([com.ultratv.tv.nativeapp.data.versions.bestCopies]). Appelants : sur-échantillonner [limit] pour que la rangée garde sa taille.
      */
-    @Query("SELECT * FROM movie m WHERE m.providerId = :pid  AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 ORDER BY sortRank DESC, sortRating DESC LIMIT :limit")
+    @Query("SELECT * FROM movie m WHERE m.providerId = :pid  AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 ORDER BY sortRank DESC, sortRating DESC, addedKey DESC LIMIT :limit")
     fun observeHeroesCopies(pid: Long, limit: Int): Flow<List<MovieEntity>>
 
     @Query("SELECT * FROM movie m WHERE m.providerId = :pid  ORDER BY addedKey DESC LIMIT :limit")
@@ -894,11 +894,11 @@ interface SeriesDao {
     suspend fun latestInCategory(pid: Long, cat: String, limit: Int): List<SeriesEntity>
 
     /** Séries « à la une » (rotation) : les mieux notées qui ont une image paysage. */
-    @Query("SELECT m.* FROM series m WHERE m.providerId = :pid AND m.backdrop IS NOT NULL AND m.backdrop != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM series m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.backdrop IS NOT NULL AND m2.backdrop != '' AND m2.sortRating IS NOT NULL AND m2.sortRating <= 10 AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY sortRank DESC, sortRating DESC LIMIT :limit")
+    @Query("SELECT m.* FROM series m WHERE m.providerId = :pid AND m.backdrop IS NOT NULL AND m.backdrop != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM series m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.backdrop IS NOT NULL AND m2.backdrop != '' AND m2.sortRating IS NOT NULL AND m2.sortRating <= 10 AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY sortRank DESC, sortRating DESC, addedKey DESC LIMIT :limit")
     fun observeHeroes(pid: Long, limit: Int): Flow<List<SeriesEntity>>
 
     /** Série « à la une » : la mieux notée qui a une image paysage (backdrop_path). */
-    @Query("SELECT m.* FROM series m WHERE m.providerId = :pid AND m.backdrop IS NOT NULL AND m.sortRating IS NOT NULL AND m.sortRating <= 10 AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM series m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.backdrop IS NOT NULL AND m2.sortRating IS NOT NULL AND m2.sortRating <= 10 AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY sortRank DESC, sortRating DESC LIMIT 1")
+    @Query("SELECT m.* FROM series m WHERE m.providerId = :pid AND m.backdrop IS NOT NULL AND m.sortRating IS NOT NULL AND m.sortRating <= 10 AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM series m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.backdrop IS NOT NULL AND m2.sortRating IS NOT NULL AND m2.sortRating <= 10 AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY sortRank DESC, sortRating DESC, addedKey DESC LIMIT 1")
     fun observeHero(pid: Long): Flow<SeriesEntity?>
 
     @Query("SELECT m.* FROM series m WHERE m.providerId = :pid AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM series m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.id < m.id)))) ORDER BY id LIMIT :limit")
@@ -1073,7 +1073,7 @@ interface SeriesDao {
      * verrouillée, adulte, titre adulte — voir HomeGuard) : le représentant doit être choisi parmi les copies VISIBLES, donc après la garde
      * ([com.ultratv.tv.nativeapp.data.versions.bestCopies]). Appelants : sur-échantillonner [limit] pour que la rangée garde sa taille.
      */
-    @Query("SELECT * FROM series m WHERE m.providerId = :pid  AND m.backdrop IS NOT NULL AND m.backdrop != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 ORDER BY sortRank DESC, sortRating DESC LIMIT :limit")
+    @Query("SELECT * FROM series m WHERE m.providerId = :pid  AND m.backdrop IS NOT NULL AND m.backdrop != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 ORDER BY sortRank DESC, sortRating DESC, addedKey DESC LIMIT :limit")
     fun observeHeroesCopies(pid: Long, limit: Int): Flow<List<SeriesEntity>>
 
     @Query("SELECT * FROM series m WHERE m.providerId = :pid  ORDER BY addedKey DESC LIMIT :limit")

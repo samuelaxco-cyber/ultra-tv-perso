@@ -154,3 +154,32 @@ export async function ratingsProxy(sp, env, { fetchFn = timedFetch, cache = glob
   if (empty) return jsonRes({ error: quota ? "ratings_quota" : "upstream", retryAfter }, quota ? 429 : 502, retryAfter);
   return jsonRes({ ratings, partial: true, ...(quota ? { quota: true } : {}), retryAfter });
 }
+
+/** Nombre de notes par page de [knownRatings]. */
+export const KNOWN_PAGE = 2500;
+
+/**
+ * GET /api/ratings/all?since=<ms>&after=<clé> : toutes les notes déjà gardées, page par page, écrites depuis `since`.
+ * → { now, src: "to", next: clé | null, r: { "movie:27205": { t?: {at, v}, o?: {at, v}, i? }, … } }
+ * Chaque appareil lisait ces mêmes notes une à une (4 s par titre) : la télé et le téléphone classaient donc les films avec
+ * des notes différentes pendant des semaines. Aucune source externe n'est interrogée ici. `src` = sources configurées
+ * (t = Trakt, o = OMDb) : une source configurée mais absente d'un titre reste à lire. Les documents sont recopiés tels quels
+ * (sans les analyser) : 10 ms de calcul par appel au plus sur l'offre gratuite.
+ */
+export async function knownRatings(sp, env, { now = Date.now(), page = KNOWN_PAGE } = {}) {
+  const since = Number(sp.get("since") ?? 0);
+  const after = sp.get("after") ?? "";
+  if (!Number.isSafeInteger(since) || since < 0 || (after && !/^(movie|tv):[0-9]{1,10}$/.test(after))) return jsonRes({ error: "invalid" }, 400);
+  // Écrit à la date d ⇒ expire à d + KEEP_S : la date d'écriture se lit donc dans `exp`.
+  const minExp = Math.max(now, since + KEEP_S * 1000);
+  let rows;
+  try {
+    rows = (await env.DB.prepare("SELECT k, v FROM kv_docs WHERE k > ? AND k < 'rt;' AND exp >= ? ORDER BY k LIMIT ?").bind(`rt:${after}`, minExp, page).all()).results || [];
+  } catch { return jsonRes({ error: "upstream", retryAfter: RETRY_S }, 502, RETRY_S); }
+  const src = (env.TRAKT_CLIENT_ID ? "t" : "") + (env.OMDB_API_KEY ? "o" : "");
+  const next = rows.length === page ? rows[rows.length - 1].k.slice(3) : null;
+  const body = rows.filter((r) => /^rt:(movie|tv):[0-9]+$/.test(r.k) && r.v.startsWith("{")).map((r) => `"${r.k.slice(3)}":${r.v}`).join(",");
+  return new Response(`{"now":${now},"src":"${src}","next":${JSON.stringify(next)},"r":{${body}}}`, {
+    status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+}

@@ -34,7 +34,7 @@ import { autoTranslate } from "./annautotr.js";
 import { parseHandoff, pushHandoff, loadHandoffs, handoffHeader } from "./store.js";
 import { tmdbProxy } from "./tmdb.js";
 import { downloadRedirect } from "./download.js";
-import { ratingsProxy } from "./ratings.js";
+import { knownRatings, ratingsProxy } from "./ratings.js";
 import { fanartProxy, tvmazeProxy, sportsTeamProxy } from "./extmeta.js";
 import { sportsDayProxy, sportsLeagueProxy, sportsMatchProxy } from "./sportsdata.js";
 import { subtitlesSearch, subtitlesDownload, osLogin } from "./subtitles.js";
@@ -281,6 +281,7 @@ async function route(req, env, ctx) {
   if ((path === "/api/subtitles/search" || path === "/api/subtitles/download") && m === "GET") return deviceSubtitles(req, env, path.endsWith("/search"), url);
   if (path.startsWith("/api/tmdb/") && m === "GET") return deviceTmdb(req, env, path.slice("/api/tmdb/".length), url);
   if (path === "/api/ratings" && m === "GET") return deviceRatings(req, env, url);
+  if (path === "/api/ratings/all" && m === "GET") return deviceExtmeta(req, env, "ratingsall", () => knownRatings(url.searchParams, env));
   if (path.startsWith("/api/fanart/") && m === "GET") return deviceExtmeta(req, env, "fanart", () => fanartProxy(path.slice("/api/fanart/".length), url.searchParams, env));
   if (path === "/api/tvmaze/show" && m === "GET") return deviceExtmeta(req, env, "tvmaze", () => tvmazeProxy(url.searchParams, env));
   if (path === "/api/sports/league" && m === "GET") return deviceExtmeta(req, env, "sportsdata", () => sportsLeagueProxy(url.searchParams, env));

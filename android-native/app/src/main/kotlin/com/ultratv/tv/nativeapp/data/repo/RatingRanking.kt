@@ -32,7 +32,8 @@ data class RatingProgress(val done: Int, val total: Int, val quota: Boolean = fa
 /**
  * Classement par note combinée. Lire les quatre sources de tout le catalogue d'un coup est impossible (OMDb gratuit : 1 000
  * titres par jour), alors :
- *  - [ensure] lit les notes en tâche de fond, un titre toutes les [PAUSE_MS], au plus [DAILY_CAP] par jour et par appareil, les
+ *  - [share] prend d'un coup toutes les notes que le serveur connaît déjà : la télé et le téléphone classent avec les MÊMES ;
+ *  - [ensure] lit les notes qui manquent en tâche de fond, un titre toutes les [PAUSE_MS], au plus [DAILY_CAP] par jour et par appareil, les
  *    titres les plus connus et les mieux notés d'abord ; le Worker garde chaque note et la partage entre les appareils ;
  *  - [apply] reporte les notes lues dans le classement. Appelé à l'OUVERTURE d'une liste, au lancement et après une synchro, jamais pendant
  *    qu'on la parcourt : les affiches ne changent pas de place sous la télécommande.
@@ -90,13 +91,61 @@ class RatingRanking(
     /** Lance (ou laisse continuer) la lecture des notes de cette source ; [kind] = le type que l'on regarde passe d'abord. */
     @Synchronized fun ensure(pid: Long, kind: String? = null) {
         if (kind != null) preferred = kind
-        scope.launch { for (k in KINDS) try { apply(pid, k) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* base occupée : à la prochaine ouverture */ } }
+        val shared = scope.launch {
+            applyAll(pid)
+            // Liste ouverte ([kind] connu) : les notes reçues serviront à sa prochaine ouverture, rien ne bouge à l'écran.
+            if (shareQuietly(pid) > 0 && kind == null) applyAll(pid)
+        }
         if (job?.isActive == true && jobPid == pid) return
         job?.cancel()
         jobPid = pid
         job = scope.launch {
+            // Notes déjà connues du serveur d'abord : il ne reste à lire une à une que celles que personne n'a encore demandées.
+            shared.join()
             try { run(pid) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* base occupée : au prochain passage */ }
         }
+    }
+
+    private suspend fun applyAll(pid: Long) {
+        for (k in KINDS) try { apply(pid, k) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* base occupée : à la prochaine ouverture */ }
+    }
+    private suspend fun shareQuietly(pid: Long): Int = try { share(pid) } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 }
+
+    private val shareLock = Mutex()
+    @Volatile private var shareRetryAt = 0L
+
+    /**
+     * Notes déjà gardées par le serveur, reçues en bloc : tout une fois par jour (des titres ont pu être identifiés depuis),
+     * sinon seulement les nouvelles, au plus une fois par heure. Interrompu : refait au prochain essai. Retourne le nombre de notes changées.
+     */
+    suspend fun share(pid: Long): Int = shareLock.withLock {
+        val now = clock()
+        // « dernier passage : dernier passage complet : heure du serveur au dernier passage ».
+        val (at, fullAt, mark) = store.getString("shared_$pid", null)?.split(':')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 3 && it[0] <= now } ?: listOf(0L, 0L, 0L)
+        if (now - at < SHARE_EVERY_MS || now < shareRetryAt) return@withLock 0
+        val full = now - fullAt >= SHARE_FULL_MS
+        val since = if (full) 0L else mark
+        // Un même titre lié à deux fiches TMDB : la première reçue l'emporte (même ordre sur tous les appareils).
+        val done = HashSet<String>()
+        var after: String? = null; var serverNow = 0L; var received = 0; var changed = 0
+        do {
+            val page = client.known(since, after)
+            if (page == null) { shareRetryAt = now + SHARE_RETRY_MS; return@withLock changed }
+            if (serverNow == 0L) serverNow = page.now
+            for ((kind, ratings) in page.ratings) {
+                received += ratings.size
+                for (ids in ratings.keys.sorted().chunked(900)) {
+                    val titles = if (kind == TmdbKind.MOVIE) dao.moviesByTmdb(pid, ids) else dao.seriesByTmdb(pid, ids)
+                    changed += client.saveKnown(kind, titles.mapNotNull { t -> ratings[t.tmdbId]?.takeIf { done.add("$kind:${t.title}:${t.year}") }?.let { t to it } })
+                }
+            }
+            val next = page.next?.takeIf { it != after }
+            after = next
+        } while (next != null)
+        // Une minute de marge : une note écrite pendant la lecture n'est jamais oubliée.
+        store.edit().putString("shared_$pid", "$now:${if (full) now else fullAt}:${(serverNow - 60_000L).coerceAtLeast(0L)}").apply()
+        if (full || changed > 0) com.ultratv.tv.nativeapp.RemoteLog.info("ratings", "notes partagées : reçues=$received changées=$changed complet=$full")
+        changed
     }
 
     /** Un passage (testable) : nombre de titres lus. S'arrête à la fin, au plafond du jour, après 3 pannes de suite ou si l'appareil n'est pas relié. */
@@ -154,6 +203,9 @@ class RatingRanking(
         const val FAIL_PAUSE_MS = 30_000L
         const val DAILY_CAP = 3_000
         const val MAX_FAILURES = 3
+        const val SHARE_EVERY_MS = 3600_000L
+        const val SHARE_FULL_MS = 24 * 3600_000L
+        const val SHARE_RETRY_MS = 10 * 60_000L
         const val BATCH = 40
         /** Une note complète est relue après un mois par la tâche de fond (7 jours quand on ouvre le titre). */
         const val REFRESH_MS = 30 * 24 * 3600_000L

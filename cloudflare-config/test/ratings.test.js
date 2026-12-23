@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { ratingsTarget, parseOmdb, ratingsProxy } from "../src/ratings.js";
+import { ratingsTarget, parseOmdb, ratingsProxy, knownRatings } from "../src/ratings.js";
 import { call, freshIp } from "./helpers.js";
 import { env as realEnv } from "cloudflare:workers";
 
@@ -146,4 +146,32 @@ describe("ratingsProxy", () => {
 
 describe("/api/ratings : authentification", () => {
   it("sans jeton : 401", async () => expect((await call("/api/ratings?kind=movie&tmdb=1", { ip: freshIp() })).status).toBe(401));
+});
+
+describe("/api/ratings/all : notes déjà connues, d'un coup", () => {
+  const DAY = 86400e3;
+  const e = { ...realEnv, TRAKT_CLIENT_ID: "c", OMDB_API_KEY: "k" };
+  const put = (k, v, at) => realEnv.DB.prepare("INSERT OR REPLACE INTO kv_docs (k, v, exp) VALUES (?, ?, ?)").bind(k, JSON.stringify(v), at + 90 * DAY).run();
+  const all = async (q, o) => { const r = await knownRatings(sp(q), e, o); return { status: r.status, body: await r.json() }; };
+  it("pages complètes, sans doublon ni autre document", async () => {
+    const now = 2e12;
+    const doc = (v) => ({ t: { at: now - DAY, v }, o: { at: now - DAY, v: { imdb: 7.1 } }, i: "tt1" });
+    await put("rt:movie:900001", doc(8.1), now - DAY); await put("rt:movie:900002", doc(8.2), now - DAY); await put("rt:tv:900003", doc(8.3), now - DAY);
+    await put("rtx:secret", { non: 1 }, now); await put("acct:secret", { non: 1 }, now);
+    const got = {}; let after = "", pages = 0;
+    do { const { body } = await all(`since=0${after ? "&after=" + after : ""}`, { now, page: 2 }); Object.assign(got, body.r); after = body.next; pages++; expect(body.src).toBe("to"); expect(body.now).toBe(now); } while (after && pages < 9);
+    expect(Object.keys(got)).toEqual(["movie:900001", "movie:900002", "tv:900003"]);
+    expect(got["tv:900003"]).toEqual(doc(8.3));
+  });
+  it("seulement ce qui a été écrit depuis ; jamais un document expiré", async () => {
+    const now = 2e12;
+    await put("rt:movie:900001", { t: { at: 1, v: 5 } }, now - 100 * DAY);
+    await put("rt:movie:900002", { t: { at: 1, v: 5 } }, now - 3 * DAY); await put("rt:tv:900003", { t: { at: 1, v: 6 } }, now - 1000);
+    expect(Object.keys((await all("since=0", { now })).body.r)).toEqual(["movie:900002", "tv:900003"]);
+    expect(Object.keys((await all(`since=${now - DAY}`, { now })).body.r)).toEqual(["tv:900003"]);
+  });
+  it.each(["since=-1", "since=abc", "since=0&after=acct:x", "since=0&after=movie:1'"])("refuse %s", async (q) => expect((await all(q)).status).toBe(400));
+  it("base en panne : 502, jamais une liste vide trompeuse", async () =>
+    expect((await knownRatings(sp("since=0"), { ...e, DB: { prepare: () => { throw new Error("d1"); } } })).status).toBe(502));
+  it("sans jeton : 401", async () => expect((await call("/api/ratings/all?since=0", { ip: freshIp() })).status).toBe(401));
 });
