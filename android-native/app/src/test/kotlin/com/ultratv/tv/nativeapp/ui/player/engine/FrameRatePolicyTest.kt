@@ -96,6 +96,13 @@ class FrameRatePolicyTest {
         for (i in 0 until 60) { e.add(t); t += if (i % 10 == 9) 120_000L else 40_000L }   // quelques images en retard
         assertEquals(25f, FrameRatePolicy.snap(e.estimate())!!, 0f)
     }
+    @Test fun estimateur_mkvArrondiALaMilliseconde() {
+        for (f in listOf(23.976, 24.0, 25.0, 29.97, 59.94)) {
+            val e = FrameRateEstimator()
+            for (i in 0 until 60) e.add(Math.round(i * 1_000.0 / f) * 1_000L)
+            assertEquals("cadence $f", f.toFloat(), FrameRatePolicy.snap(e.estimate())!!, 0.03f)
+        }
+    }
     @Test fun estimateur_reset() {
         val e = FrameRateEstimator(); feed(e, 25.0, 60); e.reset(); assertNull(e.estimate())
     }

@@ -30,12 +30,16 @@ class PlaybackSessionReconnectTest {
         override val view: View = View(ApplicationProvider.getApplicationContext())
         override val events = bus
         override val reusable: Boolean get() = true
-        override fun load(url: String, startPositionMs: Long) { loads += url }
+        val starts = mutableListOf<Long>()
+        override fun load(url: String, startPositionMs: Long) { loads += url; starts += startPositionMs }
+        var silent = false
+        var released = false
+        override fun audioNeverStarted() = silent
         override fun play() {}
         override fun pause() {}
         override fun seekTo(ms: Long) {}
         override val isPlaying = true
-        override val positionMs = 0L
+        override var positionMs = 0L
         override val durationMs = -1L
         override fun audioTracks() = emptyList<TrackInfo>()
         override fun subtitleTracks() = emptyList<TrackInfo>()
@@ -46,7 +50,7 @@ class PlaybackSessionReconnectTest {
         override val hasVideo = true
         override fun limitQuality(maxHeight: Int, maxBitrateBps: Int?) {}
         override fun stats() = EngineStats()
-        override fun release() {}
+        override fun release() { released = true }
     }
 
     private val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -185,12 +189,92 @@ class PlaybackSessionReconnectTest {
     }
 
     @Test
-    fun vlc_erreurApresRechargement_resteUneReconnexion() {
+    fun directQuiJouait_formatIllisible_deuxReconnexionsPuisRepli() {
+        val s = session(); s.start("http://a/1", "1:a"); scope.runCurrent()
+        repeat(2) {
+            emit(EngineEvent.FirstFrame)
+            emit(EngineEvent.Error(PlayErrorKind.FORMAT))
+            scope.advanceTimeBy(2_000); scope.runCurrent()
+        }
+        assertEquals(DecoderMode.AUTO, created.last().config.decoder)   // la même combinaison est relancée
+        val before = created.size
+        emit(EngineEvent.FirstFrame)
+        emit(EngineEvent.Error(PlayErrorKind.FORMAT))
+        scope.advanceTimeBy(2_000); scope.runCurrent()
+        assertEquals(before + 1, created.size)                           // 3e : vrai format illisible, repli
+    }
+
+    @Test
+    fun directQuiJouait_adresseIntrouvable_seReconnecte() {
         val s = session(); s.start("http://a/1", "1:a"); scope.runCurrent()
         emit(EngineEvent.FirstFrame)
-        emit(EngineEvent.Error(PlayErrorKind.FORMAT))   // moteur EXO ici : FORMAT reste un vrai format (repli)
-        scope.advanceTimeBy(2_000); scope.runCurrent()
-        assertEquals(2, created.size)                    // repli de moteur, pas une reconnexion
+        emit(EngineEvent.Error(PlayErrorKind.NOT_FOUND, 404))
+        scope.advanceTimeBy(600); scope.runCurrent()
+        assertEquals(2, created.single().loads.size)
+    }
+
+    @Test
+    fun film_coupureEtReessayer_reprennentALaPositionAtteinte() {
+        val s = session(isLive = false); s.start("http://a/film", "1:f", 0); scope.runCurrent()
+        emit(EngineEvent.FirstFrame)
+        created.last().positionMs = 3_600_000
+        emit(EngineEvent.Error(PlayErrorKind.NETWORK))
+        scope.advanceTimeBy(3_000); scope.runCurrent()
+        assertEquals(3_600_000L, created.last().starts.last())
+        emit(EngineEvent.FirstFrame)
+        created.last().positionMs = 3_700_000
+        s.retryByUser(); scope.runCurrent()
+        assertEquals(3_700_000L, created.last().starts.last())
+    }
+
+    @Test
+    fun filmSuivant_nePrendPasLaPositionDuPrecedent() {
+        val s = session(isLive = false); s.start("http://a/film", "1:f", 0); scope.runCurrent()
+        emit(EngineEvent.FirstFrame)
+        created.last().positionMs = 3_600_000
+        s.start("http://a/film2", "1:g", 0); scope.runCurrent()
+        assertEquals(0L, created.last().starts.last())
+    }
+
+    @Test
+    fun directSansSon_audioDuSystemePuisImageSeule() {
+        val s = session(); s.start("http://a/1", "1:a"); scope.runCurrent()
+        created.last().silent = true
+        emit(EngineEvent.FirstFrame)
+        scope.advanceTimeBy(4_100); scope.runCurrent()
+        assertEquals(true, created.last().config.platformAudioFirst); assertEquals(false, created.last().config.audioOff)
+        created.last().silent = true
+        emit(EngineEvent.FirstFrame)
+        scope.advanceTimeBy(4_100); scope.runCurrent()
+        assertEquals(true, created.last().config.audioOff)
+        // La chaîne suivante garde son propre son : le moteur muet n'est pas réutilisé.
+        s.start("http://a/2", "1:b"); scope.runCurrent()
+        assertEquals(false, created.last().config.audioOff); assertEquals(false, created.last().config.platformAudioFirst)
+    }
+
+    @Test
+    fun abandon_nouvelEssaiAutomatiqueSansAppuyer() {
+        val s = session(); s.start("http://a/1", "1:a"); scope.runCurrent()
+        emit(EngineEvent.FirstFrame)
+        repeat(9) { emit(EngineEvent.Ended); scope.advanceTimeBy(11_000); scope.runCurrent() }
+        assertEquals(Phase.ERROR, s.state.value.phase)
+        val before = created.sumOf { it.loads.size }
+        scope.advanceTimeBy(COMEBACK_MS); scope.runCurrent()
+        assertEquals(before + 1, created.sumOf { it.loads.size })
+        emit(EngineEvent.FirstFrame)
+        assertEquals(Phase.PLAYING, s.state.value.phase)
+    }
+
+    @Test
+    fun appliQuittee_leDirectLibereLaConnexion_puisReprend() {
+        val s = session(); s.start("http://a/1", "1:a"); scope.runCurrent()
+        emit(EngineEvent.FirstFrame)
+        s.suspendLive()
+        assertEquals(true, created.single().released); assertEquals(null, s.engine)
+        scope.advanceTimeBy(60_000); scope.runCurrent()
+        assertEquals(1, created.size)
+        s.retry(); scope.runCurrent()
+        assertEquals(listOf("http://a/1"), created.last().loads); assertEquals(2, created.size)
     }
 
     @Test

@@ -364,6 +364,7 @@
   "DesignStrings.getNoSeries()": "لا توجد مسلسلات بعد \u2014 لا يزال الكتالوج قيد التحميل.",
   "DesignStrings.getNone()": "بدون",
   "DesignStrings.getNoticeExo()": "التشغيل عبر ExoPlayer",
+  "DesignStrings.getNoticeNoSound()": "الصوت غير متاح في هذه النسخة. جرّب نسخة أخرى من القناة.",
   "DesignStrings.getNoticeRetry()": "إعادة الاتصال\u2026",
   "DesignStrings.getNoticeSoftware()": "فك الترميز البرمجي",
   "DesignStrings.getNoticeVlc()": "التشغيل عبر VLC",

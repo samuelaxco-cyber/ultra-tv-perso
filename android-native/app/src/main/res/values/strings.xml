@@ -273,6 +273,7 @@
     <string name="ds_notice_exo">Playing with ExoPlayer</string>
     <string name="ds_notice_software">Software decoding</string>
     <string name="ds_notice_retry">Reconnecting…</string>
+    <string name="ds_notice_no_sound">No sound on this copy. Try another version of the channel.</string>
     <string name="ds_engine">Player engine</string>
     <string name="ds_decoding">Decoding</string>
     <string name="ds_buffer_memory">Buffer memory</string>

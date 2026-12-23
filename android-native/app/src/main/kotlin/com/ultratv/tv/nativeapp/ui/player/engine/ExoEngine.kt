@@ -198,8 +198,9 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             // Libération : le fil principal n'attend plus (500 ms par défaut) que le fil de lecture d'ExoPlayer ait détruit
             // les décodeurs — voir [release].
             .setReleaseTimeoutMs(RELEASE_WAIT_MS)
-            // Flux média explicite (le volume du casque / des touches s'applique) ; le focus audio reste géré comme avant.
-            .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
+            // Flux média explicite (le volume du casque / des touches s'applique) et focus audio : un appel ou une autre appli met
+            // en pause, une annonce baisse le son. Un aperçu muet ne prend pas le focus (voir [setMuted]).
+            .setAudioAttributes(movieAudio, true)
             // Casque débranché / Bluetooth coupé : pause au lieu de continuer sur le haut-parleur.
             .setHandleAudioBecomingNoisy(true)
             .build().apply {
@@ -324,6 +325,9 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             .setOverrideForType(TrackSelectionOverride(best.first.mediaTrackGroup, best.second)).build()
     }
 
+    /** Pistes secondaires : audiodescription, commentaire du réalisateur. Jamais choisies d'office. */
+    private val SECONDARY_ROLES = C.ROLE_FLAG_DESCRIBES_VIDEO or C.ROLE_FLAG_COMMENTARY
+
     private var audioManual = false
     private var textManual = false
     private var lastAutoAudio: String? = null
@@ -332,7 +336,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     private data class Flat(val gi: Int, val ti: Int, val group: androidx.media3.common.Tracks.Group, val cand: com.ultratv.tv.nativeapp.data.subtitles.TrackChoice.Candidate)
 
     private fun flat(type: Int): List<Flat> = player.currentTracks.groups.withIndex().filter { it.value.type == type }.flatMap { (gi, g) ->
-        (0 until g.length).filter { g.isTrackSupported(it) && ccProbe.isVisible(g.getTrackFormat(it).sampleMimeType, g.getTrackFormat(it).accessibilityChannel) }.map { ti -> val f = g.getTrackFormat(ti); Flat(gi, ti, g, com.ultratv.tv.nativeapp.data.subtitles.TrackChoice.Candidate(f.language, f.label)) }
+        (0 until g.length).filter { g.isTrackSupported(it) && ccProbe.isVisible(g.getTrackFormat(it).sampleMimeType, g.getTrackFormat(it).accessibilityChannel) }.map { ti -> val f = g.getTrackFormat(ti); Flat(gi, ti, g, com.ultratv.tv.nativeapp.data.subtitles.TrackChoice.Candidate(f.language, f.label, f.channelCount.coerceAtLeast(0), f.roleFlags and SECONDARY_ROLES != 0)) }
     }
 
     /**
@@ -343,7 +347,9 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         val tc = com.ultratv.tv.nativeapp.data.subtitles.TrackChoice
         if (!audioManual && config.preferredAudio.isNotEmpty()) {
             val a = flat(C.TRACK_TYPE_AUDIO)
-            if (a.size > 1) tc.bestIndex(a.map { it.cand }, config.preferredAudio)?.let { a[it] }?.takeIf { !it.group.isTrackSelected(it.ti) && lastAutoAudio != "${it.gi}:${it.ti}" }?.let {
+            val current = a.firstOrNull { it.group.isTrackSelected(it.ti) }
+            // Media3 a déjà pris la bonne langue : son choix tient compte des canaux et du codec, on le garde.
+            if (a.size > 1) tc.bestIndex(a.map { it.cand }, config.preferredAudio)?.let { a[it] }?.takeIf { current == null || !tc.asGood(current.cand, it.cand) }?.takeIf { !it.group.isTrackSelected(it.ti) && lastAutoAudio != "${it.gi}:${it.ti}" }?.let {
                 lastAutoAudio = "${it.gi}:${it.ti}"
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(it.group.mediaTrackGroup, it.ti)).build()
             }
@@ -464,7 +470,8 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     override fun tryNextAudioTrack(): Boolean = runCatching {
         val a = flat(C.TRACK_TYPE_AUDIO)
         a.firstOrNull { it.group.isTrackSelected(it.ti) }?.let { triedAudio += "${it.gi}:${it.ti}" }
-        val next = a.firstOrNull { "${it.gi}:${it.ti}" !in triedAudio } ?: return@runCatching false
+        val left = a.filter { "${it.gi}:${it.ti}" !in triedAudio }.ifEmpty { return@runCatching false }
+        val next = com.ultratv.tv.nativeapp.data.subtitles.TrackChoice.bestIndex(left.map { it.cand }, config.preferredAudio)?.let { left[it] } ?: left.first()
         triedAudio += "${next.gi}:${next.ti}"
         audioManual = true
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -553,7 +560,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             }
         }, REFRESH_SURFACE_GAP_MS)
     }
-    override fun setMuted(muted: Boolean) { player.volume = if (muted) 0f else 1f }
+    override fun setMuted(muted: Boolean) { player.volume = if (muted) 0f else 1f; player.setAudioAttributes(movieAudio, !muted) }
     override val hasVideo get() = player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.length > 0 }
     override fun limitQuality(maxHeight: Int, maxBitrateBps: Int?) {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -721,3 +728,5 @@ private class AudioOnlyFfmpegRenderersFactory(ctx: android.content.Context) : De
         )
     }
 }
+
+private val movieAudio = androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()

@@ -202,6 +202,11 @@ class UserPreferencesStore @Inject constructor(
     private val profiles: com.ultratv.tv.nativeapp.data.profile.ProfileRepository,
 ) {
     companion object {
+        /**
+         * Plafond de « Revenir en automatique » : le calcul automatique bride le Fire Stick 4K à 720p et 6 Mb/s (peu de mémoire),
+         * alors que son décodeur matériel lit la 4K. Le bouton y remet donc la 4K, comme à l'installation.
+         */
+        internal fun automaticMaxHeight(model: String): String = if (model.equals("AFTMM", ignoreCase = true)) "2160" else "auto"
         /** Demande personnelle : autoriser la 4K en sélection adaptative, une fois sur le Fire Stick concerné. */
         internal fun applyPersonalQuality(p: androidx.datastore.preferences.core.MutablePreferences, model: String) {
             if (!model.equals("AFTMM", ignoreCase = true) || p[Keys.personalQualityMigrated] == true) return
@@ -461,7 +466,7 @@ class UserPreferencesStore @Inject constructor(
     }
     /** « Revenir en automatique » : efface tous les choix manuels de lecture. */
     suspend fun resetPlaybackToAuto() = update {
-        it[Keys.playerEngine] = "auto"; it[Keys.decoderMode] = "auto"; it[Keys.bufferPreset] = "auto"; it[Keys.preferSwDec] = false; it[Keys.maxHeight] = "auto"
+        it[Keys.playerEngine] = "auto"; it[Keys.decoderMode] = "auto"; it[Keys.bufferPreset] = "auto"; it[Keys.preferSwDec] = false; it[Keys.maxHeight] = automaticMaxHeight(android.os.Build.MODEL)
     }
 
     private suspend inline fun update(crossinline block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {

@@ -364,6 +364,7 @@
   "DesignStrings.getNoSeries()": "Aún no hay series: el catálogo se está cargando.",
   "DesignStrings.getNone()": "Ninguno",
   "DesignStrings.getNoticeExo()": "Reproduciendo con ExoPlayer",
+  "DesignStrings.getNoticeNoSound()": "Sin sonido en esta copia. Prueba otra versión del canal.",
   "DesignStrings.getNoticeRetry()": "Reconectando\u2026",
   "DesignStrings.getNoticeSoftware()": "Decodificación por software",
   "DesignStrings.getNoticeVlc()": "Reproduciendo con VLC",

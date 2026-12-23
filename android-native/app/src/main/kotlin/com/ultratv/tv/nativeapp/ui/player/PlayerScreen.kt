@@ -925,6 +925,10 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
         session.engine?.let { e -> val d = e.durationMs.coerceAtLeast(0); if (d > 0) { vm.recordProgress(d, d); vm.scrobbleStop(d, d) } }
         vm.nextEpisode()?.let { currentUrl = it.streamUrl }
     }
+    val replayVm: com.ultratv.tv.nativeapp.ui.player.replay.ReplayViewModel = hiltViewModel()
+    // Replay lancé depuis le guide (« Revoir ») : on reprend le programme pour que le repli d'URL fonctionne aussi.
+    val guideReplay = remember { replayVm.takePending() }
+    var replayProg by remember { mutableStateOf<EpgEntity?>(guideReplay?.first) }
     // Application quittée (Accueil, autre appli, veille) hors image dans l'image : plus de son en arrière-plan.
     // Au retour, le direct repart au bord du direct ; un film reprend où il en était.
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -933,12 +937,18 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
         val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
             when (ev) {
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
-                    val inPip = (context as? android.app.Activity)?.isInPictureInPictureMode == true
-                    if (!inPip) session.engine?.let { e -> vm.recordProgress(e.positionMs, e.durationMs.coerceAtLeast(0)); vm.scrobblePause(e.positionMs, e.durationMs.coerceAtLeast(0)); e.pause(); stoppedByApp = true }
+                    // Une image dans l'image encore visible n'est qu'en pause : « arrêté » veut dire fermée ou écran éteint, donc plus de son.
+                    session.engine?.let { e ->
+                        vm.recordProgress(e.positionMs, e.durationMs.coerceAtLeast(0)); vm.scrobblePause(e.positionMs, e.durationMs.coerceAtLeast(0))
+                        stoppedByApp = true
+                        e.pause()
+                    }
+                    // Même sans moteur (ouverture en cours, écran d'erreur) : rien ne doit démarrer en arrière-plan.
+                    if (isLive && !tsActive && replayProg == null) { stoppedByApp = true; session.suspendLive() }
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_START -> if (stoppedByApp) {
                     stoppedByApp = false
-                    if (isLive && !tsActive) session.retry() else session.engine?.play()
+                    if (isLive && !tsActive && replayProg == null && currentUrl.isNotEmpty()) session.retry() else session.engine?.play()
                 }
                 else -> Unit
             }
@@ -948,7 +958,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
     }
     LaunchedEffect(Unit) {
         session.notices.collect { n ->
-            Toaster.show(when (n) { Notice.USING_VLC -> D.noticeVlc; Notice.USING_EXO -> D.noticeExo; Notice.USING_SOFTWARE -> D.noticeSoftware; Notice.RETRYING -> D.noticeRetry })
+            Toaster.show(when (n) { Notice.USING_VLC -> D.noticeVlc; Notice.USING_EXO -> D.noticeExo; Notice.USING_SOFTWARE -> D.noticeSoftware; Notice.RETRYING -> D.noticeRetry; Notice.NO_SOUND -> D.noticeNoSound })
         }
     }
     // Aperçu promu : le flux de l'URL d'ouverture joue déjà — aucun `start` (ni arrêt, ni rechargement).
@@ -974,11 +984,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
         session.engine?.pause(); onBack()
     }
     // [B2·replay] « Depuis le début » sur le programme en cours ; l'URL (identifiants inclus) n'est jamais affichée.
-    val replayVm: com.ultratv.tv.nativeapp.ui.player.replay.ReplayViewModel = hiltViewModel()
     val nowProg by vm.nowProgramme.collectAsState()
-    // Replay lancé depuis le guide (« Revoir ») : on reprend le programme pour que le repli d'URL fonctionne aussi.
-    val guideReplay = remember { replayVm.takePending() }
-    var replayProg by remember { mutableStateOf<EpgEntity?>(guideReplay?.first) }
     var liveUrlBeforeReplay by remember { mutableStateOf<String?>(null) }
     // Position du moteur dans le replay d'archive (ms depuis son départ) : heure réelle = départ du programme + position.
     var replayPosMs by remember { mutableStateOf(0L) }
@@ -1283,7 +1289,9 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
 
     // ── OSD du Direct (ui/player/osd) : boutons de la barre, récents, favori ; partagés par la TV et le tactile paysage.
     val togglePlay: () -> Unit = {
-        if (isLive && replayProg == null && !tsActive) startTimeshift() else session.engine?.let { if (it.isPlaying) it.pause() else it.play() }
+        // Direct arrêté par une autre appli qui a pris le son : « lecture » le relance (au lieu d'ouvrir une pause du direct).
+        if (isLive && replayProg == null && !tsActive && state.phase == Phase.PLAYING && !state.buffering && session.engine?.isPlaying == false) session.engine?.play()
+        else if (isLive && replayProg == null && !tsActive) startTimeshift() else session.engine?.let { if (it.isPlaying) it.pause() else it.play() }
         touch()
     }
     // Lance (ou relance à un autre départ) un replay d'archive pour [rp] ; l'URL du direct est gardée pour « Direct ».
@@ -1680,7 +1688,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                         BufferingReload(session, D, rootFocus)
                         if (state.phase == Phase.ERROR) ErrorPanel(
                             kind = state.error ?: PlayErrorKind.UNKNOWN, http = state.errorHttp, canNext = isLive, D = D,
-                            onRetry = { session.retry() }, onNext = { scope.launch { vm.zap(true)?.let { currentUrl = it } } }, onClose = leave,
+                            onRetry = { session.retryByUser() }, onNext = { scope.launch { vm.zap(true)?.let { currentUrl = it } } }, onClose = leave,
                             onVlc = if (state.combo.engine != EngineKind.VLC && !state.isProtected) ({ session.switchTo(Combo(EngineKind.VLC, DecoderMode.AUTO)) }) else null,
                         )
                         if (overlayVisible && state.phase != Phase.ERROR && !drawerOpen && panel == Panel.None) run {
@@ -1726,7 +1734,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
         BufferingReload(session, D, rootFocus)
         if (state.phase == Phase.ERROR) ErrorPanel(
             kind = state.error ?: PlayErrorKind.UNKNOWN, http = state.errorHttp, canNext = isLive, D = D,
-            onRetry = { session.retry() },
+            onRetry = { session.retryByUser() },
             onNext = { scope.launch { vm.zap(true)?.let { currentUrl = it } } },
             onClose = leave,
             onVlc = if (state.combo.engine != EngineKind.VLC && !state.isProtected) ({ session.switchTo(Combo(EngineKind.VLC, DecoderMode.AUTO)) }) else null,

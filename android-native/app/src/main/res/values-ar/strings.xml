@@ -273,6 +273,7 @@
     <string name="ds_notice_exo">التشغيل عبر ExoPlayer</string>
     <string name="ds_notice_software">فك الترميز البرمجي</string>
     <string name="ds_notice_retry">إعادة الاتصال…</string>
+    <string name="ds_notice_no_sound">الصوت غير متاح في هذه النسخة. جرّب نسخة أخرى من القناة.</string>
     <string name="ds_engine">محرك التشغيل</string>
     <string name="ds_decoding">فك الترميز</string>
     <string name="ds_buffer_memory">ذاكرة التخزين المؤقت</string>

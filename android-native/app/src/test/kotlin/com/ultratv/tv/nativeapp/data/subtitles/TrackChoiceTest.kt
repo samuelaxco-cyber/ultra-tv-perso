@@ -104,4 +104,18 @@ class TrackChoiceTest {
         assertEquals("AAC", TrackChoice.codecLabel("audio/mp4a-latm"))
         assertNull(TrackChoice.codecLabel("application/x-subrip"))
     }
+
+    @Test
+    fun memeLangue_audiodescriptionEcartee_etPlusDeCanauxDabord() {
+        val tracks = listOf(Candidate("fra", "Audiodescription", 2), Candidate("fra", "Stéréo", 2), Candidate("fra", null, 6), Candidate("fra", null, 8, secondary = true))
+        assertEquals(2, TrackChoice.bestIndex(tracks, listOf("fr")))
+        assertEquals(0, TrackChoice.bestIndex(tracks.take(1), listOf("fr")))   // seule piste de la langue : elle est prise
+    }
+
+    @Test
+    fun choixDuLecteur_gardeSiLaLangueConvient() {
+        assertEquals(true, TrackChoice.asGood(Candidate("fra", null, 2), Candidate("fre", null, 6)))
+        assertEquals(false, TrackChoice.asGood(Candidate("eng", null, 6), Candidate("fra", null, 2)))
+        assertEquals(false, TrackChoice.asGood(Candidate("fra", "Commentaire", 2), Candidate("fra", null, 2)))
+    }
 }

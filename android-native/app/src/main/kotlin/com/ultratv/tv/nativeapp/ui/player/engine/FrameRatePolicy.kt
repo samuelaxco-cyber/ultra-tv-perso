@@ -76,7 +76,11 @@ class FrameRateEstimator(private val samplesNeeded: Int = 48) {
     @Synchronized fun estimate(): Float? {
         if (deltas.size < samplesNeeded) return null
         val median = deltas.sorted()[deltas.size / 2]
-        return if (median > 0) 1_000_000f / median else null
+        if (median <= 0) return null
+        // MKV : horodatages arrondis à la milliseconde (41, 42, 42…) ; la médiane seule donnait 23,81 i/s, une cadence inconnue.
+        // La moyenne des intervalles proches de la médiane annule l'arrondi, sans laisser entrer les trous.
+        val near = deltas.filter { kotlin.math.abs(it - median) <= median / 5 }
+        return (1_000_000.0 * near.size / near.sum()).toFloat()
     }
 
     @Synchronized fun reset() { deltas.clear(); last = NONE }

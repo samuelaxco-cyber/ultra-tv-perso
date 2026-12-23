@@ -262,6 +262,7 @@
     <string name="ds_notice_exo">Reproduciendo con ExoPlayer</string>
     <string name="ds_notice_software">Decodificación por software</string>
     <string name="ds_notice_retry">Reconectando…</string>
+    <string name="ds_notice_no_sound">Sin sonido en esta copia. Prueba otra versión del canal.</string>
     <string name="ds_engine">Motor de reproducción</string>
     <string name="ds_decoding">Decodificación</string>
     <string name="ds_buffer_memory">Memoria de búfer</string>

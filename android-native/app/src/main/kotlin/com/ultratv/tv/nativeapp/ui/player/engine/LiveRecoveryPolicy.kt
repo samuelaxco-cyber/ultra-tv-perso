@@ -56,9 +56,11 @@ class LiveRecoveryPolicy(
         fun tryPlatformAudio(cause: Cause, engine: EngineKind, attempt: Int, alreadyTried: Boolean): Boolean =
             !alreadyTried && cause != Cause.ENDED && engine == EngineKind.EXO && attempt == 2
 
-        /** Image rendue mais audio jamais démarré, panne bloquée : jouer l'image seule (le son de cette copie est cassé) plutôt que rester figé. */
-        fun tryVideoOnly(cause: Cause, engine: EngineKind, attempt: Int, audioNeverStarted: Boolean, alreadyTried: Boolean): Boolean =
-            audioNeverStarted && !alreadyTried && cause != Cause.ENDED && engine == EngineKind.EXO && attempt >= 1
+        /**
+         * Image rendue mais audio jamais démarré, panne bloquée : dès la première, changer de lecteur audio (celui du système),
+         * puis jouer l'image seule (le son de cette copie est cassé) plutôt que rester figé. Une fin de session n'en est pas une.
+         */
+        fun silentStep(cause: Cause, engine: EngineKind): Boolean = cause != Cause.ENDED && engine == EngineKind.EXO
     }
 }
 
@@ -66,7 +68,7 @@ class LiveRecoveryPolicy(
  * Chaînes basculées sur VLC après des pannes ExoPlayer répétées : retenu pour la durée de vie de l'appli seulement
  * (jamais écrit sur disque — le fournisseur peut avoir réparé son flux au prochain lancement).
  */
-class LiveEngineMemo {
+class LiveEngineMemo(private val nowMs: () -> Long = System::currentTimeMillis) {
     private val keys = java.util.Collections.synchronizedSet(HashSet<String>())
     fun preferVlc(key: String) { keys += key }
     fun prefersVlc(key: String) = key in keys
@@ -77,10 +79,14 @@ class LiveEngineMemo {
     fun preferPlatformAudio(key: String) { platformAudio += key }
     fun prefersPlatformAudio(key: String) = key in platformAudio
 
-    /** Chaînes jouées sans audio (dernier repli, durée de l'appli seulement). */
-    private val videoOnly = java.util.Collections.synchronizedSet(HashSet<String>())
-    fun preferVideoOnly(key: String) { videoOnly += key }
-    fun prefersVideoOnly(key: String) = key in videoOnly
+    /** Chaînes jouées sans audio (dernier repli) : oubliées après [VIDEO_ONLY_MS], le fournisseur a pu réparer le son. */
+    private val videoOnly = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    fun preferVideoOnly(key: String) { videoOnly[key] = nowMs() }
+    fun prefersVideoOnly(key: String) = videoOnly[key]?.let { nowMs() - it < VIDEO_ONLY_MS } == true
+    fun forgetVideoOnly(key: String) { videoOnly -= key }
 
-    companion object { val session = LiveEngineMemo() }
+    companion object {
+        const val VIDEO_ONLY_MS = 15 * 60_000L
+        val session = LiveEngineMemo()
+    }
 }

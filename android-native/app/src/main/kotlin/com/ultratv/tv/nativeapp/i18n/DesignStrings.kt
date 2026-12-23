@@ -337,6 +337,7 @@ class DesignStrings(val lang: AppLang) {
     val noticeExo get() = tx(R.string.ds_notice_exo)
     val noticeSoftware get() = tx(R.string.ds_notice_software)
     val noticeRetry get() = tx(R.string.ds_notice_retry)
+    val noticeNoSound get() = tx(R.string.ds_notice_no_sound)
     val engine get() = tx(R.string.ds_engine)
     val decoding get() = tx(R.string.ds_decoding)
     val bufferMemory get() = tx(R.string.ds_buffer_memory)

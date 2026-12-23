@@ -66,5 +66,15 @@ object BufferPlanner {
         return BufferParams(min, max, start, rebuffer, mb * 1_048_576, raw.liveOffset, clamp)
     }
 
+    /**
+     * Film ou épisode : un film 4K (50 à 80 Mb/s) vidait un tampon de 16 Mo en deux secondes, d'où des arrêts au moindre
+     * creux du réseau. Plus de mémoire (28 Mo sur une petite box, 96 Mo sinon, toujours bornée par le tas de l'appli) et plus
+     * de durée (la mémoire reste la vraie limite) ; le démarrage reste aussi rapide.
+     */
+    fun forFilm(b: BufferParams, heapClassMb: Int, lowRam: Boolean): BufferParams {
+        val cap = (if (lowRam) minOf(heapClassMb / 6, 28) else minOf(heapClassMb / 4, 96)) * 1_048_576
+        return b.copy(minMs = maxOf(b.minMs, 15_000), maxMs = maxOf(b.maxMs, 50_000), maxBytes = maxOf(b.maxBytes, cap))
+    }
+
     private data class Raw(val min: Int, val max: Int, val start: Int, val rebuffer: Int, val mb: Int, val liveOffset: Long)
 }

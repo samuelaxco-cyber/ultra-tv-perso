@@ -27,4 +27,10 @@ class PersonalQualityTest {
         assertNull(p[quality])
         assertNull(p[height])
     }
+
+    @Test
+    fun revenirEnAutomatique_gardeLa4KSurLeFireStick() {
+        org.junit.Assert.assertEquals("2160", UserPreferencesStore.automaticMaxHeight("AFTMM"))
+        org.junit.Assert.assertEquals("auto", UserPreferencesStore.automaticMaxHeight("SM-S928W"))
+    }
 }

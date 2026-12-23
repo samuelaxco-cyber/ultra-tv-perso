@@ -270,6 +270,7 @@
     <string name="ds_notice_exo">Lecture avec ExoPlayer</string>
     <string name="ds_notice_software">Décodage logiciel</string>
     <string name="ds_notice_retry">Reconnexion…</string>
+    <string name="ds_notice_no_sound">Son indisponible sur cette copie. Essayez une autre version de la chaîne.</string>
     <string name="ds_engine">Moteur de lecture</string>
     <string name="ds_decoding">Décodage</string>
     <string name="ds_buffer_memory">Mémoire tampon</string>

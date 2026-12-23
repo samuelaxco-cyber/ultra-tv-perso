@@ -10,7 +10,7 @@ import java.util.Locale
  */
 object TrackChoice {
     /** Une piste candidate : [language] = balise du flux (peut être 639-1, 639-2/B ou 639-2/T), [label] = nom libre. */
-    data class Candidate(val language: String?, val label: String?)
+    data class Candidate(val language: String?, val label: String?, val channels: Int = 0, val secondary: Boolean = false)
 
     private val undetermined = setOf("und", "zxx", "mis", "mul", "qaa", "")
 
@@ -67,17 +67,28 @@ object TrackChoice {
         return (listOfNotNull(normalizeLanguage(remembered)) + base).distinct()
     }
 
+    private val secondaryLabel = Regex("comment|descri|malvoyant|visually", RegexOption.IGNORE_CASE)
+    private fun secondary(c: Candidate) = c.secondary || c.label?.let { secondaryLabel.containsMatchIn(it) } == true
+    private fun languageOf(c: Candidate) = normalizeLanguage(c.language) ?: languageFromLabel(c.label)
+
     /**
      * Indice (dans [candidates]) de la meilleure piste : pour chaque langue préférée, dans l'ordre, la balise de langue
-     * l'emporte, puis le nom libre. Null si aucune ne correspond (on laisse alors le moteur décider).
+     * l'emporte, puis le nom libre. À langue égale : pas d'audiodescription ni de commentaire, puis le plus de canaux
+     * (5.1 avant stéréo), puis l'ordre du fichier. Null si aucune ne correspond (on laisse alors le moteur décider).
      */
     fun bestIndex(candidates: List<Candidate>, preferred: List<String>): Int? {
+        val best = compareBy<Int>({ secondary(candidates[it]) }, { -candidates[it].channels }, { it })
         for (p in preferred.mapNotNull { normalizeLanguage(it) }) {
-            candidates.indexOfFirst { normalizeLanguage(it.language) == p }.takeIf { it >= 0 }?.let { return it }
-            candidates.indexOfFirst { normalizeLanguage(it.language) == null && languageFromLabel(it.label) == p }.takeIf { it >= 0 }?.let { return it }
+            val tagged = candidates.indices.filter { normalizeLanguage(candidates[it].language) == p }
+            val named = candidates.indices.filter { normalizeLanguage(candidates[it].language) == null && languageFromLabel(candidates[it].label) == p }
+            val main = tagged.filterNot { secondary(candidates[it]) }.ifEmpty { named.filterNot { secondary(candidates[it]) } }
+            (main.ifEmpty { tagged + named }).minWithOrNull(best)?.let { return it }
         }
         return null
     }
+
+    /** La piste en cours vaut-elle [best] (même langue, et pas une piste secondaire alors que [best] ne l'est pas) ? */
+    fun asGood(current: Candidate, best: Candidate): Boolean = languageOf(current) == languageOf(best) && (!secondary(current) || secondary(best))
 
     private val generic = Regex("^(track|piste|audio|subtitle|sous-titre|sous-titres|text|spu|#)\\s*#?\\d*$", RegexOption.IGNORE_CASE)
 
