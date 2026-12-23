@@ -185,14 +185,17 @@ object SyncScheduler {
     private fun alreadyApplied(context: Context, name: String, sig: String): Boolean {
         // Dans noBackupFilesDir, comme la base de WorkManager : une restauration de sauvegarde sur un autre appareil ne
         // doit pas faire croire que la planification y est déjà en place.
-        val f = java.io.File(context.noBackupFilesDir, "sync_schedule_$name")
-        if (runCatching { f.readText() }.getOrNull() == sig) return true
-        runCatching { f.writeText(sig) }
-        return false
+        return runCatching { signature(context, name).readText() }.getOrNull() == sig
     }
 
+    private fun signature(context: Context, name: String) = java.io.File(context.noBackupFilesDir, "sync_schedule_$name")
+
+    /** Noté APRÈS la planification : appli tuée entre les deux, la synchro périodique n'était plus jamais programmée. */
+    private fun markApplied(context: Context, name: String, sig: String) { runCatching { signature(context, name).writeText(sig) } }
+
     fun scheduleDaily(context: Context, hour: Int, unmeteredOnly: Boolean) {
-        if (alreadyApplied(context, DAILY, "daily:$hour:$unmeteredOnly")) return
+        val sig = "daily:$hour:$unmeteredOnly"
+        if (alreadyApplied(context, DAILY, sig)) return
         val now = java.util.Calendar.getInstance()
         val next = (now.clone() as java.util.Calendar).apply {
             set(java.util.Calendar.HOUR_OF_DAY, hour); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0)
@@ -206,16 +209,19 @@ object SyncScheduler {
                 .setRequiresBatteryNotLow(true).setRequiresDeviceIdle(false).build())
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(DAILY, ExistingPeriodicWorkPolicy.UPDATE, req)
+        markApplied(context, DAILY, sig)
     }
 
     private const val UNIQUE_NAME = "ultratv-bg-sync"
 
     /** (Re-)schedules background sync. Pass 0 to cancel. */
     fun schedule(context: Context, intervalHours: Int) {
-        if (alreadyApplied(context, UNIQUE_NAME, "every:${intervalHours.coerceAtLeast(0)}")) return
+        val sig = "every:${intervalHours.coerceAtLeast(0)}"
+        if (alreadyApplied(context, UNIQUE_NAME, sig)) return
         val wm = WorkManager.getInstance(context)
         if (intervalHours <= 0) {
             wm.cancelUniqueWork(UNIQUE_NAME)
+            markApplied(context, UNIQUE_NAME, sig)
             return
         }
         // PeriodicWorkRequest minimum is 15 minutes; we use the user's
@@ -232,5 +238,6 @@ object SyncScheduler {
             )
             .build()
         wm.enqueueUniquePeriodicWork(UNIQUE_NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
+        markApplied(context, UNIQUE_NAME, sig)
     }
 }

@@ -44,7 +44,11 @@ class BackupRepository @Inject constructor(
     )
 
     @Serializable
-    data class Favorite(val providerKey: String, val kind: String, val remoteId: String)
+    data class Favorite(
+        val providerKey: String, val kind: String, val remoteId: String,
+        /** Nom du profil ; absent des anciennes sauvegardes (profil courant). */
+        val profile: String? = null,
+    )
 
     @Serializable
     data class History(
@@ -52,6 +56,7 @@ class BackupRepository @Inject constructor(
         val title: String, val poster: String?, val streamUrl: String,
         val positionMs: Long, val durationMs: Long, val watchedAt: Long,
         val parentRemoteId: String?,
+        val profile: String? = null,
     )
 
     companion object {
@@ -78,21 +83,18 @@ class BackupRepository @Inject constructor(
 
         val favs = mutableListOf<Favorite>()
         val hist = mutableListOf<History>()
+        // Tous les profils et tous les types (chaînes comprises) : une restauration rend l'appareil tel qu'il était.
+        val names = profiles.profiles.value.associate { it.id to it.name }
         for (p in providers) {
-            favoriteDao.observeForKind(profiles.currentIdNow, p.id, "MOVIE").first().forEach {
-                favs += Favorite(keyFor(p), it.kind, it.remoteId)
-            }
-            favoriteDao.observeForKind(profiles.currentIdNow, p.id, "SERIES").first().forEach {
-                favs += Favorite(keyFor(p), it.kind, it.remoteId)
-            }
-            historyDao.observeRecent(profiles.currentIdNow, p.id, 200).first().forEach { h ->
+            favoriteDao.allForProvider(p.id).forEach { favs += Favorite(keyFor(p), it.kind, it.remoteId, names[it.profileId]) }
+            for (profile in names.keys.ifEmpty { setOf(profiles.currentIdNow) }) historyDao.observeRecent(profile, p.id, 200).first().forEach { h ->
                 val key = idToKey[h.providerId] ?: return@forEach
                 hist += History(
                     providerKey = key,
                     kind = h.kind, remoteId = h.remoteId,
                     title = h.title, poster = h.poster, streamUrl = h.streamUrl,
                     positionMs = h.positionMs, durationMs = h.durationMs,
-                    watchedAt = h.watchedAt, parentRemoteId = h.parentRemoteId,
+                    watchedAt = h.watchedAt, parentRemoteId = h.parentRemoteId, profile = names[h.profileId],
                 )
             }
         }
@@ -133,24 +135,30 @@ class BackupRepository @Inject constructor(
             newIds["${p.kind}|${p.baseUrl}|${p.username}"] = id
         }
 
+        val ids = profiles.profiles.value.associate { it.name.trim().lowercase() to it.id }
+        fun profileOf(name: String?): Long = name?.let { ids[it.trim().lowercase()] } ?: profiles.currentIdNow
+
         var favs = 0
         for (f in bundle.favorites) {
             val pid = newIds[f.providerKey]
             if (pid == null) continue
-            favoriteDao.add(FavoriteEntity(providerId = pid, kind = f.kind, remoteId = f.remoteId, profileId = profiles.currentIdNow))
+            favoriteDao.add(FavoriteEntity(providerId = pid, kind = f.kind, remoteId = f.remoteId, profileId = profileOf(f.profile)))
             favs++
         }
         var hist = 0
         for (h in bundle.history) {
             val pid = newIds[h.providerKey]
             if (pid == null) continue
+            val profile = profileOf(h.profile)
+            // Regardé plus loin depuis la sauvegarde : la progression actuelle reste.
+            if ((historyDao.get(profile, pid, h.kind, h.remoteId)?.watchedAt ?: 0L) >= h.watchedAt) continue
             historyDao.upsert(
                 WatchHistoryEntity(
                     providerId = pid, kind = h.kind, remoteId = h.remoteId,
                     title = h.title, poster = h.poster, streamUrl = h.streamUrl,
                     positionMs = h.positionMs, durationMs = h.durationMs,
                     watchedAt = h.watchedAt, parentRemoteId = h.parentRemoteId,
-                    profileId = profiles.currentIdNow,
+                    profileId = profile,
                 )
             )
             hist++

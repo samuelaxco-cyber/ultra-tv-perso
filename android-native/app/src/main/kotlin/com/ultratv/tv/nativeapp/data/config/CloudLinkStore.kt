@@ -21,12 +21,21 @@ class CloudLinkStore @Inject constructor(@ApplicationContext ctx: Context) {
     fun sharedWith(cloudId: String): Int = sp.getInt("shared_$cloudId", 0)
 
     fun link(localId: Long, cloudId: String, name: String, sharedWith: Int) {
-        sp.edit().putString("link_$localId", cloudId).putString("name_$cloudId", name).putInt("shared_$cloudId", sharedWith).apply()
+        val edit = sp.edit()
+        // Source recréée sous un autre identifiant local : l'état connu parlait de l'ancienne. Le garder ferait passer
+        // tous ses favoris pour retirés, et ce retrait partirait vers les autres appareils.
+        val before = localIdOf(cloudId)
+        if (before != localId) { edit.forgetState(cloudId); if (before != null) edit.remove("link_$before") }
+        edit.putString("link_$localId", cloudId).putString("name_$cloudId", name).putInt("shared_$cloudId", sharedWith).apply()
+    }
+
+    private fun android.content.SharedPreferences.Editor.forgetState(cid: String) = apply {
+        remove("st_fav_$cid"); remove("st_hist_$cid"); remove("prefs_at_$cid"); remove("prefs_fp_$cid")
     }
 
     fun unlink(localId: Long) {
         val cid = cloudIdOf(localId)
-        sp.edit().remove("link_$localId").apply { if (cid != null) { remove("name_$cid"); remove("shared_$cid"); remove("assign_$cid") } }.apply()
+        sp.edit().remove("link_$localId").apply { if (cid != null) { remove("name_$cid"); remove("shared_$cid"); remove("assign_$cid"); forgetState(cid) } }.apply()
     }
 
     /** Appareils destinataires d'une source liée : null = tous (ou inconnu), sinon la liste d'identifiants. */

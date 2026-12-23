@@ -81,6 +81,7 @@ import javax.inject.Inject
  * `autoPlayLastOnLaunch` is enabled; consumed by [UltraTvAppRoot] once.
  */
 object StartupNav {
+    const val HOME_READY_MAX_MS = 4_000L
     data class Pending(val url: String, val title: String)
     val pending = MutableStateFlow<Pending?>(null)
     /** Route à ouvrir une fois l'application affichée (ex. « Regarder le direct » depuis le chargement). */
@@ -91,6 +92,8 @@ object StartupNav {
     val startupDecided = MutableStateFlow(false)
     /** Premier écran (« Qui regarde ? », assistant ou accueil) affiché : la synchro de démarrage attend ce signal (plafond 20 s). */
     val firstScreenShown = MutableStateFlow(false)
+    /** Premières rangées de l'accueil dessinées (posé par l'accueil). */
+    val homeReady = MutableStateFlow(false)
     /** Débogage uniquement : rubrique de Réglages à ouvrir. */
     val debugRub = MutableStateFlow<Int?>(null)
     /** Demande d'appairage cloud depuis un autre écran (accueil vide) : Réglages › Sources la consomme. */
@@ -272,21 +275,38 @@ class MainActivity : ComponentActivity() {
             // Pas pendant le démarrage : on laisse l'interface devenir interactive d'abord
             // (et l'invite système d'installation ne vole pas le focus au lancement).
             kotlinx.coroutines.delay(30_000)
-            val info = com.ultratv.tv.nativeapp.update.UpdateChecker.checkForUpdate()
-                ?: return@launch
-            com.ultratv.tv.nativeapp.RemoteLog.info(
-                "update",
-                "auto-installing ${info.tag}",
-            )
+            val updater = com.ultratv.tv.nativeapp.update.UpdateChecker
+            runCatching { updater.deleteInstalled(this@MainActivity) }
+            val info = updater.checkForUpdate() ?: return@launch
+            // Une invite par version et par jour : refusée, elle revenait à CHAQUE ouverture de l'appli.
+            val asked = getSharedPreferences("update_auto", MODE_PRIVATE)
+            if (System.currentTimeMillis() - asked.getLong(info.tag, 0L) in 0L until 24 * 3_600_000L) return@launch
             runCatching {
-                com.ultratv.tv.nativeapp.update.UpdateChecker
-                    .downloadAndInstall(this@MainActivity, info)
+                // Jamais pendant une lecture : le téléchargement prenait la bande passante du film, puis l'installateur
+                // s'ouvrait par-dessus l'image.
+                awaitNoPlayback()
+                updater.fetchVerifiedLocked(this@MainActivity, info)
+                awaitNoPlayback()
+                com.ultratv.tv.nativeapp.RemoteLog.info("update", "auto-installing ${info.tag}")
+                updater.downloadAndInstall(this@MainActivity, info)
+                asked.edit().clear().putLong(info.tag, System.currentTimeMillis()).apply()
             }.onFailure {
                 com.ultratv.tv.nativeapp.RemoteLog.warn(
                     "update",
                     "auto-install failed: ${it.javaClass.simpleName} ${it.message}",
                 )
             }
+        }
+    }
+
+    /** Attend que l'appli soit affichée et qu'aucun lecteur ne soit ouvert, depuis au moins trois secondes. */
+    private suspend fun awaitNoPlayback() {
+        val ux = com.ultratv.tv.nativeapp.ui.design.Ux
+        fun free() = !ux.playerActive && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        while (true) {
+            androidx.compose.runtime.snapshotFlow { ux.playerActive }.first { !it }
+            kotlinx.coroutines.delay(3_000)
+            if (free()) return
         }
     }
 
@@ -610,9 +630,13 @@ private fun Root(vm: AppViewModel = hiltViewModel()) {
             val profileGate: com.ultratv.tv.nativeapp.ui.profile.ProfileGateViewModel = hiltViewModel()
             val askProfile by profileGate.needsSelection.collectAsState()
             // Premier écran affiché : journal si lent, et feu vert à la synchro de démarrage.
-            androidx.compose.runtime.LaunchedEffect(askProfile != null && showOnboarding != null) {
+            androidx.compose.runtime.LaunchedEffect(askProfile, showOnboarding) {
                 if (askProfile != null && showOnboarding != null) {
                     com.ultratv.tv.nativeapp.ui.startup.StartupTraceLog.firstScreen()
+                    // Accueil : ses rangées se lisent encore dans la base. Les tâches de fond lancées à ce moment la
+                    // disputaient et l'écran figeait 1 à 2 s sur une box ; autre écran d'ouverture : délai court.
+                    if (askProfile == false && showOnboarding == false)
+                        kotlinx.coroutines.withTimeoutOrNull(StartupNav.HOME_READY_MAX_MS) { StartupNav.homeReady.first { it } }
                     StartupNav.firstScreenShown.value = true
                 }
             }

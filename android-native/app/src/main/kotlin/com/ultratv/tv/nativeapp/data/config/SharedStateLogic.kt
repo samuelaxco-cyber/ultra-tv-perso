@@ -37,6 +37,28 @@ object SharedStateLogic {
         return out
     }
 
+    /**
+     * Base locale recréée (corruption, retour de version) : plus AUCUN favori ici alors qu'on en connaissait plusieurs. On
+     * repart de zéro (tout est reçu) au lieu d'annoncer leur retrait aux autres appareils. En dessous de trois, c'est
+     * l'utilisateur qui a retiré les derniers.
+     */
+    fun looksWiped(known: Map<String, SharedFav>, current: Set<Triple<String, String, String>>): Boolean =
+        current.isEmpty() && known.values.count { it.on } >= 3
+
+    /** Que faire d'une ligne d'historique reçue. */
+    enum class HistAction { SKIP, REMOVE, UPSERT }
+
+    /** Titre retiré de l'historique, annoncé aux autres appareils : ni position ni durée (jamais pour une chaîne). */
+    fun isRemoval(e: SharedHist): Boolean = e.k != "LIVE" && e.pos == 0L && e.dur == 0L
+
+    /** [localAt] : date de la ligne locale (nul = absente) ; [removedAt] : dernier retrait de ce titre ici (0 = jamais). */
+    fun histAction(e: SharedHist, localAt: Long?, removedAt: Long): HistAction = when {
+        localAt != null && localAt >= e.at -> HistAction.SKIP
+        localAt == null && e.at <= removedAt -> HistAction.SKIP
+        isRemoval(e) -> if (localAt != null) HistAction.REMOVE else HistAction.SKIP
+        else -> HistAction.UPSERT
+    }
+
     /** Entrées distantes plus récentes que l'état connu : à appliquer localement. */
     fun remoteFavChanges(known: Map<String, SharedFav>, remote: List<SharedFav>): List<SharedFav> =
         remote.filter { e -> known[e.key].let { it == null || e.at > it.at || (e.at == it.at && e.on != it.on && !e.on) } }

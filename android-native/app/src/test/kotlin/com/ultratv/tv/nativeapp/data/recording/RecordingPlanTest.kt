@@ -7,6 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecordingPlanTest {
+    @Test fun directCoupe_attenteCroissantePlafonnee() {
+        assertEquals(listOf(2_000L, 4_000L, 15_000L), listOf(0, 1, 20).map { RecordingPlan.liveRetryDelayMs(it) })
+    }
+
     private fun prog(id: Long, title: String, start: Long, end: Long = start + 3_600_000L) =
         EpgEntity(id = id, channelId = 1, title = title, description = null, startMs = start, endMs = end)
 

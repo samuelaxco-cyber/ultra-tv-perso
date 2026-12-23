@@ -226,19 +226,19 @@ class HomeViewModel @Inject constructor(
      */
     private suspend fun mergeLanguages(l: List<WatchHistoryEntity>): List<WatchHistoryEntity> {
         val ids = HashMap<Triple<Long, String, String>, Int>()
-        for (h in l) {
-            val id = kotlinx.coroutines.withTimeoutOrNull(TMDB_WAIT_MS) {
-                runCatching {
-                    when (h.kind) {
-                        "MOVIE" -> movieDao.byRemoteId(h.providerId, h.remoteId)?.let { tmdb.forMovie(it) }?.tmdbId
-                        "EPISODE" -> h.parentRemoteId?.let { seriesDao.byRemoteId(h.providerId, it) }?.let { tmdb.forSeries(it) }?.tmdbId
-                        else -> null
-                    }
-                }.getOrNull()
-            }
-            if (id != null) ids[Triple(h.providerId, h.kind, h.remoteId)] = id
-        }
+        for (h in l) workId(h)?.let { ids[Triple(h.providerId, h.kind, h.remoteId)] = it }
         return onePerWork(l) { ids[Triple(it.providerId, it.kind, it.remoteId)] }
+    }
+
+    /** Identifiant TMDB du film, ou de la SÉRIE d'un épisode ; nul s'il est inconnu ou trop long à venir. */
+    private suspend fun workId(h: WatchHistoryEntity): Int? = kotlinx.coroutines.withTimeoutOrNull(TMDB_WAIT_MS) {
+        runCatching {
+            when (h.kind) {
+                "MOVIE" -> movieDao.byRemoteId(h.providerId, h.remoteId)?.let { tmdb.forMovie(it) }?.tmdbId
+                "EPISODE" -> h.parentRemoteId?.let { seriesDao.byRemoteId(h.providerId, it) }?.let { tmdb.forSeries(it) }?.tmdbId
+                else -> null
+            }
+        }.getOrNull()
     }
 
     val continueWatching: StateFlow<List<WatchHistoryEntity>> = combine(pid
@@ -252,7 +252,7 @@ class HomeViewModel @Inject constructor(
         } }
         .combine(guard) { l, g -> l to g }.mapLatest { (l, g) -> guardHistory(l, g) }
         .mapLatest { l -> mergeLanguages(l) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
      * Rangées Trakt (watchlist, recommandations) : UNIQUEMENT les éléments présents dans la source active, dans l'ordre
@@ -260,7 +260,7 @@ class HomeViewModel @Inject constructor(
      */
     val trakt: StateFlow<com.ultratv.tv.nativeapp.data.trakt.TraktRows> = combine(traktMatcher.rows(pid), pid, guard) { r, id, g -> Triple(r, id, g) }
         .mapLatest { (r, id, g) -> guardTrakt(r, id, g) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.ultratv.tv.nativeapp.data.trakt.TraktRows.EMPTY)
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.ultratv.tv.nativeapp.data.trakt.TraktRows.EMPTY)
 
     init {
         // Changement de source active → relecture si la bibliothèque a plus d'une minute (sinon sans effet).
@@ -281,11 +281,11 @@ class HomeViewModel @Inject constructor(
     val latestMovies: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.latestMoviesCopies(id, 40).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "MOVIE", { it.title }) { it.categoryId }.map { it.bestCopies().take(15) } }
         .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val latestSeries: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.latestSeriesCopies(id, 40).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "SERIES", { it.title }) { it.categoryId }.map { it.bestCopies().take(15) } }
         .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
         // Notes combinées : reportées puis complétées en tâche de fond, une fois l'accueil affiché et hors synchro.
@@ -300,19 +300,19 @@ class HomeViewModel @Inject constructor(
     val topMovies: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.topRatedMoviesCopies(id, 40).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "MOVIE", { it.title }) { it.categoryId }.map { it.bestCopies().take(15) } }
         .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     /** « Famille » : films du genre Famille, les mieux notés. */
     val family: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.familyMovies(id, 60).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "MOVIE", { it.title }) { it.categoryId }.map { it.bestCopies().take(15).map { m -> com.ultratv.tv.nativeapp.ui.catalog.PosterItem(m.id, m.title, m.poster, m.year, m.shownRating) } } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     /** « Famille » : séries du genre Famille, les mieux notées. */
     val familySeries: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.familySeries(id, 60).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "SERIES", { it.title }) { it.categoryId }.map { it.bestCopies().take(15).map { m -> com.ultratv.tv.nativeapp.ui.catalog.PosterItem(m.id, m.title, m.poster, m.year, m.shownRating) } } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val topSeries: StateFlow<List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>> = pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.topRatedSeriesCopies(id, 40).atMostEvery(1_000).snapshotWhile(syncing).visibleFor(id, "SERIES", { it.title }) { it.categoryId }.map { it.bestCopies().take(15) } }
         .map { l -> l.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** « Parce que vous avez regardé X » : films proches du dernier film regardé (calcul local, sans Trakt). */
     val because: StateFlow<Pair<String, List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>>> = pid
@@ -323,7 +323,7 @@ class HomeViewModel @Inject constructor(
                 .combine(guard) { r, g -> r?.let { it.first to it.second.filter { m -> g.allows("MOVIE", m.providerId, m.categoryId, m.title) } } }
         }
         .map { r -> if (r == null) "" to emptyList() else r.first to r.second.map { com.ultratv.tv.nativeapp.ui.catalog.PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "" to emptyList())
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "" to emptyList())
 
     /**
      * Dernières chaînes regardées (historique du profil). Filtre de l'historique ([HomeGuard.forHistory]) et non celui des
@@ -334,7 +334,7 @@ class HomeViewModel @Inject constructor(
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else history.recentByKind(id, "LIVE", RECENT_CHANNELS_READ) }
         .map { l -> l.filter { it.streamUrl.isNotBlank() } }
         .combine(historyGuard) { l, g -> l to g }.mapLatest { (l, g) -> guardHistory(l, g).take(RECENT_CHANNELS_SHOWN) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
      * Le bandeau « À la une » défile-t-il (niveau d'animation complet) ? Posé par l'écran dès sa première composition ; nul
@@ -635,7 +635,19 @@ class HomeViewModel @Inject constructor(
         ))
     }
 
-    fun dismiss(h: WatchHistoryEntity) { viewModelScope.launch { history.remove(h.providerId, h.kind, h.remoteId) } }
+    /**
+     * « Retirer » de « Continuer à regarder » : toutes les reprises de la même œuvre (copie dans une autre langue, autres
+     * épisodes commencés de la série), sinon la carte suivante du même titre prenait aussitôt sa place.
+     */
+    fun dismiss(h: WatchHistoryEntity) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            history.remove(h.providerId, h.kind, h.remoteId)
+            val id = workId(h)
+            for (o in history.continueWatching(h.providerId, 60).first()) {
+                if (sameWork(h, o) || (id != null && o.kind == h.kind && workId(o) == id)) history.remove(o.providerId, o.kind, o.remoteId)
+            }
+        }
+    }
 
     fun refresh() {
         val id = providers.value.firstOrNull { it.active }?.id ?: providers.value.firstOrNull()?.id ?: return

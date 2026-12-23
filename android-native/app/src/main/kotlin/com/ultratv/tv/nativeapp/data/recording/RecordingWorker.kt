@@ -76,18 +76,14 @@ class RecordingWorker @AssistedInject constructor(
         // Un enregistrement programmé ne dépasse jamais sa fenêtre, même après une nouvelle tentative.
         if (r.scheduledEndMs > 0) {
             val remaining = RecordingPlan.paddedWindow(r.scheduledStartMs, r.scheduledEndMs).second - System.currentTimeMillis()
-            if (remaining <= 0) { dao.setStatus(id, "failed", "missed"); return Result.failure() }
+            if (remaining <= 0) return windowOver(id, r)
             maxDurationMs = minOf(maxDurationMs, remaining)
         }
         // Direct lancé « maintenant » : heure de fin absolue, respectée aussi après une nouvelle tentative (coupure réseau).
         val deadline = inputData.getLong(KEY_DEADLINE_MS, 0L)
         if (deadline > 0) {
             val remaining = deadline - System.currentTimeMillis()
-            if (remaining <= 0) {
-                val len = File(r.filePath).length()
-                if (len > 0) { dao.updateProgress(id, "done", len, len, null, System.currentTimeMillis()); moveToNas(id) } else dao.setStatus(id, "failed", "missed")
-                return Result.success()
-            }
+            if (remaining <= 0) return windowOver(id, r)
             maxDurationMs = minOf(maxDurationMs, remaining)
         }
         val live = r.kind == "LIVE"
@@ -97,20 +93,8 @@ class RecordingWorker @AssistedInject constructor(
         return withContext(Dispatchers.IO) {
             val file = File(r.filePath).apply { parentFile?.mkdirs() }
             try {
-                dao.updateProgress(id, "running", 0, 0, null, null)
-                // Portail Stalker : le lien de lecture n'existe qu'au moment de l'enregistrement (create_link).
-                val opened = urls.open(r.sourceUrl)
-                val src = opened.url
-                // En-têtes MAG (User-Agent, Cookie, Bearer) pour l'hôte du flux seulement ; lien neuf à chaque exécution du travail.
-                val http = ok.withStreamHeaders(opened)
-                // Un enregistrement de plusieurs heures : sans signal de présence, le portail peut couper le flux.
-                val presence = if (opened.stalker) launch { while (true) { urls.presence(r.sourceUrl); delay(120_000) } } else null
-                val cancelled = try {
-                    // Direct : une nouvelle tentative COMPLÈTE le fichier (segments TS concaténables) au lieu de l'écraser.
-                    val append = live && file.length() > 0
-                    if (src.contains(".m3u8", ignoreCase = true)) runHls(http, id, src, file, maxDurationMs, append)
-                    else runHttp(http, id, src, file, if (live) maxDurationMs else Long.MAX_VALUE, append)
-                } finally { presence?.cancel() }
+                dao.updateProgress(id, "running", if (live) file.length() else 0, 0, null, null)
+                val cancelled = if (live) runLive(r, file, maxDurationMs) else runOnce(r, file, Long.MAX_VALUE, append = false)
                 // The download path may have short-circuited on user cancel and
                 // already written the "cancelled" status — don't clobber it with
                 // "done".
@@ -118,6 +102,8 @@ class RecordingWorker @AssistedInject constructor(
                 // Arrêté par l'utilisateur avec un début enregistré (« done ») ou terminé : copie sur le NAS choisi.
                 moveToNas(id)
                 Result.success()
+            } catch (t: kotlinx.coroutines.CancellationException) {
+                throw t
             } catch (t: Throwable) {
                 // Distinguish transient I/O hiccups (worth a WorkManager retry)
                 // from terminal errors (bad playlist, 404, disk full) that will
@@ -132,6 +118,60 @@ class RecordingWorker @AssistedInject constructor(
             }
         }
     }
+
+    /** Fenêtre écoulée au moment où le travail (re)démarre : ce qui est déjà enregistré est un enregistrement terminé. */
+    private suspend fun windowOver(id: Long, r: com.ultratv.tv.nativeapp.data.db.RecordingEntity): Result {
+        val len = File(r.filePath).length()
+        if (len <= 0) { dao.setStatus(id, "failed", "missed"); return Result.failure() }
+        dao.updateProgress(id, "done", len, len, null, System.currentTimeMillis())
+        moveToNas(id)
+        return Result.success()
+    }
+
+    /** Une ouverture du flux, jusqu'à sa fin ou à [maxDurationMs]. Vrai si arrêté par l'utilisateur (statut déjà écrit). */
+    private suspend fun runOnce(r: com.ultratv.tv.nativeapp.data.db.RecordingEntity, file: File, maxDurationMs: Long, append: Boolean): Boolean = kotlinx.coroutines.coroutineScope {
+        // Portail Stalker : le lien de lecture n'existe qu'au moment de l'enregistrement (create_link).
+        val opened = urls.open(r.sourceUrl)
+        // En-têtes MAG (User-Agent, Cookie, Bearer) pour l'hôte du flux seulement ; lien neuf à chaque ouverture.
+        val http = ok.withStreamHeaders(opened)
+        // Un enregistrement de plusieurs heures : sans signal de présence, le portail peut couper le flux.
+        val presence = if (opened.stalker) launch { while (true) { urls.presence(r.sourceUrl); delay(120_000) } } else null
+        try {
+            if (opened.url.contains(".m3u8", ignoreCase = true)) runHls(http, r.id, opened.url, file, maxDurationMs, append)
+            else runHttp(http, r.id, opened.url, file, maxDurationMs, append)
+        } finally { presence?.cancel() }
+    }
+
+    /**
+     * Direct : une coupure du fournisseur (fin de flux, lien expiré, erreur passagère) ne termine plus l'enregistrement. Le
+     * lien est rouvert et le fichier COMPLÉTÉ (segments TS concaténables) jusqu'à l'heure prévue ; après
+     * [LIVE_TRIES] ouvertures sans rien recevoir, WorkManager prend le relais (essais de plus en plus espacés).
+     */
+    private suspend fun runLive(r: com.ultratv.tv.nativeapp.data.db.RecordingEntity, file: File, maxDurationMs: Long): Boolean {
+        val end = System.currentTimeMillis() + maxDurationMs
+        var empty = 0
+        hlsSequence = -1L
+        while (true) {
+            val before = file.length()
+            val failure = try {
+                if (runOnce(r, file, (end - System.currentTimeMillis()).coerceAtLeast(0L), append = before > 0)) return true
+                null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: RecordingStorageException) {
+                throw e
+            } catch (e: Exception) { e }
+            if (isStopped) { finishStopped(r.id, file); return true }
+            val left = end - System.currentTimeMillis()
+            if (left <= LIVE_END_MARGIN_MS) return false
+            empty = if (file.length() > before) 0 else empty + 1
+            if (empty >= LIVE_TRIES) throw if (file.length() > 0 || failure == null) IOException(failure?.message ?: "live stream ended", failure) else failure
+            delay(RecordingPlan.liveRetryDelayMs(empty).coerceAtMost(left))
+        }
+    }
+
+    /** Dernier segment HLS écrit par cette exécution : la liste rouverte après une coupure le contient encore. */
+    private var hlsSequence = -1L
 
     /** Returns true if the download was cancelled (status already written). */
     private suspend fun runHttp(ok: OkHttpClient, id: Long, url: String, file: File, maxDurationMs: Long, append: Boolean): Boolean {
@@ -153,7 +193,7 @@ class RecordingWorker @AssistedInject constructor(
                 var lastReport = 0L
                 while (input.read(buf).also { n = it } > 0) {
                     if (isStopped) { finishStopped(id, file); return true }
-                    out.write(buf, 0, n)
+                    out.writeOrFail(buf, n)
                     down += n
                     val now = System.currentTimeMillis()
                     // Taille connue (film) : à chaque pour-cent ; direct (taille inconnue) : toutes les 2 s, sinon l'écran
@@ -179,6 +219,7 @@ class RecordingWorker @AssistedInject constructor(
             outFile = file,
             maxDurationMs = maxDurationMs,
             append = append,
+            startAfter = hlsSequence,
             shouldStop = { isStopped },
             onProgress = { bytes, _ ->
                 // The recorder callback isn't suspendable; the DAO write is fine
@@ -189,7 +230,7 @@ class RecordingWorker @AssistedInject constructor(
         // HlsRecorder.run() returns false when it stopped due to a cancel
         // request; in that case mark the row cancelled so doWork doesn't write
         // "done" over it. true means it ran to completion / max duration.
-        val completed = recorder.run()
+        val completed = try { recorder.run() } finally { hlsSequence = recorder.lastSequence }
         if (!completed) { finishStopped(id, file); return true }
         return false
     }
@@ -208,6 +249,10 @@ class RecordingWorker @AssistedInject constructor(
     companion object {
         private const val CHANNEL_ID = "recording_active"
         private const val NOTIF_ID = 4102
+        /** Ouvertures de suite sans rien recevoir avant de rendre la main à WorkManager. */
+        private const val LIVE_TRIES = 8
+        /** Coupé si près de la fin prévue : l'enregistrement est complet. */
+        private const val LIVE_END_MARGIN_MS = 5_000L
 
         /**
          * Une notification PAR enregistrement : avec un identifiant commun, la fin du premier de deux enregistrements

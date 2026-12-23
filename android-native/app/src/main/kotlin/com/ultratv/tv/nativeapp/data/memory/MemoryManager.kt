@@ -64,6 +64,7 @@ class MemoryManager @Inject constructor(
     private val prefs: MemoryPrefs,
     private val adaptive: com.ultratv.tv.nativeapp.adaptive.AdaptiveProfile,
     private val tvArt: dagger.Lazy<com.ultratv.tv.nativeapp.data.tv.TvArtStore>,
+    private val removals: com.ultratv.tv.nativeapp.data.repo.HistoryRemovals,
 ) {
     private val dbFile: File get() = ctx.getDatabasePath(DB_NAME)
 
@@ -174,7 +175,10 @@ class MemoryManager @Inject constructor(
     suspend fun clearHistory(allProfiles: Boolean): ActionResult = withContext(Dispatchers.IO) {
         runCatching {
             val dao = db.watchHistoryDao()
-            ActionResult.Done(0L, if (allProfiles) dao.clearAll() else dao.clearForProfile(profiles.currentIdNow))
+            val profile = profiles.currentIdNow
+            // Noté avant l'effacement : l'échange avec le compte ne ramène pas ce qui vient d'être effacé.
+            removals.cleared(if (allProfiles) null else profile, System.currentTimeMillis())
+            ActionResult.Done(0L, if (allProfiles) dao.clearAll() else dao.clearForProfile(profile))
         }.getOrDefault(ActionResult.Failed)
     }
 

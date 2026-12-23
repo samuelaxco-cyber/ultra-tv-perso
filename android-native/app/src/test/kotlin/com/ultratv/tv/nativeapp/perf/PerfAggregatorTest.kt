@@ -140,6 +140,15 @@ class PerfAggregatorTest {
     }
 
     @Test
+    fun stallGate_premiereMinute_blocagesRapprochesTousVus() {
+        val g = StallGate(minGapMs = 15_000)
+        assertTrue(g.shouldReport(900, 0, sinceStartMs = 3_000))
+        assertFalse(g.shouldReport(900, 1_000, sinceStartMs = 4_000))
+        assertTrue(g.shouldReport(900, 2_500, sinceStartMs = 5_500))
+        assertFalse(g.shouldReport(900, 10_000, sinceStartMs = 61_000))
+    }
+
+    @Test
     fun stallGate_plafondParLancement_estRespecte() {
         val g = StallGate(minGapMs = 0, maxPerLaunch = 3)
         repeat(3) { assertTrue(g.shouldReport(900, it.toLong())) }

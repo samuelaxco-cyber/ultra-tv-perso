@@ -200,6 +200,8 @@ class ProviderRepository @Inject constructor(
      */
     private suspend fun importLocalText(pid: Long, text: String) {
         val res = m3u.parse(text, pid)
+        // Mauvais fichier choisi (aucune chaîne) : les chaînes déjà là restent, avec leurs favoris.
+        require(res.channels.isNotEmpty() || channelDao.idsByRemote(pid).isEmpty()) { "no channel in this playlist" }
         limits.setEpgUrls(pid, res.epgUrls)
         val pinSet = parental.isSet()
         val before = categoryDao.forProviderKind(pid, "LIVE").associateBy { it.remoteId }
@@ -207,12 +209,15 @@ class ProviderRepository @Inject constructor(
         else res.categories.map { it.copy(locked = adultRegex.containsMatchIn(it.name)) })
             .map { c -> before[c.remoteId]?.let { o -> c.copy(enabled = o.enabled, locked = o.locked || c.locked) } ?: c }
         val keep = channelDao.idsByRemote(pid).associate { it.remoteId to it.id }
-        categoryDao.deleteForProviderKind(pid, "LIVE")
-        categoryDao.upsertAll(cats)
-        channelDao.deleteForProvider(pid)
         val rows = withoutHidden(res.channels).map { c -> keep[c.remoteId]?.let { c.copy(id = it) } ?: c }
-        // Rang de catégorie lu APRÈS l'écriture des catégories : les non placées se départagent par leur nouvel id.
-        channelDao.upsertAll(LiveOrder.ranks(categoryDao.forProviderKind(pid, LiveOrder.KIND)).stamp(rows))
+        // D'un seul bloc : appli fermée entre l'effacement et l'écriture, la source restait vide.
+        db.withTransaction {
+            categoryDao.deleteForProviderKind(pid, "LIVE")
+            categoryDao.upsertAll(cats)
+            channelDao.deleteForProvider(pid)
+            // Rang de catégorie lu APRÈS l'écriture des catégories : les non placées se départagent par leur nouvel id.
+            channelDao.upsertAll(LiveOrder.ranks(categoryDao.forProviderKind(pid, LiveOrder.KIND)).stamp(rows))
+        }
     }
 
     /** Syncs an M3U provider. Channels-only (M3U has no movies/series schema). */

@@ -28,16 +28,20 @@ class UpdateDownloadTest {
     private val hex = MessageDigest.getInstance("SHA-256").digest(apk).joinToString("") { "%02x".format(it) }
     private var apkRequests = 0
     private var truncateFirst = false
+    private val ranges = java.util.Collections.synchronizedList(mutableListOf<String?>())
 
     @Before fun start() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
                 "/UltraTV-x.apk" -> {
                     apkRequests++
+                    val range = request.getHeader("Range").also { ranges += it }
+                    val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
                     if (truncateFirst && apkRequests == 1) {
                         // Corps coupé avant la fin : la longueur annoncée n'est pas atteinte.
                         MockResponse().setBody(okio.Buffer().write(apk)).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
-                    } else MockResponse().setBody(okio.Buffer().write(apk)).setBodyDelay(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    } else if (from != null) MockResponse().setResponseCode(206).setBody(okio.Buffer().write(apk, from, apk.size - from))
+                    else MockResponse().setBody(okio.Buffer().write(apk)).setBodyDelay(50, java.util.concurrent.TimeUnit.MILLISECONDS)
                 }
                 "/SHA256SUMS.txt" -> MockResponse().setBody("$hex  UltraTV-x.apk\n")
                 else -> MockResponse().setResponseCode(404)
@@ -69,5 +73,36 @@ class UpdateDownloadTest {
         assertEquals(hex, UpdateChecker.sha256Hex(f))
         assertEquals(2, apkRequests)
         assertTrue(f.parentFile!!.listFiles()!!.none { it.name.endsWith(".part") })
+        // Reprise au point de coupure, pas depuis le début.
+        assertTrue(ranges.toString(), ranges[0] == null && ranges[1]?.startsWith("bytes=") == true)
+    }
+
+    @Test fun morceauDUnePrecedenteOuverture_estComplete() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = java.io.File(ctx.filesDir, "updates").apply { mkdirs() }
+        java.io.File(dir, "ultra-tv-9.9.3.apk.part").writeBytes(apk.copyOf(120_000))
+        val f = UpdateChecker.fetchVerifiedLocked(ctx, info("9.9.3"))
+        assertEquals(hex, UpdateChecker.sha256Hex(f))
+        assertEquals(listOf<String?>("bytes=120000-"), ranges.toList())
+    }
+
+    /** Morceau d'un autre fichier (version republiée) : empreinte fausse, puis reprise à zéro. */
+    @Test fun morceauInvalide_repartDeZero() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = java.io.File(ctx.filesDir, "updates").apply { mkdirs() }
+        java.io.File(dir, "ultra-tv-9.9.4.apk.part").writeBytes(ByteArray(120_000) { 9 })
+        assertEquals(hex, UpdateChecker.sha256Hex(UpdateChecker.fetchVerifiedLocked(ctx, info("9.9.4"))))
+        assertEquals(listOf<String?>("bytes=120000-", null), ranges.toList())
+    }
+
+    /** « Plus tard » pendant le téléchargement : arrêt net, sans seconde tentative. */
+    @Test fun annule_aucuneSecondeTentative() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        var asked = 0
+        val r = runCatching {
+            UpdateChecker.fetchVerified(ctx, info("9.9.5"), active = { if (++asked > 2) throw kotlinx.coroutines.CancellationException("plus tard") })
+        }
+        assertTrue(r.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertEquals(1, apkRequests)
     }
 }

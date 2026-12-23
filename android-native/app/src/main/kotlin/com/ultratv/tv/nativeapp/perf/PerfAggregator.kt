@@ -113,14 +113,19 @@ class StallGate(
     private var count = 0
 
     @Synchronized
-    fun shouldReport(frameMs: Long, nowMs: Long): Boolean {
+    fun shouldReport(frameMs: Long, nowMs: Long, sinceStartMs: Long = Long.MAX_VALUE): Boolean {
         if (frameMs <= thresholdMs || count >= maxPerLaunch) return false
-        if (last != Long.MIN_VALUE && nowMs - last < minGapMs) return false
+        if (last != Long.MIN_VALUE && nowMs - last < (if (sinceStartMs < STARTUP_MS) minOf(minGapMs, STARTUP_GAP_MS) else minGapMs)) return false
         last = nowMs; count++
         return true
     }
 
-    companion object { const val STALL_THRESHOLD_MS = 700L }
+    companion object {
+        const val STALL_THRESHOLD_MS = 700L
+        /** Première minute : les blocages se suivent, et le premier cachait les autres. */
+        const val STARTUP_MS = 60_000L
+        const val STARTUP_GAP_MS = 2_000L
+    }
 }
 
 /** Démarrage à froid : un seul rapport par lancement, à la première image affichée sur un écran connu. */

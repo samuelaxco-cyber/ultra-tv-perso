@@ -12,6 +12,7 @@ class HistoryRepository @Inject constructor(
     private val dao: WatchHistoryDao,
     private val profiles: com.ultratv.tv.nativeapp.data.profile.ProfileRepository,
     private val seriesDao: com.ultratv.tv.nativeapp.data.db.SeriesDao,
+    private val removals: HistoryRemovals,
 ) {
     fun recent(pid: Long, limit: Int = 30): Flow<List<WatchHistoryEntity>> =
         profiles.currentId.flatMapLatest { dao.observeRecent(it, pid, limit) }
@@ -54,8 +55,13 @@ class HistoryRepository @Inject constructor(
         )
     }
 
-    suspend fun remove(providerId: Long, kind: String, remoteId: String) =
-        dao.remove(profiles.currentIdNow, providerId, kind, remoteId)
+    /** Retire un titre ; le retrait est noté pour que l'échange avec le compte ne le fasse pas revenir. */
+    suspend fun remove(providerId: Long, kind: String, remoteId: String) {
+        val profile = profiles.currentIdNow
+        val row = dao.get(profile, providerId, kind, remoteId)
+        dao.remove(profile, providerId, kind, remoteId)
+        if (row != null) removals.removed(RemovedEntry(providerId, profile, kind, remoteId, System.currentTimeMillis(), row.title, row.parentRemoteId))
+    }
 
     /** Resume position in ms for VOD/episode. 0 (or near-end) → start from the
      *  beginning. Caller decides the threshold for "near-end". */

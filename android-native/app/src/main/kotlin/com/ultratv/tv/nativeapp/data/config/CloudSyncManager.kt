@@ -67,6 +67,7 @@ class CloudSyncManager @Inject constructor(
     private val profileSwitcher: com.ultratv.tv.nativeapp.data.repo.ProfileSwitcher,
     private val profileSources: dagger.Lazy<com.ultratv.tv.nativeapp.data.profile.ProfileSources>,
     private val favCats: com.ultratv.tv.nativeapp.data.prefs.FavoriteCategoriesStore,
+    private val removals: com.ultratv.tv.nativeapp.data.repo.HistoryRemovals,
 ) {
     private val mutex = Mutex()
     /** Premier relevé de chaque lancement : toujours complet (jamais en 304), pour réparer un état où une source du site manque ici. */
@@ -228,8 +229,9 @@ class CloudSyncManager @Inject constructor(
         val idOf = SharedStateLogic.idOf(profiles.map { it.id to it.name })
         val now = System.currentTimeMillis()
         // Favoris : état connu (dernier échange) mis à jour par l'état local (ajouts, retraits = tombes).
-        val known = links.stateFavs(cid)?.let { SharedStateLogic.parseFavs(runCatching { org.json.JSONArray(it) }.getOrNull()) }.orEmpty().associateBy { it.key }
+        val stored = links.stateFavs(cid)?.let { SharedStateLogic.parseFavs(runCatching { org.json.JSONArray(it) }.getOrNull()) }.orEmpty().associateBy { it.key }
         val localFavs = db.favoriteDao().allForProvider(pid).mapNotNull { f -> nameOf[f.profileId]?.let { Triple(it, f.kind, f.remoteId) } }.toSet()
+        val known = if (SharedStateLogic.looksWiped(stored, localFavs)) emptyMap() else stored
         val updated = SharedStateLogic.localFavorites(known, localFavs, now)
         // Historique : lignes modifiées depuis le dernier envoi.
         val since = links.stateHistSince(cid)
@@ -237,9 +239,15 @@ class CloudSyncManager @Inject constructor(
             val pn = nameOf[h.profileId] ?: return@mapNotNull null
             SharedHist(pn, h.kind, h.remoteId, h.title, h.poster?.takeIf { it.startsWith("http") }, h.positionMs, h.durationMs, h.watchedAt, h.parentRemoteId)
         }
+        // Titres retirés de « Continuer à regarder » : annoncés aux autres appareils (position et durée à zéro).
+        val gone = removals.since(pid, since).mapNotNull { r ->
+            val pn = nameOf[r.profileId]
+            if (pn == null || r.kind == "LIVE" || db.watchHistoryDao().get(r.profileId, pid, r.kind, r.remoteId) != null) null
+            else SharedHist(pn, r.kind, r.remoteId, r.title, null, 0L, 0L, r.at, r.parent)
+        }
         val body = org.json.JSONObject()
             .put("fav", SharedStateLogic.favsToJson(updated.values))
-            .put("hist", org.json.JSONArray().apply { hist.forEach { put(SharedStateLogic.histToJson(it)) } })
+            .put("hist", org.json.JSONArray().apply { (hist + gone).forEach { put(SharedStateLogic.histToJson(it)) } })
             .toString()
         // Contenu inchangé depuis le dernier envoi réussi : rien à pousser (échange de rafraîchissement toutes les 10 min).
         val print = SyncPushGate.print(body)
@@ -258,12 +266,21 @@ class CloudSyncManager @Inject constructor(
         }
         links.setStateFavs(cid, SharedStateLogic.favsToJson((updated + remoteFavs.associateBy { it.key }).values).toString())
         // Reprises / derniers vus distants plus récents que la ligne locale.
-        var maxAt = maxOf(since, hist.maxOfOrNull { it.at } ?: 0L)
+        var maxAt = maxOf(since, (hist + gone).maxOfOrNull { it.at } ?: 0L)
         for (e in SharedStateLogic.parseHists(res.optJSONArray("hist"))) {
             val prof = idOf[e.p.lowercase()] ?: continue
             val local = db.watchHistoryDao().get(prof, pid, e.k, e.r)
-            if (local != null && local.watchedAt >= e.at) continue
-            received = true
+            when (SharedStateLogic.histAction(e, local?.watchedAt, removals.at(pid, prof, e.k, e.r))) {
+                SharedStateLogic.HistAction.SKIP -> continue
+                SharedStateLogic.HistAction.REMOVE -> {
+                    received = true
+                    db.watchHistoryDao().remove(prof, pid, e.k, e.r)
+                    removals.removed(com.ultratv.tv.nativeapp.data.repo.RemovedEntry(pid, prof, e.k, e.r, e.at, e.t, e.par))
+                    maxAt = maxOf(maxAt, e.at)
+                    continue
+                }
+                SharedStateLogic.HistAction.UPSERT -> received = true
+            }
             val catalog = when (e.k) {
                 "LIVE" -> db.channelDao().byRemoteId(pid, e.r)?.let { SharedStateLogic.LocalItem(it.title, it.logo, it.streamUrl) }
                 "MOVIE" -> db.movieDao().byRemoteId(pid, e.r)?.let { SharedStateLogic.LocalItem(it.title, it.poster, it.streamUrl) }
@@ -278,8 +295,9 @@ class CloudSyncManager @Inject constructor(
             ))
             maxAt = maxOf(maxAt, e.at)
         }
-        // Les lignes reçues ne doivent pas être renvoyées : le repère avance au plus récent vu.
-        links.setStateHistSince(cid, maxAt)
+        // Les lignes reçues ne doivent pas être renvoyées : le repère avance au plus récent vu. Jamais au-delà du début de
+        // l'échange : l'horloge en avance d'un autre appareil bloquerait l'envoi de tout ce qui est regardé ensuite.
+        links.setStateHistSince(cid, minOf(maxAt, now))
         return received
     }
 

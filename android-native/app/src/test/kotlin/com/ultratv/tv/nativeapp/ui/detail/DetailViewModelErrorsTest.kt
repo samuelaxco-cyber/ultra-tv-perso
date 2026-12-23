@@ -120,7 +120,7 @@ class DetailViewModelErrorsTest {
         )
         val trakt = TraktLibraryRepository(source = object : TraktLibrarySource { override val isPaired = false; override suspend fun fetch(lang: String): String? = null }, clock = { 0L })
         w = Wiring(
-            catalog, HistoryRepository(db.watchHistoryDao(), profiles, db.seriesDao()), tmdb, trakt,
+            catalog, HistoryRepository(db.watchHistoryDao(), profiles, db.seriesDao(), com.ultratv.tv.nativeapp.data.repo.HistoryRemovals(ctx)), tmdb, trakt,
             RatingsClient(ok, DeviceTokenStore(ctx.getSharedPreferences("t", Context.MODE_PRIVATE), FakeCipher()), prefs, db.ratingDao(), ctx),
             FanartRepository(ext), TvMazeRepository(ext), TmdbSeasonRepository(tmdbApi, tmdb, ctx), profiles,
             com.ultratv.tv.nativeapp.data.versions.TitleVersions(

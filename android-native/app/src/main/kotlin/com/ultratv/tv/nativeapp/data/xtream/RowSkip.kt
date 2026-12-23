@@ -64,6 +64,7 @@ class RowSkip(private val known: Map<Long, String>, internal val idKey: String) 
         /**
          * Objets `{…}` d'un tableau JSON de premier niveau, en octets bruts (UTF-8 : un octet de caractère multioctet est
          * ≥ 0x80, jamais une accolade ni un guillemet). Chaînes et échappements suivis ; éléments non-objets ignorés.
+         * Tableau commencé mais jamais fermé : [java.io.EOFException].
          */
         fun rawObjects(input: InputStream): Sequence<ByteArray> = sequence {
             val buf = ByteArray(64 * 1024)
@@ -75,7 +76,8 @@ class RowSkip(private val known: Map<Long, String>, internal val idKey: String) 
             var esc = false
             while (true) {
                 val n = input.read(buf)
-                if (n < 0) break
+                // Liste coupée en route : la prendre pour complète supprimerait du catalogue tous les titres manquants.
+                if (n < 0) { if (started) throw java.io.EOFException("list cut before its end"); break }
                 var i = 0
                 while (i < n) {
                     val b = buf[i++].toInt()

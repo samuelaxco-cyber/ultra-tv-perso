@@ -47,5 +47,9 @@ object SimilarMovies {
 
     internal fun normalize(s: String): String =
         java.text.Normalizer.normalize(s.trim().lowercase(), java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "").replace('-', ' ').replace(Regex("\\s+"), " ")
+            .replace(MARKS, "").replace('-', ' ').replace(SPACES, " ")
+
+    // Compilées une fois : cette fonction passe sur plus d'un millier de titres à chaque calcul de rangée.
+    private val MARKS = Regex("\\p{M}+")
+    private val SPACES = Regex("\\s+")
 }

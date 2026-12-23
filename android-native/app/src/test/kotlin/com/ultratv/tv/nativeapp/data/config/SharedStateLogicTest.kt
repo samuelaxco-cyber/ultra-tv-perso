@@ -40,6 +40,31 @@ class SharedStateLogicTest {
         assertEquals(Triple("Serie Club", "http://logo/sc.png", "http://s/sc"), SharedStateLogic.mergeHist(h("Serie Club", null), local, null))
     }
 
+    private fun film(at: Long, pos: Long, dur: Long) = SharedHist("Principal", "MOVIE", "7", "Film", null, pos, dur, at, null)
+
+    /** Retiré de « Continuer à regarder » : l'échange suivant ramenait le titre, encore présent sur le serveur. */
+    @Test fun histRecu_retireIci_neRevientPas_saufRegardeDepuis() {
+        assertEquals(SharedStateLogic.HistAction.SKIP, SharedStateLogic.histAction(film(100, 5, 90), localAt = null, removedAt = 200))
+        assertEquals(SharedStateLogic.HistAction.UPSERT, SharedStateLogic.histAction(film(300, 5, 90), localAt = null, removedAt = 200))
+        assertEquals(SharedStateLogic.HistAction.UPSERT, SharedStateLogic.histAction(film(300, 5, 90), localAt = 100, removedAt = 0))
+        assertEquals(SharedStateLogic.HistAction.SKIP, SharedStateLogic.histAction(film(100, 5, 90), localAt = 300, removedAt = 0))
+    }
+
+    @Test fun retraitDUnAutreAppareil_retireIci_saufRegardeDepuis_etJamaisUneChaine() {
+        val gone = film(200, 0, 0)
+        assertEquals(SharedStateLogic.HistAction.REMOVE, SharedStateLogic.histAction(gone, localAt = 100, removedAt = 0))
+        assertEquals(SharedStateLogic.HistAction.SKIP, SharedStateLogic.histAction(gone, localAt = 300, removedAt = 0))
+        assertEquals(SharedStateLogic.HistAction.SKIP, SharedStateLogic.histAction(gone, localAt = null, removedAt = 0))
+        assertEquals(SharedStateLogic.HistAction.UPSERT, SharedStateLogic.histAction(h("TVA", null), localAt = 100, removedAt = 0))
+    }
+
+    @Test fun baseRecreee_favorisNonAnnoncesRetires() {
+        val known = listOf(f("1"), f("2"), f("3")).associateBy { it.key }
+        assertTrue(SharedStateLogic.looksWiped(known, emptySet()))
+        assertFalse(SharedStateLogic.looksWiped(known, setOf(Triple("Principal", "LIVE", "1"))))
+        assertFalse(SharedStateLogic.looksWiped(listOf(f("1"), f("2"), f("3", on = false)).associateBy { it.key }, emptySet()))
+    }
+
     private fun f(r: String, on: Boolean = true, at: Long = 100) = SharedFav("Principal", "LIVE", r, on, at)
 
     @Test fun local_ajout_devientOnMaintenant() {

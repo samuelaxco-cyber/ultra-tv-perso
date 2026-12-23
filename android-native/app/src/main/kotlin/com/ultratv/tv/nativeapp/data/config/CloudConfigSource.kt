@@ -1,5 +1,7 @@
 package com.ultratv.tv.nativeapp.data.config
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,20 +19,32 @@ class CloudConfigSource @Inject constructor(
 ) {
     /** Jeton plus vieux que ça : on le fait tourner à la prochaine synchro. */
     private val rotateAfterDays = 90L
+    private val rotation = Mutex()
+
+    /**
+     * Jeton courant, tourné s'il est trop vieux. Une seule rotation à la fois : deux synchros simultanées en demandaient
+     * chacune une, et l'appareil pouvait garder le jeton que la seconde venait de remplacer (appairage perdu).
+     */
+    private suspend fun freshToken(workerBase: String): String = rotation.withLock {
+        val token = tokens.token() ?: throw NotPairedException()
+        if (tokens.ageDays() < rotateAfterDays) return@withLock token
+        try {
+            val (t, id) = client.rotate(workerBase, token)
+            tokens.save(t, id)
+            t
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            token   // une rotation ratée ne bloque pas la synchro : on réessaiera la fois suivante
+        }
+    }
 
     /**
      * @throws NotPairedException aucun jeton stocké
      * @throws TokenRejectedException le Worker a révoqué le jeton ; il est effacé localement
      */
     suspend fun fetch(workerBase: String): String {
-        var token = tokens.token() ?: throw NotPairedException()
-        if (tokens.ageDays() >= rotateAfterDays) {
-            // Une rotation ratée ne bloque pas la synchro : on réessaiera la fois suivante.
-            runCatching { client.rotate(workerBase, token) }.onSuccess { (t, id) ->
-                tokens.save(t, id)
-                token = t
-            }
-        }
+        val token = freshToken(workerBase)
         return try {
             client.fetchConfig(workerBase, token)
         } catch (e: TokenRejectedException) {
@@ -44,10 +58,7 @@ class CloudConfigSource @Inject constructor(
      * Sert à la synchro multi-appareils (lecture conditionnelle, envoi, retrait).
      */
     suspend fun <T> withToken(workerBase: String, block: suspend (token: String) -> T): T {
-        var token = tokens.token() ?: throw NotPairedException()
-        if (tokens.ageDays() >= rotateAfterDays) {
-            runCatching { client.rotate(workerBase, token) }.onSuccess { (t, id) -> tokens.save(t, id); token = t }
-        }
+        val token = freshToken(workerBase)
         return try {
             block(token)
         } catch (e: TokenRejectedException) {

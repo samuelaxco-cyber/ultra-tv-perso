@@ -83,7 +83,8 @@ object PerfTelemetry {
         coldStart.onFrame(r, now - (Process.getStartElapsedRealtime()), now - appCreateMs)?.let { RemoteLog.info(TAG, it) }
         if (r == null) return
         aggregator.record(r, ms, janky, slow)
-        if (stallGate.shouldReport(ms, now)) RemoteLog.warn(TAG, "perf stall ${ms}ms route=${PerfAggregator.normalize(r)}")
+        val sinceStart = now - Process.getStartElapsedRealtime()
+        if (stallGate.shouldReport(ms, now, sinceStart)) RemoteLog.warn(TAG, "perf stall ${ms}ms route=${PerfAggregator.normalize(r)} t+${sinceStart / 1000}s")
         if (now - lastCheck >= CHECK_EVERY_MS) {
             lastCheck = now
             refreshDisplayPeriod()

@@ -10,6 +10,7 @@ import com.ultratv.tv.nativeapp.RemoteLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -140,30 +141,46 @@ object UpdateChecker {
     suspend fun downloadAndInstall(ctx: Context, info: UpdateInfo, onProgress: (Float) -> Unit = {}) {
         single.withLock {
             withContext(Dispatchers.IO) {
-                val apk = fetchVerified(ctx, info, onProgress)
+                val job = coroutineContext
+                val apk = fetchVerified(ctx, info, { job.ensureActive() }, onProgress)
                 if (!sameSigner(ctx, apk)) throw SignatureMismatchException()
                 val dm = runCatching { fetchDm(info, apk) }
                     .onFailure { RemoteLog.warn(TAG, "dm skipped for ${info.tag}: ${it.message}") }.getOrNull()
+                job.ensureActive()   // « Plus tard » pressé pendant la vérification : l'installateur ne s'ouvre plus
                 if (dm == null || !UpdateInstaller.trySession(ctx, apk, dm)) installApk(ctx, apk)
             }
         }
     }
 
-    /** APK vérifié de cette version : réutilisé s'il l'est déjà, sinon téléchargé (une seconde tentative si corrompu). */
-    internal fun fetchVerified(ctx: Context, info: UpdateInfo, onProgress: (Float) -> Unit = {}): File =
-        verifiedApk(ctx, info) ?: runCatching { downloadAndVerify(ctx, info, onProgress) }
+    /**
+     * APK vérifié de cette version : réutilisé s'il l'est déjà, sinon téléchargé (une seconde tentative si corrompu ou
+     * coupé). [active] lève une annulation quand l'utilisateur renonce : ni la suite du téléchargement, ni la reprise.
+     */
+    internal fun fetchVerified(ctx: Context, info: UpdateInfo, active: () -> Unit = {}, onProgress: (Float) -> Unit = {}): File =
+        verifiedApk(ctx, info) ?: runCatching { downloadAndVerify(ctx, info, active, onProgress) }
             .getOrElse { first ->
+                if (first is kotlinx.coroutines.CancellationException) throw first
+                active()
                 RemoteLog.warn(TAG, "retrying download for ${info.tag}: ${first.message}")
-                downloadAndVerify(ctx, info, onProgress)
+                downloadAndVerify(ctx, info, active, onProgress)
             }
 
-    /** Pour les tests : même verrou que downloadAndInstall, sans signature ni installation. */
+    /** Télécharge et vérifie sans installer : l'appelant choisit le moment (jamais pendant une lecture). */
     internal suspend fun fetchVerifiedLocked(ctx: Context, info: UpdateInfo): File =
-        single.withLock { withContext(Dispatchers.IO) { fetchVerified(ctx, info) } }
+        single.withLock { withContext(Dispatchers.IO) { val job = coroutineContext; fetchVerified(ctx, info, { job.ensureActive() }) } }
 
-    private fun downloadAndVerify(ctx: Context, info: UpdateInfo, onProgress: (Float) -> Unit): File {
-        val apk = downloadApk(ctx, info, onProgress)
-        verifyChecksum(apk, info)
+    /** APK de la version qui tourne déjà : inutile (60 Mo rendus à une box presque pleine). */
+    suspend fun deleteInstalled(ctx: Context) = withContext(Dispatchers.IO) {
+        File(ctx.filesDir, "updates").listFiles()?.filter { it.name.startsWith("ultra-tv-${BuildConfig.VERSION_NAME}.") }?.forEach { it.delete() }
+        Unit
+    }
+
+    private fun downloadAndVerify(ctx: Context, info: UpdateInfo, active: () -> Unit, onProgress: (Float) -> Unit): File {
+        // Empreinte lue AVANT : illisible, elle faisait jeter un APK complet de 60 Mo.
+        val expected = expectedDigest(info)
+        active()
+        val apk = downloadApk(ctx, info, active, onProgress)
+        verifyChecksum(apk, info, expected)
         File(apk.path + ".ok").writeText(sha256Hex(apk))
         return apk
     }
@@ -184,23 +201,22 @@ object UpdateChecker {
      * altéré, pas contre une release entièrement compromise : seule la signature de
      * l'APK (vérifiée par Android à l'installation) couvre ce cas.
      */
-    private fun verifyChecksum(apk: File, info: UpdateInfo) {
+    private fun expectedDigest(info: UpdateInfo): String {
         val url = info.sumsUrl ?: info.sha256Url
         if (url.isNullOrBlank()) {
-            apk.delete()
             RemoteLog.error(TAG, "no sha256 asset for ${info.tag}; install refused")
             error("no SHA-256 published for ${info.tag} — install refused")
         }
-        val expected = runCatching {
+        return runCatching {
             http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
                 check(resp.isSuccessful) { "sha256 fetch ${resp.code}" }
                 val text = resp.body?.string().orEmpty()
                 if (info.sumsUrl != null) UpdateAssets.digestFor(text, info.apkName) else parseExpectedDigest(text)
             }
-        }.getOrElse {
-            apk.delete()
-            error("checksum download failed for ${info.tag}: ${it.message}")
-        }
+        }.getOrElse { error("checksum download failed for ${info.tag}: ${it.message}") }
+    }
+
+    private fun verifyChecksum(apk: File, info: UpdateInfo, expected: String) {
         val actual = sha256Hex(apk)
         if (!digestMatches(expected, actual)) {
             apk.delete()
@@ -255,7 +271,7 @@ object UpdateChecker {
         md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun downloadApk(ctx: Context, info: UpdateInfo, onProgress: (Float) -> Unit): File {
+    private fun downloadApk(ctx: Context, info: UpdateInfo, active: () -> Unit, onProgress: (Float) -> Unit): File {
         val dir = File(ctx.filesDir, "updates").apply { mkdirs() }
         val out = File(dir, "ultra-tv-${info.versionName}.apk")
         // Anciennes versions supprimées (pas celle-ci : un autre appel peut l'avoir déjà vérifiée).
@@ -263,18 +279,23 @@ object UpdateChecker {
         dir.listFiles()?.filter { !it.name.startsWith(stem) }?.forEach { it.delete() }
         // Écriture dans un fichier temporaire, renommé seulement une fois complet : jamais d'APK à moitié écrit.
         val part = File(dir, out.name + ".part")
-        part.delete(); out.delete(); File(out.path + ".ok").delete()
-        val req = Request.Builder().url(info.apkUrl).build()
+        out.delete(); File(out.path + ".ok").delete()
+        // Reprise là où le téléchargement s'est arrêté (Wi-Fi faible, appli fermée) ; l'empreinte finale couvre le tout.
+        val have = part.length()
+        val req = Request.Builder().url(info.apkUrl).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
         http.newCall(req).execute().use { resp ->
+            if (resp.code == 416) part.delete()   // morceau inutilisable : la tentative suivante repart de zéro
             check(resp.isSuccessful) { "download failed ${resp.code}" }
             val body = resp.body ?: error("empty body")
-            val expectedLength = body.contentLength()
+            val resumed = resp.code == 206
+            val expectedLength = body.contentLength().let { if (it > 0 && resumed) it + have else it }
             val total = expectedLength.coerceAtLeast(1L)
             body.byteStream().use { input ->
-                part.outputStream().use { output ->
+                java.io.FileOutputStream(part, resumed).use { output ->
                     val buf = ByteArray(64 * 1024)
-                    var sent = 0L
+                    var sent = if (resumed) have else 0L
                     while (true) {
+                        active()
                         val n = input.read(buf)
                         if (n <= 0) break
                         output.write(buf, 0, n)
@@ -284,7 +305,7 @@ object UpdateChecker {
                 }
             }
             if (expectedLength > 0 && part.length() != expectedLength) {
-                part.delete()
+                if (part.length() > expectedLength) part.delete()
                 error("download incomplete: ${part.length()}/$expectedLength bytes")
             }
         }

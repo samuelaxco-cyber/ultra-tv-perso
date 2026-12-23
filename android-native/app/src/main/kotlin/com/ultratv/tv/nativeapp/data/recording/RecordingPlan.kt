@@ -31,6 +31,9 @@ object RecordingPlan {
      */
     fun canRecordAlongside(busy: Int, maxConnections: Int): Boolean = busy < maxConnections.coerceAtLeast(1)
 
+    /** Attente avant de rouvrir un direct coupé : 2 s, puis de plus en plus (15 s au plus) tant que rien n'arrive. */
+    fun liveRetryDelayMs(emptyTries: Int): Long = (2_000L * (emptyTries.coerceAtLeast(0) + 1)).coerceAtMost(15_000L)
+
     /** Fenêtre réellement enregistrée : un peu avant et après pour absorber les écarts de guide. */
     fun paddedWindow(startMs: Long, endMs: Long): Pair<Long, Long> = (startMs - PAD_BEFORE_MS) to (endMs + PAD_AFTER_MS)
 }

@@ -172,6 +172,9 @@ fun HomeScreen(
     // Notes IMDb / RT et synopsis de repli : State NON déballé ici, lu seulement par les pastilles et le synopsis du hero.
     val heroExtras = vm.heroExtras.collectAsStateWithLifecycle()
     val rows by vm.rows.collectAsStateWithLifecycle()
+    // Premières rangées à l'écran : feu vert aux tâches de fond du démarrage (voir StartupNav.homeReady).
+    val drawn = rows.resume.isNotEmpty() || rows.latestMovies.isNotEmpty() || rows.channels.isNotEmpty()
+    LaunchedEffect(drawn) { if (drawn) { androidx.compose.runtime.withFrameNanos { }; com.ultratv.tv.nativeapp.StartupNav.homeReady.value = true } }
     // Lecture DIFFÉRÉE : seul l'encart de chargement lit le pourcentage (State non déballé ici), l'écran entier
     // n'est plus recomposé à chaque pour-cent de synchro.
     val syncPct = vm.syncPercent.collectAsStateWithLifecycle()

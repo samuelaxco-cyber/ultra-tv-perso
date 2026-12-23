@@ -123,6 +123,17 @@ fun onePerWork(history: List<WatchHistoryEntity>, tmdbId: (WatchHistoryEntity) -
     }
 }
 
+/** Même film, ou épisodes de la même série (nom nettoyé, ou même fiche série). */
+fun sameWork(a: WatchHistoryEntity, b: WatchHistoryEntity): Boolean {
+    if (a.kind != b.kind) return false
+    if (a.kind == "EPISODE" && a.providerId == b.providerId && a.parentRemoteId != null && a.parentRemoteId == b.parentRemoteId) return true
+    fun name(h: WatchHistoryEntity): String {
+        val t = com.ultratv.tv.nativeapp.data.repo.TitleCleaner.historyTitle(h.title)
+        return (if (h.kind == "EPISODE") t.substringBefore(" · ") else t).trim().lowercase()
+    }
+    return name(a).let { it.isNotEmpty() && it == name(b) }
+}
+
 /** Index de la liste Trakt affichée par cette rangée (0..4), ou -1. */
 val HomeSectionId.traktListIndex: Int get() = TRAKT_LIST_SECTIONS.indexOf(this)
 
@@ -456,7 +467,7 @@ internal fun heroSwipeStep(dx: Float, rtl: Boolean, threshold: Float): Int? {
 }
 
 /** Les notes combinées attendent que l'accueil soit affiché et utilisable. */
-const val RATINGS_START_MS = 10_000L
+const val RATINGS_START_MS = 60_000L
 /** Silence de la télécommande exigé avant de lancer un chargement réseau de confort (notes, logos, calendrier TVmaze). */
 const val BACKGROUND_QUIET_MS = 1_200L
 /** Attente maximale de ce silence : un utilisateur qui navigue sans arrêt ne bloque pas indéfiniment les compléments. */

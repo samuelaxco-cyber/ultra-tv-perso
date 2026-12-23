@@ -101,8 +101,8 @@ class TraktLibraryRepository(
             if (_library.value.linked) return
             val env = withContext(Dispatchers.IO) { store.readLibrary() } ?: return
             try {
-                val o = JSONObject(env)
-                val lib = TraktLibrary.parse(o.getString("body"))
+                val o = withContext(Dispatchers.Default) { JSONObject(env) }
+                val lib = withContext(Dispatchers.Default) { TraktLibrary.parse(o.getString("body")) }
                 if (!lib.linked) return
                 _library.value = lib
                 TrackingService.active = lib.service
@@ -132,7 +132,7 @@ class TraktLibraryRepository(
             }
             try {
                 val body = source.fetch(lang)
-                val lib = body?.let { TraktLibrary.parse(it) }
+                val lib = body?.let { withContext(Dispatchers.Default) { TraktLibrary.parse(it) } }
                 if (lib == null) { lastFailAt = now; return }
                 _library.value = lib
                 if (lib.linked) TrackingService.active = lib.service

@@ -66,14 +66,25 @@ class RatingRanking(
         applyLock.withLock {
             val key = "$pid:$kind"
             val version = client.version(kind); val catalog = stamp(pid); val now = clock()
-            val last = applied[key]
+            val last = applied[key] ?: restore(key, now)
             if (last != null && last.version == version && last.catalog == catalog) return@withLock 0
             // Même catalogue : seulement les notes arrivées depuis (une minute de marge). Catalogue neuf ou premier passage : tout.
             val since = if (last != null && last.catalog == catalog && now >= last.at) last.at - 60_000L else 0L
             val n = if (kind == "MOVIE") dao.applyMovies(pid, since) else dao.applySeries(pid, since)
             applied[key] = Applied(version, catalog, now)
+            store.edit().putString("applied_$key", "${com.ultratv.tv.nativeapp.BuildConfig.VERSION_CODE}:$catalog:$now").apply()
             n
         }
+    }
+
+    /**
+     * Dernier report d'un lancement précédent : sans lui, chaque démarrage reparcourait tout le catalogue (des dizaines de
+     * milliers de titres sur une box lente). Version de notes à -1 : les notes arrivées depuis sont toujours reprises.
+     * Nouvelle version de l'appli : tout est recalculé une fois (les règles de classement ont pu changer).
+     */
+    private fun restore(key: String, now: Long): Applied? {
+        val (app, catalog, at) = store.getString("applied_$key", null)?.split(':')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 3 } ?: return null
+        return if (app != com.ultratv.tv.nativeapp.BuildConfig.VERSION_CODE.toLong() || at > now) null else Applied(-1L, catalog, at)
     }
 
     /** Lance (ou laisse continuer) la lecture des notes de cette source ; [kind] = le type que l'on regarde passe d'abord. */
