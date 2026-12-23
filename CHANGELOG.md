@@ -4,6 +4,51 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.68] — 2026-12-23 (Android, serveur) — Révision complète : plus fluide, plus fiable, meilleure image et meilleur son
+
+### Fluidité
+- L'APK publié n'est plus une version de débogage : Android optimise maintenant son code. Même appli, mêmes données, mise à jour par-dessus.
+- Démarrage : les tâches de fond attendent que l'accueil soit affiché, et le classement par note n'est plus recalculé à chaque ouverture.
+- Accueil : le bandeau change de titre sans redessiner toutes les rangées. Polices plus légères.
+- Fiche d'une série et lecteur : moins de travail à l'écran quand on se déplace.
+
+### Lecture
+- Film ou épisode coupé : la lecture reprend où elle était, au lieu de repartir du début.
+- Écran d'erreur : la lecture repart seule quand le réseau revient ; un direct est aussi réessayé, de plus en plus rarement (30 s à 5 min), et deux fois seulement si le fournisseur refuse.
+- Accueil appuyé pendant l'ouverture d'une chaîne : plus de son en arrière-plan ; au retour, c'est la chaîne demandée qui s'ouvre.
+- Direct sans son : essai de l'audio du système, puis image seule avec un avis à l'écran.
+- Films 4K : tampon plus grand, moins d'arrêts. « Revenir en automatique » permet de nouveau la 4K sur Fire TV Stick 4K.
+- Piste audio : à langue égale, la meilleure est choisie (5.1 avant stéréo), jamais l'audiodescription ni un commentaire.
+- Fréquence d'image des films MKV mieux reconnue (24 images par seconde).
+- Appli quittée pendant un direct : la connexion du fournisseur est libérée pour l'autre appareil.
+
+### Données
+- « Retirer » dans « Continuer à regarder » : appui long, sur TV et téléphone. Le titre ne revient plus après la synchronisation.
+- Enregistrements : une coupure ne termine plus l'enregistrement, il continue jusqu'à l'heure prévue, sans passage en double.
+- Sauvegarde : tous les profils et tout l'historique sont inclus ; sur un appareil neuf, les profils sont recréés avec leur code et leur mode Enfants. Une restauration garde la progression la plus récente.
+- Favoris protégés si la base locale est recréée ou une source ajoutée de nouveau ; retirer tous ses favoris reste possible.
+- Une liste reçue incomplète n'efface plus des titres du catalogue.
+- Mise à jour de l'appli : le téléchargement reprend après une coupure et ne s'ouvre jamais pendant une lecture.
+
+### Interface
+- Accueil : le bandeau se fond dans l'image et défile aussi sur Fire TV ; textes plus grands sur les cartes.
+- Films et Séries : titre complet sur les affiches manquantes, rangées jusqu'au bord de l'écran.
+
+### Serveur
+- Trakt et Simkl restent reliés pendant une panne de leur service.
+- Délai maximal sur tous les services extérieurs ; un appareil ne perd plus son lien si la réponse se perd.
+- Création de compte fermée sur le serveur personnel (`SIGNUP = "off"`).
+
+### In English
+- The published APK is no longer a debug build: Android now optimizes its code. Same app, same data, installs over the previous version.
+- Faster startup and smoother home screen.
+- Playback resumes at the right position after a drop, and restarts by itself when the network returns.
+- Larger buffer for 4K movies, better default audio track, better frame rate detection for MKV files.
+- Live channels with broken audio: system audio decoder, then video only with an on-screen notice.
+- "Remove" in Continue watching (long press), and removed titles no longer come back after sync.
+- Recordings survive stream drops; backups include every profile; app updates resume after a network cut.
+- Server: Trakt and Simkl links survive outages, timeouts everywhere, sign-up closed on the personal server.
+
 ## [1.5.67] — 2026-12-20 (Android) — Direct sans son : autre piste audio, puis image seule
 
 ### Corrigé
