@@ -39,12 +39,13 @@ import { fanartProxy, tvmazeProxy, sportsTeamProxy } from "./extmeta.js";
 import { sportsDayProxy, sportsLeagueProxy, sportsMatchProxy } from "./sportsdata.js";
 import { subtitlesSearch, subtitlesDownload, osLogin } from "./subtitles.js";
 import { sanitizeText, sanitizeLog } from "./sanitize.js";
+import { timedFetch } from "./timedfetch.js";
 import { recordEvent, recordEvents, anonTouch as anonTouchD1, purgeTelemetry, touchDeviceActivity, deviceActivity, withActivity, platformOf, modelOf, ANON_PLATFORMS } from "./telemetry.js";
 import { anonQuery, eventsQuery, parseListParams, paginate, sortRows, filterAccounts, filterDevices, flattenDevices, countBy, ANON_SORTS, EVENT_SORTS, ACCOUNT_SORTS, DEVICE_SORTS, DAY_MS } from "./admin.js";
 import { queryAnon, anonFacets, anonOverview, countEvents, queryEvents, eventFacets } from "./telemetryq.js";
 import { overviewPage, accountsPage, anonPage, devicesPage, eventsAdminPage, alertsPage } from "./adminui.js";
 import {
-  TRAKT_STATE_TTL_S, pkcePair, authorizeUrl, exchangeCode, refreshTokens, traktUsername, revokeToken,
+  TRAKT_STATE_TTL_S, pkcePair, authorizeUrl, exchangeCode, refreshTokens, traktUsername, revokeToken, TRAKT_REFRESH_MARGIN_MS,
   parseScrobble, resolveTmdb, traktScrobbleBody, sendScrobble, scrobbleStalesLibrary,
   parseWatchlist, parseHistory, parseRating, traktWriteRequest, sendSync,
 } from "./trakt.js";
@@ -325,6 +326,8 @@ async function route(req, env, ctx) {
   }
   if (path === "/login" && m === "GET") { const n = nonce(); return loginPage(n, url.searchParams.get("e"), safeNext(url.searchParams.get("next")), { lang: siteLangOf(req, url), url: req.url }); }
   if (path === "/login" && m === "POST") return doLogin(req, env);
+  // Serveur personnel (SIGNUP = "off") : personne d'autre ne crée de compte ; la page mène à la connexion.
+  if (path === "/signup" && env.SIGNUP === "off") return m === "GET" || m === "HEAD" ? redirect("/login") : new Response("Forbidden", { status: 403 });
   if (path === "/signup" && m === "GET") { const n = nonce(); return signupPage(n, url.searchParams.get("e"), safeNext(url.searchParams.get("next")), { lang: siteLangOf(req, url), url: req.url }); }
   if (path === "/signup" && m === "POST") return doSignup(req, env);
 
@@ -444,7 +447,7 @@ async function route(req, env, ctx) {
     // Révocation chez Simkl (un seul appel, jamais bloquante : l'échec est ignoré).
     if (acct.simklEnc && simklEnabled(env)) {
       const t = await decryptJson(keysFromEnv(env), acct.simklEnc, acct.login).catch(() => null);
-      if (t && typeof t.access === "string") await simklRevoke(env.SIMKL_CLIENT_ID, t.access, fetch, appVersionOf(req.headers.get("x-ultra-version"))).catch(() => {});
+      if (t && typeof t.access === "string") await simklRevoke(env.SIMKL_CLIENT_ID, t.access, timedFetch, appVersionOf(req.headers.get("x-ultra-version"))).catch(() => {});
     }
     delete acct.simklEnc;
     delete acct.simkl;
@@ -1193,7 +1196,7 @@ async function simklFinish(req, env, url) {
   let st = null;
   try { st = raw ? JSON.parse(raw) : null; } catch { st = null; }
   if (!st || typeof st.login !== "string" || !code || code.length > 512 || !simklEnabled(env)) return simklDone("e=simkl");
-  const t = await simklExchangeCode(env.SIMKL_CLIENT_ID, env.SIMKL_CLIENT_SECRET, simklRedirect(url), code, fetch, st?.verifier || null);
+  const t = await simklExchangeCode(env.SIMKL_CLIENT_ID, env.SIMKL_CLIENT_SECRET, simklRedirect(url), code, timedFetch, st?.verifier || null);
   if (t.error) return simklDone("e=simkl");
   const user = await simklUsername(env.SIMKL_CLIENT_ID, t.access);
   return withAccountLock(env, st.login, async (acct) => {
@@ -1208,9 +1211,16 @@ async function simklFinish(req, env, url) {
   });
 }
 
+/** Jeton de suivi illisible pour l'instant (service en panne, compte occupé) : le lien existe toujours, il faut réessayer. */
+const TOKEN_LATER = false;
+
+/** Résultat d'un renouvellement sous verrou : un jeton (texte), null (plus relié) ou [TOKEN_LATER] (réponse « occupé » du verrou). */
+const tokenOrLater = (v) => (v === null || typeof v === "string" ? v : TOKEN_LATER);
+
 /**
- * Jeton d'accès Simkl valide pour le compte (renouvelé sous verrou s'il expire dans moins d'un jour), ou null (non relié,
- * révoqué, ancien enregistrement sans jeton de renouvellement). force : renouvellement immédiat (après un 401).
+ * Jeton d'accès Simkl valide pour le compte (renouvelé sous verrou s'il expire dans moins d'un jour), null (non relié,
+ * révoqué, ancien enregistrement sans jeton de renouvellement) ou TOKEN_LATER (panne passagère, rien n'est oublié).
+ * force : renouvellement immédiat (après un 401).
  */
 async function simklAccess(env, login, force = false) {
   const keys = keysFromEnv(env);
@@ -1220,7 +1230,7 @@ async function simklAccess(env, login, force = false) {
   if (!t0 || typeof t0.access !== "string") return null;
   const fresh = (t) => typeof t.exp === "number" && t.exp - Date.now() > SIMKL_REFRESH_MARGIN_MS;
   if (!force && fresh(t0)) return t0.access;
-  return withAccountLock(env, login, async (acct) => {
+  return tokenOrLater(await withAccountLock(env, login, async (acct) => {
     if (!acct.simklEnc) return null;
     const cur = await decryptJson(keys, acct.simklEnc, login).catch(() => null);
     if (!cur || typeof cur.access !== "string") return null;
@@ -1241,11 +1251,11 @@ async function simklAccess(env, login, force = false) {
       return null;
     }
     // Panne passagère : le jeton actuel sert encore s'il n'est pas expiré (sauf renouvellement forcé après un 401).
-    if (nt.error) return !force && typeof cur.exp === "number" && cur.exp > Date.now() ? cur.access : null;
+    if (nt.error) return !force && typeof cur.exp === "number" && cur.exp > Date.now() ? cur.access : TOKEN_LATER;
     acct.simklEnc = await encryptJson(keys, { access: nt.access, refresh: nt.refresh, exp: nt.exp }, login);
     await putAccount(env, acct);
     return nt.access;
-  });
+  }));
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1253,15 +1263,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /**
  * Appel Simkl avec jeton : fn(access) renvoie le résultat, ou "unauthorized" (ou lève { unauthorized }).
  * Sur un 401 : un renouvellement puis une seule nouvelle tentative (espacée d'1 s, limite de 1 POST/s par utilisateur) ;
- * si le renouvellement échoue ou si le refus persiste, le jeton est oublié. → { linked: false } ou { r }.
+ * si le renouvellement est refusé ou si le refus persiste, le jeton est oublié. → { linked: false }, { r }, ou
+ * { r: "upstream", later: true } quand Simkl ou le compte est momentanément injoignable (le lien est gardé).
  */
 async function simklAuthed(env, login, fn, { post = false } = {}) {
   const run = async (access) => { try { return await fn(access); } catch (e) { if (e && e.unauthorized) return "unauthorized"; throw e; } };
   let access = await simklAccess(env, login);
+  if (access === TOKEN_LATER) return { r: "upstream", later: true };
   if (!access) return { linked: false };
   let r = await run(access);
   if (r === "unauthorized") {
     access = await simklAccess(env, login, true);
+    if (access === TOKEN_LATER) return { r: "upstream", later: true };
     if (access) {
       if (post) await sleep(1000);
       r = await run(access);
@@ -1304,20 +1317,23 @@ async function deviceTracking(req, env, method) {
   });
 }
 
-/** Jeton d'accès Trakt valide pour le compte (renouvelé sous verrou si besoin), ou null (non relié / révoqué). */
+/**
+ * Jeton d'accès Trakt valide pour le compte (renouvelé sous verrou si besoin), null (non relié / révoqué) ou TOKEN_LATER
+ * (panne passagère de Trakt ou compte occupé : le lien est gardé, l'appareil réessaiera).
+ */
 async function traktAccess(env, login, redirectUri, force = false) {
   const keys = keysFromEnv(env);
   const acct0 = await getAccount(env, login);
   if (!acct0 || !acct0.traktEnc) return null;
   const t0 = await decryptJson(keys, acct0.traktEnc, login).catch(() => null);
   if (!t0) return null;
-  if (!force && t0.expiresAt - Date.now() > 86_400_000) return t0.access;
-  return withAccountLock(env, login, async (acct) => {
+  if (!force && t0.expiresAt - Date.now() > TRAKT_REFRESH_MARGIN_MS) return t0.access;
+  return tokenOrLater(await withAccountLock(env, login, async (acct) => {
     if (!acct.traktEnc) return null;
     const cur = await decryptJson(keys, acct.traktEnc, login).catch(() => null);
     if (!cur) return null;
     // Un autre appareil l'a déjà renouvelé pendant l'attente du verrou.
-    if (cur.access !== t0.access && cur.expiresAt - Date.now() > 86_400_000) return cur.access;
+    if (cur.access !== t0.access && cur.expiresAt - Date.now() > TRAKT_REFRESH_MARGIN_MS) return cur.access;
     const nt = await refreshTokens(env.TRAKT_CLIENT_ID, redirectUri, cur.refresh);
     if (nt.error === "revoked") {
       // Accès retiré chez Trakt : on oublie les jetons, l'espace client propose de reconnecter.
@@ -1326,11 +1342,11 @@ async function traktAccess(env, login, redirectUri, force = false) {
       await putAccount(env, acct);
       return null;
     }
-    if (nt.error) return force ? null : cur.access;
+    if (nt.error) return force ? TOKEN_LATER : cur.access;
     acct.traktEnc = await encryptJson(keys, nt, login);
     await putAccount(env, acct);
     return nt.access;
-  });
+  }));
 }
 
 async function deviceTraktScrobble(req, env) {
@@ -1349,7 +1365,7 @@ async function deviceTraktScrobble(req, env) {
     const payload = simklScrobbleBody(s, tmdb);
     if (!payload) return json({ linked: true, matched: false });
     const ver = appVersionOf(req.headers.get("x-ultra-version"));
-    const sent = await simklAuthed(env, auth.acct.login, (access) => simklSend(env.SIMKL_CLIENT_ID, access, `/scrobble/${s.action}`, payload, fetch, ver), { post: true });
+    const sent = await simklAuthed(env, auth.acct.login, (access) => simklSend(env.SIMKL_CLIENT_ID, access, `/scrobble/${s.action}`, payload, timedFetch, ver), { post: true });
     if (!("r" in sent)) return json({ linked: false });
     const r = sent.r;
     if (r === "ok" && s.action === "stop" && s.progress >= 80) await forgetTraktLibrary(env, auth.acct.login);
@@ -1359,16 +1375,21 @@ async function deviceTraktScrobble(req, env) {
   if (!payload) { console.log(JSON.stringify({ trakt: "scrobble", unmatched: s.kind })); return json({ linked: true, matched: false }); }
   const redirectUri = traktRedirect(new URL(req.url));
   let access = await traktAccess(env, auth.acct.login, redirectUri);
+  if (access === TOKEN_LATER) return json({ linked: true, matched: true, ok: false });
   if (!access) return json({ linked: false });
   let r = await sendScrobble(env.TRAKT_CLIENT_ID, access, s.action, payload);
   if (r === "unauthorized") {
     access = await traktAccess(env, auth.acct.login, redirectUri, true);
+    if (access === TOKEN_LATER) return json({ linked: true, matched: true, ok: false });
     if (!access) return json({ linked: false });
     r = await sendScrobble(env.TRAKT_CLIENT_ID, access, s.action, payload);
   }
   if (scrobbleStalesLibrary(s.action, r)) await forgetTraktLibrary(env, auth.acct.login);
   return json({ linked: true, matched: r !== "unmatched", ok: r === "ok" });
 }
+
+/** Écriture impossible pour l'instant, lien gardé : l'appareil la remet dans sa file. */
+const trackerLater = () => json({ linked: true, matched: true, ok: false, error: "upstream" }, 502);
 
 const TRAKT_PARSERS = { watchlist: parseWatchlist, history: parseHistory, rating: parseRating };
 
@@ -1396,7 +1417,7 @@ async function deviceTraktWrite(req, env, kind) {
     // Simkl n'a pas de retrait de la watchlist : réponse explicite plutôt qu'un faux succès.
     if (!req2) return json({ linked: true, matched: true, ok: false, error: "unsupported", tmdb });
     const ver = appVersionOf(req.headers.get("x-ultra-version"));
-    const sent = await simklAuthed(env, auth.acct.login, (access) => simklSend(env.SIMKL_CLIENT_ID, access, req2.path, req2.body, fetch, ver), { post: true });
+    const sent = await simklAuthed(env, auth.acct.login, (access) => simklSend(env.SIMKL_CLIENT_ID, access, req2.path, req2.body, timedFetch, ver), { post: true });
     if (!("r" in sent)) return json({ linked: false });
     const r = sent.r;
     if (r === "ok") await forgetTraktLibrary(env, auth.acct.login);
@@ -1406,10 +1427,12 @@ async function deviceTraktWrite(req, env, kind) {
   const { path, body: payload } = traktWriteRequest(kind, p, tmdb);
   const redirectUri = traktRedirect(new URL(req.url));
   let access = await traktAccess(env, auth.acct.login, redirectUri);
+  if (access === TOKEN_LATER) return trackerLater();
   if (!access) return json({ linked: false });
   let r = await sendSync(env.TRAKT_CLIENT_ID, access, path, payload);
   if (r === "unauthorized") {
     access = await traktAccess(env, auth.acct.login, redirectUri, true);
+    if (access === TOKEN_LATER) return trackerLater();
     if (!access) return json({ linked: false });
     r = await sendSync(env.TRAKT_CLIENT_ID, access, path, payload);
   }
@@ -1463,18 +1486,21 @@ async function buildTraktLibrary(env, login, lang, redirectUri, svc = "trakt", v
   let lib;
   if (svc === "simkl") {
     try {
-      const got = await simklAuthed(env, login, (access) => fetchSimklLibrary(env.SIMKL_CLIENT_ID, access, fetch, ver));
+      const got = await simklAuthed(env, login, (access) => fetchSimklLibrary(env.SIMKL_CLIENT_ID, access, timedFetch, ver));
       if (!("r" in got)) return { status: 200, body: { linked: false } };
+      if (got.later) return { status: 502, body: { error: "upstream" } };
       lib = got.r;
     } catch { return { status: 502, body: { error: "upstream" } }; }
   } else {
     let access = await traktAccess(env, login, redirectUri);
+    if (access === TOKEN_LATER) return { status: 502, body: { error: "upstream" } };
     if (!access) return { status: 200, body: { linked: false } };
     try {
       lib = await fetchTraktLibrary(env.TRAKT_CLIENT_ID, access);
     } catch (e) {
       if (!e.unauthorized) return { status: 502, body: { error: "upstream" } };
       access = await traktAccess(env, login, redirectUri, true);
+      if (access === TOKEN_LATER) return { status: 502, body: { error: "upstream" } };
       if (!access) return { status: 200, body: { linked: false } };
       try { lib = await fetchTraktLibrary(env.TRAKT_CLIENT_ID, access); } catch { return { status: 502, body: { error: "upstream" } }; }
     }
@@ -1928,7 +1954,7 @@ async function deviceRotate(req, env) {
   return withAccountLock(env, auth.acct.login, async (acct) => {
     const dev = acct.devices?.find((d) => d.id === auth.device.id);
     if (!dev) return json({ error: "unauthorized" }, 401);
-    const token = await rotateDevice(env, acct, dev);
+    const token = await rotateDevice(env, acct, dev, auth.hash);
     return json({ token, deviceId: auth.device.id });
   });
 }

@@ -4,6 +4,8 @@
 //   TheSportsDB  écusson et compétition d'une équipe (cartes Sport) — clé publique gratuite « 123 » ou SPORTSDB_API_KEY.
 // Rien d'identifiant n'est transmis : seulement un identifiant de titre (TMDB, TheTVDB, IMDb) ou un nom d'équipe.
 
+import { timedFetch } from "./timedfetch.js";
+
 const json = (body, status = 200, maxAge = 0) => new Response(JSON.stringify(body), {
   status,
   headers: { "content-type": "application/json", "cache-control": maxAge > 0 ? `public, max-age=${maxAge}` : "no-store" },
@@ -19,7 +21,9 @@ async function cached(cache, key, ttl, produce) {
   const req = new Request(`https://extmeta.cache/${key}`);
   const hit = cache ? await cache.match(req) : undefined;
   if (hit) return hit;
-  const res = await produce();
+  let res;
+  // Réseau coupé ou délai dépassé : 502 (l'appli réessaie), pas une erreur interne.
+  try { res = await produce(); } catch { return json({ error: "upstream" }, 502); }
   if (res.status === 200 && cache) {
     const copy = new Response(res.clone().body, { status: 200, headers: { "content-type": "application/json", "cache-control": `public, max-age=${ttl}` } });
     await cache.put(req, copy);
@@ -54,7 +58,7 @@ export function reduceFanart(kind, body, lang) {
 }
 
 /** /api/fanart/movie/{tmdbId} ou /api/fanart/tv/{tvdbId}?lang=fr */
-export async function fanartProxy(rest, searchParams, env, { fetchFn = fetch, cache = globalThis.caches?.default } = {}) {
+export async function fanartProxy(rest, searchParams, env, { fetchFn = timedFetch, cache = globalThis.caches?.default } = {}) {
   const m = rest.match(/^(movie|tv)\/([0-9]+)$/);
   if (!m || !ID.test(m[2])) return json({ error: "not_allowed" }, 404);
   const lang = LANG.test(searchParams.get("lang") || "") ? searchParams.get("lang") : "en";
@@ -98,7 +102,7 @@ export function reduceShow(s) {
 }
 
 /** /api/tvmaze/show?imdb=tt0944947 ou ?tvdb=121361 */
-export async function tvmazeProxy(searchParams, env, { fetchFn = fetch, cache = globalThis.caches?.default } = {}) {
+export async function tvmazeProxy(searchParams, env, { fetchFn = timedFetch, cache = globalThis.caches?.default } = {}) {
   const imdb = searchParams.get("imdb");
   const tvdb = searchParams.get("tvdb");
   let q;
@@ -135,7 +139,7 @@ export function reduceTeam(t) {
 }
 
 /** /api/sports/team?name=Paris%20SG → écusson et compétition (null si inconnue). */
-export async function sportsTeamProxy(searchParams, env, { fetchFn = fetch, cache = globalThis.caches?.default } = {}) {
+export async function sportsTeamProxy(searchParams, env, { fetchFn = timedFetch, cache = globalThis.caches?.default } = {}) {
   const name = (searchParams.get("name") || "").trim();
   if (!TEAM.test(name)) return json({ error: "not_allowed" }, 404);
   const key = env.SPORTSDB_API_KEY || "123";

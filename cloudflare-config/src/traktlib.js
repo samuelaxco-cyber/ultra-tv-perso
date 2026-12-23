@@ -8,6 +8,8 @@
 // Chaque titre porte ses clés de rapprochement (`keys`, voir matchKey) : titre Trakt (anglais), titre localisé et
 // titre original TMDB. L'appareil n'affiche que ce que SA playlist contient (rapprochement titre + année).
 
+import { timedFetch } from "./timedfetch.js";
+
 const TRAKT_API = "https://api.trakt.tv";
 const TMDB_API = "https://api.themoviedb.org/3/";
 const USER_AGENT = "UltraTV/1.0";
@@ -77,7 +79,7 @@ const apiHeaders = (clientId, access) => ({
 
 async function traktGet(clientId, access, path, fetchFn) {
   const r = await fetchFn(`${TRAKT_API}${path}`, { headers: apiHeaders(clientId, access), redirect: "manual" });
-  if (r.status === 401 || r.status === 403) throw Object.assign(new Error("unauthorized"), { unauthorized: true });
+  if (r.status === 401) throw Object.assign(new Error("unauthorized"), { unauthorized: true });
   if (r.status !== 200) throw Object.assign(new Error(`trakt ${r.status}`), { status: r.status });
   const d = await r.json();
   return Array.isArray(d) ? d : [];
@@ -113,7 +115,7 @@ const listItemOf = (x) => (x?.type === "movie" && x.movie ? item("movie", x.movi
  * Lit Trakt (20 appels en parallèle, puis les éléments des listes personnelles) → données brutes normalisées.
  * Un appel en échec (autre qu'un refus d'accès) laisse simplement sa liste vide.
  */
-export async function fetchTraktLibrary(clientId, access, fetchFn = fetch) {
+export async function fetchTraktLibrary(clientId, access, fetchFn = timedFetch) {
   // Une liste en échec reste vide ; TOUTES en échec : erreur (sinon une panne de Trakt passerait pour un compte vide,
   // et ce vide serait gardé 15 min en cache).
   let failed = 0;
@@ -238,7 +240,7 @@ export async function fetchTraktLibrary(clientId, access, fetchFn = fetch) {
 export const isChart = (l) => String(l?.id ?? "").startsWith("chart-");
 
 /** Titres localisé + original d'un élément TMDB, ou null. */
-export async function tmdbTitles(env, type, tmdb, lang, fetchFn = fetch) {
+export async function tmdbTitles(env, type, tmdb, lang, fetchFn = timedFetch) {
   if (!env.TMDB_READ_TOKEN && !env.TMDB_API_KEY) return null;
   const up = new URL(`${TMDB_API}${type === "movie" ? "movie" : "tv"}/${tmdb}`);
   up.searchParams.set("language", lang);
@@ -257,7 +259,7 @@ export async function tmdbTitles(env, type, tmdb, lang, fetchFn = fetch) {
  * Complète les titres (dictionnaire `known` : "m123" / "s456" → [titres]) : au plus TMDB_PER_REFRESH nouveaux par
  * appel, priorité watchlist puis recommandations puis vus. Renvoie le dictionnaire mis à jour.
  */
-export async function enrichTitles(env, lib, known, lang, fetchFn = fetch) {
+export async function enrichTitles(env, lib, known, lang, fetchFn = timedFetch) {
   const dict = { ...known };
   // Budget TMDB partagé : ce que l'utilisateur a choisi d'abord (watchlist, reprises, listes), le public ensuite.
   const order = [

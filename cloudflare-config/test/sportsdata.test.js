@@ -143,3 +143,14 @@ describe("/api/sports/match", () => {
     expect(urls.length).toBe(3);
   });
 });
+
+describe("copie de secours d'un direct", () => {
+  it("gardée 10 min seulement : le match d'hier n'est jamais resservi « en cours »", async () => {
+    const puts = [];
+    const cache = { match: async () => undefined, put: async (req, r) => { puts.push([new URL(req.url).pathname, r.headers.get("cache-control")]); } };
+    const fetchFn = async () => new Response(JSON.stringify({ livescore: [] }), { status: 200 });
+    await sportsLeagueProxy(new URLSearchParams("id=ligue1&view=live"), {}, { cache, fetchFn, now: Date.now() });
+    const live = puts.find(([p]) => p === "/stale/live/all");
+    expect(live[1]).toContain("max-age=600");
+  });
+});

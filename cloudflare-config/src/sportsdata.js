@@ -9,6 +9,7 @@
 // Aucune donnée utilisateur n'est transmise : seulement une clé de ligue de la liste blanche ou un identifiant de match.
 // Plafond : 50 sous-requêtes (fetch + cache) par appel du Worker, pas de boucle ouverte.
 
+import { timedFetch } from "./timedfetch.js";
 import { createCtx } from "./sportsbudget.js";
 import { HOUR, httpsOrNull, mergeEvents, num, sameMatch, stateOf, str } from "./sportscommon.js";
 import { afSeason, candidates, LONG_TTL, PROVIDERS } from "./sportsprov.js";
@@ -20,7 +21,10 @@ const json = (body, status = 200, maxAge = 0) => new Response(JSON.stringify(bod
   headers: { "content-type": "application/json", "cache-control": maxAge > 0 ? `public, max-age=${maxAge}` : "no-store" },
 });
 
-export const TTL = { live: 60, schedule: HOUR, table: 6 * HOUR, matchLive: 120, matchDone: 6 * HOUR, stale: 24 * HOUR, fail: 30 };
+export const TTL = { live: 60, schedule: HOUR, table: 6 * HOUR, matchLive: 120, matchDone: 6 * HOUR, stale: 24 * HOUR, staleLive: 600, fail: 30 };
+
+/** Copie de secours : 24 h, sauf pour un direct (10 min), sinon le match d'hier restait affiché « en cours ». */
+const staleTtl = (k) => (/^(live|day)\//.test(k) ? TTL.staleLive : TTL.stale);
 
 /** Ligues proposées (liste blanche) : id TheSportsDB, discipline, saison « 2026-2027 » (split) ou « 2026 » (année civile). */
 export const LEAGUES = {
@@ -219,7 +223,7 @@ async function through(cache, k, ttl, produce, ctx = null) {
     const t = body.__ttl || ttl;
     delete body.__ttl;
     await put(cache, k, t, body);
-    await put(cache, `stale/${k}`, TTL.stale, body);
+    await put(cache, `stale/${k}`, staleTtl(k), body);
     return json(body, 200, t);
   }
   const old = await read(cache, `stale/${k}`);
@@ -296,7 +300,7 @@ async function liveReserved(ctx, key, league, now) {
 
 // ---- points d'entrée ------------------------------------------------------------------------------------------------
 
-const wrapOpts = (env, { fetchFn = fetch, cache = globalThis.caches?.default, now = Date.now() } = {}) =>
+const wrapOpts = (env, { fetchFn = timedFetch, cache = globalThis.caches?.default, now = Date.now() } = {}) =>
   createCtx(env, { fetchFn, cache, now, registry: PROVIDERS });
 
 /** Superpose les scores en direct déjà connus (cache partagé, aucun appel amont) aux matchs du calendrier en cours. */
@@ -447,7 +451,7 @@ export async function sportsMatchProxy(searchParams, env, opts = {}) {
     const st = body.event.st;
     const ttl = st === "post" ? (long?.matchDone ?? TTL.matchDone) : st === "live" ? (long?.matchLive ?? TTL.matchLive) : TTL.schedule;
     await put(ctx.cache, k, ttl, body);
-    await put(ctx.cache, `stale/${k}`, TTL.stale, body);
+    await put(ctx.cache, `stale/${k}`, st === "live" ? TTL.staleLive : TTL.stale, body);
     return json(body, 200, Math.min(ttl, 120));
   } finally {
     await ctx.flush();

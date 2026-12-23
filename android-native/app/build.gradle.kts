@@ -154,6 +154,15 @@ android {
             ndk { abiFilters += ((project.findProperty("ultraAbi") as String?) ?: "armeabi-v7a") }
             if (sharedKeystore != null) signingConfig = signingConfigs.getByName("shared")
         }
+        // Version PUBLIÉE (Fire TV et téléphone) : même identité, mêmes clés et mêmes architectures que le debug, donc elle
+        // s'installe par-dessus sans perdre les données, mais NON débogable. Jusqu'à la 1.5.67 c'était l'APK debug qui était
+        // publié : Android exécute une appli débogable sans optimiser son code et ignore le profil de démarrage
+        // (baseline-prof.txt), d'où une bonne part des saccades mesurées sur Fire TV. R8 reste coupé : non essayé sur appareil.
+        create("perso") {
+            initWith(getByName("debug"))
+            isDebuggable = false
+            matchingFallbacks += "release"
+        }
         release {
             // R8 full-mode: shrinks resources + obfuscates code. ~18 MB → ~8 MB.
             isMinifyEnabled = true

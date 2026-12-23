@@ -3,6 +3,8 @@
 // jeton du SERVEUR choisi, chiffré avec les autres sources, et l'envoie aux appareils comme un mot de passe.
 // Seul hôte contacté : plex.tv (adresse fixe, aucune URL fournie par l'utilisateur).
 
+import { timedFetch } from "./timedfetch.js";
+
 export const PLEX_PIN_TTL_S = 15 * 60;
 const PRODUCT = "Ultra TV";
 
@@ -16,7 +18,7 @@ const headers = (cid, token = null) => ({
 export const plexPinKey = (login) => `plexpin:${login}`;
 
 /** Nouveau code PIN : { id, code, cid } ou null. */
-export async function plexCreatePin(fetchFn = fetch) {
+export async function plexCreatePin(fetchFn = timedFetch) {
   const cid = `ultratv-web-${crypto.randomUUID()}`;
   const r = await fetchFn("https://plex.tv/api/v2/pins?strong=true", { method: "POST", headers: headers(cid) });
   if (!r.ok) return null;
@@ -31,7 +33,7 @@ export function plexAuthUrl(pin) {
 }
 
 /** Jeton du compte une fois le PIN validé, sinon null (pas encore validé, expiré). */
-export async function plexPinToken(pin, fetchFn = fetch) {
+export async function plexPinToken(pin, fetchFn = timedFetch) {
   const r = await fetchFn(`https://plex.tv/api/v2/pins/${encodeURIComponent(pin.id)}`, { headers: headers(pin.cid) });
   if (!r.ok) return null;
   const j = await r.json().catch(() => null);
@@ -57,7 +59,7 @@ export function parsePlexServers(list) {
     .slice(0, 30);
 }
 
-export async function plexServers(accountToken, cid, fetchFn = fetch) {
+export async function plexServers(accountToken, cid, fetchFn = timedFetch) {
   const r = await fetchFn("https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", { headers: headers(cid, accountToken) });
   if (!r.ok) return null;
   return parsePlexServers(await r.json().catch(() => null));

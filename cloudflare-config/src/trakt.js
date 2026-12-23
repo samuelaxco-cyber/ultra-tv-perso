@@ -3,6 +3,7 @@
 //   POST /api/device/trakt/scrobble {action, progress, kind, title, year?, tmdb?, season?, episode?}
 // L'identifiant TMDB manquant est retrouvé par le Worker (titre + année) avant l'envoi à Trakt.
 
+import { timedFetch } from "./timedfetch.js";
 import { b64uEncode, randomToken } from "./crypto.js";
 
 export const TRAKT_AUTHORIZE = "https://trakt.tv/oauth/authorize";
@@ -45,7 +46,7 @@ function tokensOf(d, now) {
 }
 
 /** Échange du code d'autorisation (PKCE) → jetons, ou { error }. */
-export async function exchangeCode(clientId, redirectUri, code, verifier, fetchFn = fetch, now = Date.now()) {
+export async function exchangeCode(clientId, redirectUri, code, verifier, fetchFn = timedFetch, now = Date.now()) {
   let r;
   try {
     r = await fetchFn(`${TRAKT_API}/oauth/token`, {
@@ -59,8 +60,14 @@ export async function exchangeCode(clientId, redirectUri, code, verifier, fetchF
   return t || { error: "upstream" };
 }
 
-/** Renouvellement → jetons, { error: "revoked" } (reconnexion nécessaire) ou { error: "upstream" }. */
-export async function refreshTokens(clientId, redirectUri, refresh, fetchFn = fetch, now = Date.now()) {
+/** Le jeton d'accès est renouvelé quand il lui reste moins que cela (Trakt en donne pour 24 h : une marge d'un jour renouvelait à chaque appel). */
+export const TRAKT_REFRESH_MARGIN_MS = 3600_000;
+
+/**
+ * Renouvellement → jetons, { error: "revoked" } (reconnexion nécessaire) ou { error: "upstream" }.
+ * Un 403 vient du pare-feu de Trakt, pas du serveur d'autorisation ; un 400 n'est un refus que s'il dit « invalid_grant ».
+ */
+export async function refreshTokens(clientId, redirectUri, refresh, fetchFn = timedFetch, now = Date.now()) {
   let r;
   try {
     r = await fetchFn(`${TRAKT_API}/oauth/token`, {
@@ -68,14 +75,15 @@ export async function refreshTokens(clientId, redirectUri, refresh, fetchFn = fe
       body: JSON.stringify({ refresh_token: refresh, client_id: clientId, redirect_uri: redirectUri, grant_type: "refresh_token" }),
     });
   } catch { return { error: "upstream" }; }
-  if (r.status === 400 || r.status === 401 || r.status === 403) return { error: "revoked" };
+  if (r.status === 401) return { error: "revoked" };
+  if (r.status === 400) return { error: (await r.json().catch(() => null))?.error === "invalid_grant" ? "revoked" : "upstream" };
   if (r.status !== 200) return { error: "upstream" };
   const t = tokensOf(await r.json().catch(() => null), now);
   return t || { error: "upstream" };
 }
 
 /** Nom d'utilisateur Trakt (affichage dans l'espace client), ou "" si indisponible. */
-export async function traktUsername(clientId, access, fetchFn = fetch) {
+export async function traktUsername(clientId, access, fetchFn = timedFetch) {
   try {
     const r = await fetchFn(`${TRAKT_API}/users/settings`, { headers: apiHeaders(clientId, access), redirect: "manual" });
     if (r.status !== 200) return "";
@@ -85,7 +93,7 @@ export async function traktUsername(clientId, access, fetchFn = fetch) {
 }
 
 /** Révocation au déliage (au mieux : un échec n'empêche pas d'oublier les jetons). */
-export async function revokeToken(clientId, access, fetchFn = fetch) {
+export async function revokeToken(clientId, access, fetchFn = timedFetch) {
   try {
     await fetchFn(`${TRAKT_API}/oauth/revoke`, { method: "POST", redirect: "manual", headers: apiHeaders(clientId), body: JSON.stringify({ token: access, client_id: clientId }) });
   } catch { /* au mieux */ }
@@ -127,7 +135,7 @@ export function searchTitle(raw) {
 }
 
 /** Identifiant TMDB par recherche (titre + année), mis en cache 30 jours. null si introuvable ou TMDB non configuré. */
-export async function resolveTmdb(env, kind, title, year, { fetchFn = fetch, cache = globalThis.caches?.default, strict = false } = {}) {
+export async function resolveTmdb(env, kind, title, year, { fetchFn = timedFetch, cache = globalThis.caches?.default, strict = false } = {}) {
   if (!env.TMDB_READ_TOKEN && !env.TMDB_API_KEY) return null;
   const q = searchTitle(title);
   if (!q) return null;
@@ -161,7 +169,7 @@ export function traktScrobbleBody(s, tmdb) {
 }
 
 /** Envoi à Trakt → "ok" | "unauthorized" | "unmatched" | "upstream". */
-export async function sendScrobble(clientId, access, action, body, fetchFn = fetch) {
+export async function sendScrobble(clientId, access, action, body, fetchFn = timedFetch) {
   let r;
   try {
     r = await fetchFn(`${TRAKT_API}/scrobble/${action}`, { method: "POST", redirect: "manual", headers: apiHeaders(clientId, access), body: JSON.stringify(body) });
@@ -170,7 +178,7 @@ export async function sendScrobble(clientId, access, action, body, fetchFn = fet
   console.log(JSON.stringify({ trakt: "scrobble", action, status: r.status }));
   // 409 : déjà scrobblé il y a peu (Trakt dédoublonne) — sans gravité.
   if (r.status === 200 || r.status === 201 || r.status === 409) return "ok";
-  if (r.status === 401 || r.status === 403) return "unauthorized";
+  if (r.status === 401) return "unauthorized";
   if (r.status === 404) return "unmatched";
   return "upstream";
 }
@@ -280,13 +288,13 @@ function anyNotFound(d) {
 }
 
 /** Écriture /sync chez Trakt → "ok" | "unauthorized" | "unmatched" | "upstream". */
-export async function sendSync(clientId, access, path, body, fetchFn = fetch) {
+export async function sendSync(clientId, access, path, body, fetchFn = timedFetch) {
   let r;
   try {
     r = await fetchFn(`${TRAKT_API}${path}`, { method: "POST", redirect: "manual", headers: apiHeaders(clientId, access), body: JSON.stringify(body) });
   } catch { return "upstream"; }
   console.log(JSON.stringify({ trakt: "sync", path, status: r.status }));
-  if (r.status === 401 || r.status === 403) return "unauthorized";
+  if (r.status === 401) return "unauthorized";
   if (r.status !== 200 && r.status !== 201 && r.status !== 204) return "upstream";
   const d = r.status === 204 ? null : await r.json().catch(() => null);
   if (d && anyNotFound(d) && countOf(d) === 0) return "unmatched";

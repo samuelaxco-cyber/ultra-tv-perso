@@ -74,4 +74,7 @@ STORAGE_MODE = "d1"
 ADMIN_LOGINS = ""
 # Un seul appareil : tout garder (pas de tri ni d'échantillonnage des journaux).
 TELEMETRY_FILTER = "off"
+# Serveur personnel : inscription fermée (mettre "on" pour créer un autre compte), télémétrie sans compte très limitée.
+SIGNUP = "off"
+ANON_TELEMETRY_PER_HOUR = "60"
 # TRAKT_CLIENT_ID n'est pas ici : il se met en secret Wrangler (voir DEPLOIEMENT-PERSO.md).

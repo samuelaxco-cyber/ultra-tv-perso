@@ -5,6 +5,8 @@
 // renouvelé avant échéance côté Worker. Il faut SIMKL_CLIENT_ID et SIMKL_CLIENT_SECRET : sans eux, Simkl est masqué
 // partout.
 
+import { timedFetch } from "./timedfetch.js";
+
 // Auth V2 de Simkl (application « serveur ») : PKCE S256 obligatoire + secret côté serveur.
 export const SIMKL_AUTHORIZE = "https://simkl.com/oauth2/authorize";
 const SIMKL_API = "https://api.simkl.com";
@@ -61,7 +63,7 @@ function tokensOf(d, fallbackRefresh = "") {
 }
 
 /** Échange du code d'autorisation → { access, refresh, exp } ou { error: "denied" | "upstream" }. */
-export async function simklExchangeCode(clientId, clientSecret, redirectUri, code, fetchFn = fetch, verifier = null, version = null) {
+export async function simklExchangeCode(clientId, clientSecret, redirectUri, code, fetchFn = timedFetch, verifier = null, version = null) {
   let r;
   try {
     r = await fetchFn(`${SIMKL_API}/oauth2/token`, {
@@ -75,7 +77,7 @@ export async function simklExchangeCode(clientId, clientSecret, redirectUri, cod
 }
 
 /** Renouvellement → { access, refresh, exp } ou { error: "revoked" | "upstream" } (le jeton de renouvellement reste le même). */
-export async function simklRefresh(clientId, clientSecret, refresh, fetchFn = fetch, version = null) {
+export async function simklRefresh(clientId, clientSecret, refresh, fetchFn = timedFetch, version = null) {
   if (!refresh) return { error: "revoked" };
   let r;
   try {
@@ -84,13 +86,15 @@ export async function simklRefresh(clientId, clientSecret, refresh, fetchFn = fe
       body: formBody({ grant_type: "refresh_token", client_id: clientId, client_secret: clientSecret, refresh_token: refresh }),
     });
   } catch { return { error: "upstream" }; }
-  if (r.status === 400 || r.status === 401 || r.status === 403) return { error: "revoked" };
+  // Un 403 vient du pare-feu, un 400 n'est un refus que s'il dit « invalid_grant » : le lien n'est pas perdu.
+  if (r.status === 401) return { error: "revoked" };
+  if (r.status === 400) return { error: (await r.json().catch(() => null))?.error === "invalid_grant" ? "revoked" : "upstream" };
   if (r.status !== 200) return { error: "upstream" };
   return tokensOf(await r.json().catch(() => null), refresh) || { error: "upstream" };
 }
 
 /** Révocation du jeton à la déconnexion. Ne bloque jamais : l'échec est ignoré. */
-export async function simklRevoke(clientId, token, fetchFn = fetch, version = null) {
+export async function simklRevoke(clientId, token, fetchFn = timedFetch, version = null) {
   if (!token) return false;
   try {
     const r = await fetchFn(`${SIMKL_API}/oauth2/revoke`, { method: "POST", redirect: "manual", headers: formHeaders(version), body: formBody({ client_id: clientId, token }) });
@@ -99,7 +103,7 @@ export async function simklRevoke(clientId, token, fetchFn = fetch, version = nu
 }
 
 /** Nom d'utilisateur Simkl (affichage dans l'espace client), ou "" si indisponible. */
-export async function simklUsername(clientId, access, fetchFn = fetch, version = null) {
+export async function simklUsername(clientId, access, fetchFn = timedFetch, version = null) {
   try {
     const r = await fetchFn(simklApiUrl("/users/settings", clientId, version), { method: "POST", headers: apiHeaders(clientId, access, version, true), redirect: "manual", body: "{}" });
     if (r.status !== 200) return "";
@@ -124,7 +128,7 @@ const msOf = (v) => { const t = Date.parse(typeof v === "string" ? v : ""); retu
 /** GET /sync/all-items/... → objet { movies?, shows? }, ou lève { unauthorized } / { status }. */
 async function simklGet(clientId, access, path, fetchFn, version) {
   const r = await fetchFn(simklApiUrl(path, clientId, version), { headers: apiHeaders(clientId, access, version), redirect: "manual" });
-  if (r.status === 401 || r.status === 403) throw Object.assign(new Error("unauthorized"), { unauthorized: true });
+  if (r.status === 401) throw Object.assign(new Error("unauthorized"), { unauthorized: true });
   if (r.status !== 200) throw Object.assign(new Error(`simkl ${r.status}`), { status: r.status });
   const d = await r.json().catch(() => null);
   return d && typeof d === "object" ? d : {};
@@ -137,7 +141,7 @@ const note = (v) => (Number.isInteger(v) && v >= 1 && v <= 10 ? v : null);
  * fetchTraktLibrary. Simkl n'a ni recommandations, ni tendances, ni listes personnelles, ni reprises : listes vides.
  * Un appel en échec (autre qu'un refus d'accès) laisse sa liste vide ; tous en échec : erreur.
  */
-export async function fetchSimklLibrary(clientId, access, fetchFn = fetch, version = null) {
+export async function fetchSimklLibrary(clientId, access, fetchFn = timedFetch, version = null) {
   let failed = 0;
   const get = (p) => simklGet(clientId, access, p, fetchFn, version).catch((e) => {
     if (e.unauthorized) throw e;
@@ -222,14 +226,14 @@ function countOf(d) {
 }
 
 /** Envoi à Simkl (écriture /sync ou /scrobble) → "ok" | "unauthorized" | "unmatched" | "upstream". */
-export async function simklSend(clientId, access, path, body, fetchFn = fetch, version = null) {
+export async function simklSend(clientId, access, path, body, fetchFn = timedFetch, version = null) {
   let r;
   try {
     r = await fetchFn(simklApiUrl(path, clientId, version), { method: "POST", redirect: "manual", headers: apiHeaders(clientId, access, version, true), body: JSON.stringify(body) });
   } catch { return "upstream"; }
   // Statut seul (jamais de jeton ni de titre).
   console.log(JSON.stringify({ simkl: "send", path, status: r.status }));
-  if (r.status === 401 || r.status === 403) return "unauthorized";
+  if (r.status === 401) return "unauthorized";
   if (r.status === 404) return "unmatched";
   if (r.status === 409) return "ok"; // déjà enregistré
   if (r.status !== 200 && r.status !== 201 && r.status !== 204) return "upstream";

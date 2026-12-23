@@ -21,6 +21,7 @@ export default defineConfig({
         bindings: {
           TEST_MIGRATIONS: migrations,
           TELEMETRY_FILTER: "off",
+          SIGNUP: "on",
           // Plafond global de la télémétrie sans compte : large ici (les tests enchaînent les requêtes), testé à part.
           ANON_TELEMETRY_PER_HOUR: "1800",
           // Compte administrateur de test uniquement (la configuration de production n'en a aucun).

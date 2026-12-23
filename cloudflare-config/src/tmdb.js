@@ -3,6 +3,8 @@
 //   TMDB_API_KEY     clé v3 (?api_key=), en repli seulement si le jeton est absent.
 // Seuls les chemins de la liste blanche sont relayés ; les paramètres sont filtrés.
 
+import { timedFetch } from "./timedfetch.js";
+
 const API = "https://api.themoviedb.org/3/";
 const ID = "[1-9][0-9]{0,9}";
 const ALLOWED_PATHS = [
@@ -101,7 +103,7 @@ export function cacheKey(t) {
  * @param rest chemin après /api/tmdb/
  * @param fetchFn / cache injectables pour les tests
  */
-export async function tmdbProxy(rest, searchParams, env, { fetchFn = fetch, cache = globalThis.caches?.default } = {}) {
+export async function tmdbProxy(rest, searchParams, env, { fetchFn = timedFetch, cache = globalThis.caches?.default } = {}) {
   const t = tmdbTarget(rest, searchParams);
   if (!t) return new Response(JSON.stringify({ error: "not_allowed" }), { status: 404, headers: { "content-type": "application/json" } });
   if (!env.TMDB_READ_TOKEN && !env.TMDB_API_KEY) return new Response(JSON.stringify({ error: "tmdb_not_configured" }), { status: 503, headers: { "content-type": "application/json" } });
@@ -113,8 +115,14 @@ export async function tmdbProxy(rest, searchParams, env, { fetchFn = fetch, cach
   const headers = { accept: "application/json" };
   if (env.TMDB_READ_TOKEN) headers.authorization = `Bearer ${env.TMDB_READ_TOKEN}`;
   else up.searchParams.set("api_key", env.TMDB_API_KEY);
-  const r = await fetchFn(up.toString(), { headers, redirect: "manual" });
-  let body = await r.text();
+  let r; let body;
+  try {
+    r = await fetchFn(up.toString(), { headers, redirect: "manual" });
+    body = await r.text();
+  } catch {
+    // Réseau coupé ou délai dépassé : 502 (l'appli réessaie), pas une erreur interne.
+    return new Response(JSON.stringify({ error: "upstream" }), { status: 502, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  }
   const ok = r.status === 200;
   if (ok && t.params.get("slim") === "1") {
     try { body = JSON.stringify(slimDetails(JSON.parse(body))); } catch { /* réponse TMDB illisible : relayée telle quelle */ }

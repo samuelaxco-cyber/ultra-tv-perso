@@ -107,7 +107,8 @@ export async function authDevice(env, token) {
   if (!raw) return null;
   let rec; try { rec = JSON.parse(raw); } catch { return null; }
   const acct = await getAccount(env, rec.login);
-  const device = acct?.devices?.find((d) => d.id === rec.deviceId && timingSafeEqual(d.hash, hash));
+  const device = acct?.devices?.find((d) => d.id === rec.deviceId
+    && (timingSafeEqual(d.hash, hash) || (d.prevHash && d.prevUntil > Date.now() && timingSafeEqual(d.prevHash, hash))));
   if (!device) return null; // révoqué : l'entrée du compte fait foi
   // « Vu » en D1 (une écriture KV par heure et par appareil consommait le quota gratuit) ; `rec.seen` n'est plus réécrit.
   await touchDeviceSeen(env, hash);
@@ -120,18 +121,30 @@ export async function revokeDevice(env, acct, deviceId) {
   acct.devices = acct.devices.filter((x) => x.id !== deviceId);
   await putAccount(env, acct);
   await docs.delete(env, `dev:${d.hash}`);
+  if (d.prevHash) await docs.delete(env, `dev:${d.prevHash}`);
   await forgetDeviceSeen(env, d.hash);
   await forgetDeviceActivity(env, d.id);
   return true;
 }
 
-export async function rotateDevice(env, acct, device) {
+/** Durée pendant laquelle l'ancien jeton reste accepté après une rotation. */
+export const ROTATE_GRACE_MS = 24 * 3600_000;
+
+/**
+ * Nouveau jeton pour l'appareil. Celui qui vient de servir ([usedHash]) reste valable 24 h : si la réponse se perd (Wi-Fi
+ * coupé), l'appareil garde l'ancien, continue de fonctionner et refait la rotation ; sinon il se retrouvait désappairé.
+ * Une révocation (tableau de bord, compte supprimé) coupe les deux tout de suite.
+ */
+export async function rotateDevice(env, acct, device, usedHash = device.hash) {
   const token = newDeviceToken();
   const hash = await sha256Hex(token);
+  const until = Date.now() + ROTATE_GRACE_MS;
   await docs.put(env, `dev:${hash}`, JSON.stringify({ login: acct.login, deviceId: device.id, createdAt: Date.now(), seen: Date.now() }));
-  acct.devices = acct.devices.map((d) => (d.id === device.id ? { ...d, hash, rotatedAt: Date.now() } : d));
+  acct.devices = acct.devices.map((d) => (d.id === device.id ? { ...d, hash, rotatedAt: Date.now(), prevHash: usedHash, prevUntil: until } : d));
   await putAccount(env, acct);
-  await docs.delete(env, `dev:${device.hash}`);
+  // L'ancien document expire seul ; un jeton jamais reçu par l'appareil (rotation refaite) disparaît tout de suite.
+  await docs.put(env, `dev:${usedHash}`, JSON.stringify({ login: acct.login, deviceId: device.id, createdAt: Date.now(), seen: Date.now() }), { expirationTtl: ROTATE_GRACE_MS / 1000 });
+  for (const old of new Set([device.hash, device.prevHash])) if (old && old !== usedHash) await docs.delete(env, `dev:${old}`);
   await forgetDeviceSeen(env, device.hash);
   return token;
 }

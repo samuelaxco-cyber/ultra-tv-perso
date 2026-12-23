@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { call, freshIp, newAccount, bearer, cookieFrom, strongPw } from "./helpers.js";
+import { env } from "cloudflare:workers";
+import { getAccount, putAccount, revokeDevice } from "../src/store.js";
+import { call, freshIp, newAccount, pairDevice, bearer, cookieFrom, strongPw } from "./helpers.js";
 
 describe("parcours normal : compte, appairage, fournisseur, lecture", () => {
   it("parcoursComplet", async () => {
@@ -98,7 +100,7 @@ describe("parcours normal : compte, appairage, fournisseur, lecture", () => {
     expect(html).not.toContain("<b>n</b>");
   });
 
-  it("deviceRotate_nouveauJetonEtAncienInvalide", async () => {
+  it("deviceRotate_ancienJetonAccepte24h_puisInvalide", async () => {
     const acct = await newAccount(); const tvIp = freshIp();
     const start = await (await call("/api/pair/start", { method: "POST", ip: tvIp, json: {} })).json();
     await call("/pair", { method: "POST", ip: acct.ip, cookie: acct.cookie, form: { csrf: acct.csrf, code: start.code, name: "T" } });
@@ -107,8 +109,27 @@ describe("parcours normal : compte, appairage, fournisseur, lecture", () => {
     expect(rot.status).toBe(200);
     const { token: t2 } = await rot.json();
     expect(t2).not.toBe(token);
-    expect((await call("/api/config", { ip: tvIp, headers: bearer(token) })).status).toBe(401);
-    expect((await call("/api/config", { ip: tvIp, headers: bearer(t2) })).status).toBe(200);
+    const read = async (t) => (await call("/api/config", { ip: tvIp, headers: bearer(t) })).status;
+    // La réponse a pu se perdre : l'ancien jeton sert encore, et permet de refaire la rotation.
+    expect(await read(token)).toBe(200);
+    expect(await read(t2)).toBe(200);
+    const { token: t3 } = await (await call("/api/device/rotate", { method: "POST", ip: tvIp, headers: bearer(token) })).json();
+    expect(await read(t2)).toBe(401);
+    expect(await read(t3)).toBe(200);
+    // Délai passé : l'ancien est refusé, le nouveau reste bon.
+    const a = await getAccount(env, acct.login);
+    a.devices = a.devices.map((d) => ({ ...d, prevUntil: Date.now() - 1 }));
+    await putAccount(env, a);
+    expect(await read(token)).toBe(401);
+    expect(await read(t3)).toBe(200);
+  });
+
+  it("revocation_coupeAussiLAncienJeton", async () => {
+    const acct = await newAccount();
+    const tv = await pairDevice(acct, "TV");
+    const { token: t2 } = await (await call("/api/device/rotate", { method: "POST", ip: tv.ip, headers: bearer(tv.token) })).json();
+    await revokeDevice(env, await getAccount(env, acct.login), tv.deviceId);
+    for (const t of [tv.token, t2]) expect((await call("/api/config", { ip: tv.ip, headers: bearer(t) })).status).toBe(401);
   });
 
   it("suppressionDuCompte_revoqueLesAppareils", async () => {

@@ -3,6 +3,8 @@
 //   GET /api/subtitles/download?id=<id>                                  -> le fichier SRT (UTF-8)
 // Secret absent -> 503 propre (l'application désactive l'option). Paramètres filtrés, hôte de téléchargement en liste blanche.
 
+import { timedFetch } from "./timedfetch.js";
+
 const API = "https://api.opensubtitles.com/api/v1/";
 const USER_AGENT = "UltraTV v1.1";
 const FILE_ID = /^[1-9][0-9]{0,11}$/;
@@ -43,7 +45,7 @@ const cacheKey = (kind, key) => new Request(`https://subtitles-cache.invalid/${k
 
 function notConfigured() { return jsonRes({ error: "subtitles_not_configured" }, 503); }
 
-export async function subtitlesSearch(searchParams, env, { fetchFn = fetch, cache = globalThis.caches?.default } = {}) {
+export async function subtitlesSearch(searchParams, env, { fetchFn = timedFetch, cache = globalThis.caches?.default } = {}) {
   if (!env.OPENSUBTITLES_API_KEY) return notConfigured();
   const params = searchTarget(searchParams);
   if (!params) return jsonRes({ error: "bad_request" }, 400);
@@ -75,7 +77,7 @@ export async function subtitlesSearch(searchParams, env, { fetchFn = fetch, cach
  * décomptés sur SON quota et non sur celui, partagé, de la clé. → { token, base, level, allowed } ou { error }.
  * `base` : hôte d'API que le compte doit utiliser (vip-api.opensubtitles.com pour un VIP), en liste blanche.
  */
-export async function osLogin(env, username, password, fetchFn = fetch) {
+export async function osLogin(env, username, password, fetchFn = timedFetch) {
   if (!env.OPENSUBTITLES_API_KEY) return { error: "not_configured" };
   let r;
   try {
@@ -107,7 +109,7 @@ export async function osLogin(env, username, password, fetchFn = fetch) {
  * téléchargement est fait AU NOM du client ; un jeton expiré est renouvelé une fois. Sans lui (ou s'il échoue à se
  * connecter), la clé seule sert, comme avant.
  */
-export async function subtitlesDownload(searchParams, env, { fetchFn = fetch, cache = globalThis.caches?.default, session = null } = {}) {
+export async function subtitlesDownload(searchParams, env, { fetchFn = timedFetch, cache = globalThis.caches?.default, session = null } = {}) {
   if (!env.OPENSUBTITLES_API_KEY) return notConfigured();
   const id = searchParams.get("id") ?? "";
   if (!FILE_ID.test(id)) return jsonRes({ error: "bad_request" }, 400);

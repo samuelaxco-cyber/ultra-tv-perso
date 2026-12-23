@@ -5,6 +5,13 @@
 
 const MIGRATE = ["acct:", "dev:"];
 
+/**
+ * Comptes et appareils : une écriture refusée par D1 ne va pas dans KV. La lecture préfère D1 : l'ancienne version y serait
+ * restée, et la nouvelle (jeton Trakt renouvelé, appareil ajouté) perdue sans un mot. On réessaie, puis on le dit.
+ */
+const STRICT = MIGRATE;
+const RETRY_MS = 150;
+
 async function d1(env, fn) {
   if (!env?.DB) return undefined;
   try { return await fn(env.DB); } catch (e) { console.error("docs D1:", e?.message); return undefined; }
@@ -35,7 +42,13 @@ export const docs = {
   },
   /** opts.expirationTtl en secondes, comme KV. */
   async put(env, k, v, opts = {}) {
-    if (!(await d1Put(env, k, v, opts.expirationTtl))) await env.CONFIG.put(k, v, opts);
+    if (await d1Put(env, k, v, opts.expirationTtl)) return;
+    if (env?.DB) {
+      await new Promise((r) => setTimeout(r, RETRY_MS));
+      if (await d1Put(env, k, v, opts.expirationTtl)) return;
+      if (STRICT.some((p) => k.startsWith(p))) throw new Error("docs : écriture refusée");
+    }
+    await env.CONFIG.put(k, v, opts);
   },
   /** Supprime partout ; dans KV seulement si la clé y est encore (une suppression KV compte comme une écriture). */
   async delete(env, k) {

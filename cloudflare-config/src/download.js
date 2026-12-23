@@ -3,18 +3,22 @@
 // pas « Latest » et leurs fichiers portent le numéro de version ; on lit la dernière release bureau via l'API GitHub
 // (100 dernières releases, cache 1 h : les releases Android et les pré-versions sont nombreuses) et on redirige vers le fichier de la plateforme.
 
+import { timedFetch } from "./timedfetch.js";
+
 // Version perso : les téléchargements viennent du dépôt de l'utilisateur (jamais du dépôt d'origine).
 export const REPO = "samuelaxco-cyber/ultra-tv-perso";
 const RELEASES = `https://github.com/${REPO}/releases`;
 const LATEST = `${RELEASES}/latest/download`;
-// /download/android = APK arm64-v8a (≈ 36 Mo, la plupart des box et téléphones récents) ; le universel (≈ 58 Mo) en dernier recours.
+// Deux APK publiés : arm64-v8a (téléphones et box récents) et UltraTV-debug.apk (32 bits, Fire TV Stick). Il n'y a pas d'APK
+// universel : ce lien mène au 32 bits, que presque tous les appareils acceptent.
+const ANDROID_32 = `${LATEST}/UltraTV-debug.apk`;
 export const ANDROID_URL = `${LATEST}/UltraTV-arm64-v8a.apk`;
 export const ANDROID_URLS = {
   android: ANDROID_URL,
   "android-arm64": ANDROID_URL,
-  "android-32": `${LATEST}/UltraTV-armeabi-v7a.apk`, // 32 bits : Chromecast avec Google TV HD, vieilles box
-  "android-armv7": `${LATEST}/UltraTV-armeabi-v7a.apk`, // alias de android-32
-  "android-universal": `${LATEST}/UltraTV.apk`,
+  "android-32": ANDROID_32, // 32 bits : Chromecast avec Google TV HD, vieilles box
+  "android-armv7": ANDROID_32, // alias de android-32
+  "android-universal": ANDROID_32,
 };
 const PATTERNS = {
   windows: /-win-x64\.exe$/,
@@ -37,7 +41,7 @@ export function pickDesktopAsset(releases, platform) {
   return null;
 }
 
-export async function downloadRedirect(platform, fetchImpl = fetch) {
+export async function downloadRedirect(platform, fetchImpl = timedFetch) {
   if (Object.hasOwn(ANDROID_URLS, platform)) return Response.redirect(ANDROID_URLS[platform], 302);
   if (!PATTERNS[platform]) return null;
   let target = null;

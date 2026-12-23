@@ -8,6 +8,8 @@
 // Les échecs amont sont journalisés (console.error) : fournisseur, capacité, statut, point d'accès — jamais une clé (en-tête
 // ou segment d'URL de TheSportsDB) ni un paramètre secret. Les adaptateurs eux-mêmes n'émettent aucun log.
 
+import { timedFetch } from "./timedfetch.js";
+
 export const MAX_SUBREQUESTS = 50;
 // Les Workers n'envoient AUCUN User-Agent par défaut (seulement `Cf-Worker`) : certains amonts derrière Cloudflare
 // (TheSportsDB, Jolpica) refusent ou limitent plus sévèrement ces requêtes. Identification explicite de l'application.
@@ -25,7 +27,7 @@ export function safeUrl(url) {
   } catch { return "url-invalide"; }
 }
 
-export function createCtx(env, { fetchFn = fetch, cache = null, now = Date.now(), registry = {} } = {}) {
+export function createCtx(env, { fetchFn = timedFetch, cache = null, now = Date.now(), registry = {} } = {}) {
   let subs = 0;
   const trace = [];
   const logFail = (id, cap, url, why) => {

@@ -5,6 +5,7 @@
 // en panne ne fait pas relire l'autre, une ancienne valeur vaut mieux que rien, et le quota OMDb gratuit (1 000 requêtes par
 // jour pour toute l'instance) n'est consommé qu'une fois par titre et par semaine.
 
+import { timedFetch } from "./timedfetch.js";
 import { resolveTmdb } from "./trakt.js";
 import { docs } from "./docs.js";
 
@@ -114,7 +115,7 @@ const docStore = (env) => ({
  * `partial` : une source n'a pas pu être lue (ou seulement une valeur ancienne) ; redemander après `retryAfter` secondes.
  * Aucune note à donner ET une source en échec : 429 (quota) ou 502, jamais un « pas de note » trompeur.
  */
-export async function ratingsProxy(sp, env, { fetchFn = fetch, cache = globalThis.caches?.default, allowOmdb = async () => true, store = docStore(env), now = Date.now() } = {}) {
+export async function ratingsProxy(sp, env, { fetchFn = timedFetch, cache = globalThis.caches?.default, allowOmdb = async () => true, store = docStore(env), now = Date.now() } = {}) {
   const t = ratingsTarget(sp);
   if (!t) return jsonRes({ error: "invalid" }, 400);
   if ((!env.OMDB_API_KEY && !env.TRAKT_CLIENT_ID) || (!env.TMDB_READ_TOKEN && !env.TMDB_API_KEY)) return jsonRes({ error: "ratings_not_configured" }, 503);
