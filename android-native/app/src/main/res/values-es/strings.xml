@@ -681,6 +681,7 @@
     <string name="perso_row_menu_up">Subir la fila</string>
     <string name="perso_row_menu_down">Bajar la fila</string>
     <string name="perso_row_menu_hide">Ocultar la fila</string>
+    <string name="perso_row_menu_remove">Quitar «%1$s»</string>
     <string name="perso_row_menu_settings">Ajustes de las filas…</string>
     <string name="perso_row_hide_title">¿Ocultar «%1$s»?</string>
     <string name="perso_row_hide_hint">Para volver a mostrarla: Ajustes › Pantalla › Filas de inicio.</string>
@@ -1859,6 +1860,7 @@
     <string name="sport_lg_fixtures">Próximos</string>
     <string name="sport_lg_table">Clasificación</string>
     <string name="sport_lg_empty">No hay partidos que mostrar por ahora.</string>
+    <string name="sport_table_empty">La clasificación de esta liga aún no está disponible.</string>
     <string name="sport_lg_unavailable">Los resultados no están disponibles ahora. Inténtalo de nuevo en unos minutos.</string>
     <string name="sport_lg_not_paired">Vincula este dispositivo a tu cuenta para ver resultados y clasificaciones.</string>
     <string name="sport_lg_stale">Se muestran los últimos datos conocidos.</string>
@@ -2179,7 +2181,7 @@
     <string name="cat_origin_quebec">Quebec</string>
     <string name="cat_combo_pill">Combinar</string>
     <string name="cat_combo_title">Combinar categorías</string>
-    <string name="cat_combo_hint">Canadá + Acción: títulos canadienses de acción. Dos países: uno u otro.</string>
+    <string name="cat_combo_hint">Acción + Comedia: títulos que son ambas cosas. Dos idiomas: uno u otro.</string>
     <string name="cat_combo_show">Ver %1$d títulos</string>
     <string name="cat_combo_clear">Borrar</string>
     <string name="cat_prize_oscar">Ganadores del Óscar</string>
@@ -2199,7 +2201,7 @@
     <string name="cat_with_actor">Con %1$s</string>
     <string name="cat_also_on">También en %1$s</string>
     <string name="cat_panel_title">Todas las categorías</string>
-    <string name="cat_menu_hint">Elige una categoría, o varias para combinarlas (Canadá + Acción = títulos canadienses de acción).</string>
+    <string name="cat_menu_hint">Elige una categoría, o varias para combinarlas (Acción + Comedia = títulos que son ambas cosas).</string>
     <string name="live_u_qc">Quebec</string>
     <string name="live_u_sport_fr">Deportes FR</string>
     <string name="live_u_sport_en">Deportes EN</string>

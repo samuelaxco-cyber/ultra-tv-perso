@@ -176,6 +176,7 @@ private fun SeriesDetailBody(
             )
             tc.presentable(series.plot)?.let { com.ultratv.tv.nativeapp.ui.mobile.ExpandableText(it) }
         }
+        val epKeys = remember(shown) { com.ultratv.tv.nativeapp.ui.common.uniqueKeys(shown) { "${it.season}:${it.episode}:${it.remoteId}" } }
         val episodes: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
             if (seasons.size > 1) item(key = "seasons") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
@@ -193,10 +194,9 @@ private fun SeriesDetailBody(
             else item(key = "dl-season") {
                 com.ultratv.tv.nativeapp.ui.mobile.MobileSecondaryButton(dlStrings.downloadSeason, onClick = { dlVm.downloadSeason(series, shown, dlStrings) })
             }
-            val epKeys = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(shown) { "${it.season}:${it.episode}:${it.remoteId}" }
             itemsIndexed(shown, key = { i, _ -> epKeys[i] }) { _, ep ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EpisodeRow(ep, cleanEpisodeTitle(ep.title, series.name, series.title), series.backdrop ?: series.poster, progress[ep.remoteId], D, traktSeen = com.ultratv.tv.nativeapp.data.trakt.TraktLibrary.episodeKey(ep.season, ep.episode) in traktSeen, modifier = Modifier.weight(1f), aired = airDates[com.ultratv.tv.nativeapp.data.trakt.TraktLibrary.episodeKey(ep.season, ep.episode)]) { vm.playEpisode(series.name, series.remoteId, series.providerId, ep, onPlayEpisode) }
+                    EpisodeRow(ep, remember(ep.title, series.name, series.title) { cleanEpisodeTitle(ep.title, series.name, series.title) }, series.backdrop ?: series.poster, progress[ep.remoteId], D, traktSeen = com.ultratv.tv.nativeapp.data.trakt.TraktLibrary.episodeKey(ep.season, ep.episode) in traktSeen, modifier = Modifier.weight(1f), aired = airDates[com.ultratv.tv.nativeapp.data.trakt.TraktLibrary.episodeKey(ep.season, ep.episode)]) { vm.playEpisode(series.name, series.remoteId, series.providerId, ep, onPlayEpisode) }
                     com.ultratv.tv.nativeapp.ui.downloads.EpisodeDownloadButton(series, ep, downloads[ep.remoteId], dlVm)
                 }
             }
@@ -295,14 +295,17 @@ private fun EpisodeRow(ep: EpisodeEntity, title: String, fallbackImage: String?,
     val pos = h?.positionMs ?: 0L
     val done = dur > 0 && pos >= dur - 60_000
     val fraction = if (done) 1f else if (dur > 0) pos.toFloat() / dur else 0f
-    val length = com.ultratv.tv.nativeapp.ui.movies.movieDuration(com.ultratv.tv.nativeapp.data.repo.TitleCleaner.presentable(ep.duration), D.hourShort.replace("%d", "").trim(), D.minShort.replace("%d", "").trim())
+    val length = remember(ep.duration, D.lang) {
+        com.ultratv.tv.nativeapp.ui.movies.movieDuration(com.ultratv.tv.nativeapp.data.repo.TitleCleaner.presentable(ep.duration), D.hourShort.replace("%d", "").trim(), D.minShort.replace("%d", "").trim())
+    }
     val state = when {
         // Terminé ici, ou vu sur Trakt (sans progression locale) : même marque « vu ».
         done || (traktSeen && dur <= 0) -> D.watchedLabel
         dur > 0 && pos > 0 -> D.remainingMin(((dur - pos) / 60_000L).toInt().coerceAtLeast(1))
         else -> null
     }
-    val meta = listOfNotNull(com.ultratv.tv.nativeapp.ui.detail.fullDate(aired, D.locale), length, state).joinToString(" · ")
+    val airedText = remember(aired, D.locale) { com.ultratv.tv.nativeapp.ui.detail.fullDate(aired, D.locale) }
+    val meta = listOfNotNull(airedText, length, state).joinToString(" · ")
     FocusSurface(onClick = onClick, shape = RoundedCornerShape(20.design), bg = Ux.SurfaceDeep, ringWidth = 5.design, focusedScale = 1f, modifier = modifier.fillMaxWidth().height(150.design)) { f ->
         Row(Modifier.fillMaxSize().padding(horizontal = 20.design), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.design)) {
             Box(Modifier.width(240.design).aspectRatio(16f / 9f)) {

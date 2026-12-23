@@ -88,6 +88,8 @@ import com.ultratv.tv.nativeapp.i18n.traktRecommended
 import com.ultratv.tv.nativeapp.i18n.traktTrending
 import com.ultratv.tv.nativeapp.i18n.traktAvailable
 import com.ultratv.tv.nativeapp.i18n.traktWatchlist
+import kotlinx.coroutines.flow.first
+import com.ultratv.tv.nativeapp.i18n.rowMenuRemove
 import com.ultratv.tv.nativeapp.ui.common.EpgClock
 import com.ultratv.tv.nativeapp.ui.common.RequestInitialFocus
 import com.ultratv.tv.nativeapp.ui.common.design
@@ -168,7 +170,6 @@ fun HomeScreen(
     val heroCountNow = heroes.size
     val stepHero: (Int) -> Unit = remember(heroCountNow) { { d -> if (heroCountNow > 1) { heroIdx = heroStep(heroIdx, heroCountNow, d); heroManual++ } } }
     val holdHero: (Boolean) -> Unit = remember { { held -> heroHeld = held } }
-    val hero = if (heroes.isEmpty()) null else heroes[heroIdx % heroes.size]
     // Notes IMDb / RT et synopsis de repli : State NON déballé ici, lu seulement par les pastilles et le synopsis du hero.
     val heroExtras = vm.heroExtras.collectAsStateWithLifecycle()
     val rows by vm.rows.collectAsStateWithLifecycle()
@@ -196,6 +197,7 @@ fun HomeScreen(
 
     // Actions hissées : une seule instance par écran, pas une nouvelle lambda par carte à chaque recomposition.
     val playHistory: (WatchHistoryEntity) -> Unit = remember(vm, onPlay) { { e -> vm.playFromHistory(e); onPlay(e.streamUrl, e.title) } }
+    val removeHistory: (WatchHistoryEntity) -> Unit = remember(vm) { { e -> vm.dismiss(e) } }
     val openHero: (HeroItem) -> Unit = remember(onOpenMovie, onOpenSeries) { { h -> if (h.kind == HeroItem.Kind.SERIES) onOpenSeries(h.id) else onOpenMovie(h.id) } }
     val openPoster: (PosterCardUi) -> Unit = remember(onOpenMovie, onOpenSeries) { { p -> if (p.isShow) onOpenSeries(p.item.id) else onOpenMovie(p.item.id) } }
     val playChannel: (ChannelEntity) -> Unit = remember(vm, onPlay) { { c -> vm.playChannel(c) { onPlay(c.streamUrl, c.title) } } }
@@ -206,6 +208,7 @@ fun HomeScreen(
     }
 
     if (com.ultratv.tv.nativeapp.ui.mobile.LocalTouch.current) {
+        val hero = if (heroes.isEmpty()) null else heroes[heroIdx % heroes.size]
         val profileVm: com.ultratv.tv.nativeapp.ui.profile.ProfileViewModel = hiltViewModel()
         val prof by profileVm.current.collectAsStateWithLifecycle()
         // « Mon équipe » au téléphone aussi : l'équipe se choisit par appareil (Sport › Mon équipe), comme sur la télé.
@@ -220,13 +223,16 @@ fun HomeScreen(
             syncPercent = { syncPct.value },
             onOpenMovie = onOpenMovie, onOpenSeries = onOpenSeries,
             onSearch = onGoSearch, onProfile = { profileVm.requestSwitch() }, onGoLive = onGoLive, onGoSettings = onGoSettings, onGoGuide = onGoGuide, onGoFavorites = onGoFavorites, onShortcut = onShortcut,
-            onPlay = onPlay, onPlayHistory = playHistory, onOpenHero = openHero,
+            onPlay = onPlay, onPlayHistory = playHistory, onOpenHero = openHero, onRemoveHistory = removeHistory,
             teamRow = if (mobileTeamSet) ({ com.ultratv.tv.nativeapp.ui.sport.MyTeamHomeSection(playChannel, onGoSport) }) else null,
         )
         return
     }
 
-    val h = hero
+    // Titre affiché : lu par le bandeau seulement (voir [HomeTvContent]). Lu ici, chaque changement de titre recomposait
+    // tout l'accueil, rangées comprises.
+    val h = heroes.firstOrNull()
+    val heroAt: () -> Pair<HeroItem, Int>? = remember(heroes) { { if (heroes.isEmpty()) null else (heroIdx % heroes.size).let { heroes[it] to it } } }
     val f = failure
     val slot = remember(h != null, loaded, providers, f != null, isSyncing) {
         homeTopSlot(h != null, loaded, providers.map { it.kind }, com.ultratv.tv.nativeapp.ui.settings.SUPPORTED_KINDS, f != null, isSyncing)
@@ -252,12 +258,12 @@ fun HomeScreen(
     } else false
 
     HomeTvContent(
-        slot = slot, hero = h, heroIndex = heroIdx % heroes.size.coerceAtLeast(1), heroCount = heroes.size, heroExtras = heroExtras,
+        slot = slot, hero = h, heroIndex = 0, heroAt = heroAt, heroCount = heroes.size, heroExtras = heroExtras,
         rows = rows, providerCount = providers.size, clock = clock, sportOn = sportOn, sportLive = sportLive,
         heroFocusDone = heroFocusDone, onHeroFocused = onHeroFocused,
         playHistory = playHistory, openPoster = openPoster, playChannel = playChannel, onShortcut = onShortcut, onGoSport = onGoSport,
         onWatchHero = watchHero, onInfoHero = openHero, onHeroStep = stepHero, onHeroBlockFocus = holdHero,
-        homeLayout = homeLayout, onHomeLayout = saveLayout, listState = listState,
+        homeLayout = homeLayout, onHomeLayout = saveLayout, listState = listState, onRemoveHistory = removeHistory,
         emptyTop = {
             when (slot) {
                 HomeTopSlot.NO_SOURCE -> EmptyCard(D.homeNoSource, D.syncCloudHint, D.addSource, onGoSettings, D.cardCloud, onGoCloud, action3 = D.cardPhone, onAction3 = onGoPhone)
@@ -302,6 +308,10 @@ internal fun HomeTvContent(
     listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
     /** Carte « Mon équipe » (rubrique Sport, équipe choisie), juste sous l'en-tête ; null = aucune. */
     teamRow: (@Composable () -> Unit)? = null,
+    /** Titre affiché et son rang, lus DANS le bandeau (défilement automatique sans recomposer l'accueil) ; null = [hero] / [heroIndex]. */
+    heroAt: (() -> Pair<HeroItem, Int>?)? = null,
+    /** « Retirer » de « Continuer à regarder » et des dernières chaînes (menu de la rangée) ; null = entrée absente. */
+    onRemoveHistory: ((WatchHistoryEntity) -> Unit)? = null,
 ) {
     val D = LocalDs.current
     // Pivot VERTICAL seulement (haut de l'élément focalisé à 30 % de l'écran, comme le pivot TV de Compose) ; les
@@ -339,6 +349,27 @@ internal fun HomeTvContent(
     var menuFor by remember { mutableStateOf<HomeBlock?>(null) }
     var refocus by remember { mutableStateOf<HomeBlock?>(null) }
     val rowFocus = remember { HashMap<HomeBlock, FocusRequester>() }
+    // « Retirer » : carte visée au dernier déplacement (simple case, sans recomposition), puis carte en cours de retrait.
+    val aimed = remember { arrayOfNulls<WatchHistoryEntity>(1) }
+    val onAimHistory: (WatchHistoryEntity) -> Unit = remember { { e -> aimed[0] = e } }
+    var removing by remember { mutableStateOf<Pair<HomeBlock, WatchHistoryEntity>?>(null) }
+    val rowsNow by androidx.compose.runtime.rememberUpdatedState(rows)
+    LaunchedEffect(removing) {
+        val (b, gone) = removing ?: return@LaunchedEffect
+        val before = shownBlocks
+        // Le menu reste ouvert jusqu'à ce que la carte ait quitté la rangée : fermé avant, il rendait le focus à une carte
+        // qui disparaissait aussitôt, et le focus se perdait.
+        kotlinx.coroutines.withTimeoutOrNull(1_500) {
+            androidx.compose.runtime.snapshotFlow { rowsNow }.first { r ->
+                (if (b == HomeBlock.RESUME) r.resume else r.recentChannels).none { it.entry.kind == gone.kind && it.entry.remoteId == gone.remoteId && it.entry.providerId == gone.providerId }
+            }
+        }
+        menuFor = null
+        // Rangée vidée : le focus va à la suivante, à défaut à la précédente.
+        val at = before.indexOf(b)
+        refocus = if (movableShown(rowsNow.order).contains(b)) b else before.getOrNull(at + 1) ?: before.getOrNull(at - 1)
+        removing = null
+    }
     LaunchedEffect(refocus, order) {
         val b = refocus ?: return@LaunchedEffect
         val idx = order.indexOfFirst { it.block == b }
@@ -373,9 +404,9 @@ internal fun HomeTvContent(
                         HomeGreeting(clock, stats)
                         if (slot == HomeTopSlot.HERO) {
                             if (hero != null) Row(Modifier.fillMaxWidth().height(420.design), horizontalArrangement = Arrangement.spacedBy(28.design)) {
-                                Hero(
-                                    hero, heroExtras, onWatch = onWatchHero, onInfo = onInfoHero, takeFocus = !heroFocusDone, onFocused = onHeroFocused, onFocusTop = scrollTop,
-                                    index = heroIndex, count = heroCount, modifier = Modifier.weight(1f).fillMaxHeight(),
+                                HeroNow(
+                                    hero, heroIndex, heroAt, heroExtras, onWatch = onWatchHero, onInfo = onInfoHero, takeFocus = !heroFocusDone, onFocused = onHeroFocused, onFocusTop = scrollTop,
+                                    count = heroCount, modifier = Modifier.weight(1f).fillMaxHeight(),
                                     onStep = onHeroStep, onBlockFocus = onHeroBlockFocus,
                                 )
                                 if (embedShortcuts) ShortcutGrid(rows.shortcuts, sportTile, onShortcut, Modifier.width(420.design).fillMaxHeight())
@@ -404,7 +435,7 @@ internal fun HomeTvContent(
                                         val n = e.nativeKeyEvent
                                         keys.handle(n.keyCode, e.type == KeyEventType.KeyDown, n.repeatCount, n.downTime, n.eventTime) { menuFor = b }
                                     }.focusGroup(),
-                                ) { HomeSection(id, rows, sportTile, playHistory, openPoster, playChannel, onShortcut) }
+                                ) { HomeSection(id, rows, sportTile, playHistory, openPoster, playChannel, onShortcut, onAimHistory) }
                             } else HomeSection(id, rows, sportTile, playHistory, openPoster, playChannel, onShortcut)
                         }
                         if (sportOn && id == sportAnchor) Column(verticalArrangement = Arrangement.spacedBy(30.design)) {
@@ -420,6 +451,11 @@ internal fun HomeTvContent(
     if (target != null && homeLayout != null) HomeRowMenuHost(
         target, homeLayout, shownBlocks, onSave = onHomeLayout,
         onDone = { b -> menuFor = null; refocus = b },
+        extra = remember(target, onRemoveHistory, rows.order) {
+            val e = aimed[0]?.takeIf { target == HomeBlock.RESUME || target == HomeBlock.RECENT_CHANNELS }
+            if (e == null || onRemoveHistory == null) emptyList()
+            else listOf(RowMenuEntry(D.rowMenuRemove(historyTitle(rows, e)), true) { if (removing == null) { onRemoveHistory(e); removing = target to e } })
+        },
     )
 }
 
@@ -476,12 +512,13 @@ private fun HomeSection(
     openPoster: (PosterCardUi) -> Unit,
     playChannel: (ChannelEntity) -> Unit,
     onShortcut: (ShortcutId) -> Unit,
+    onAimHistory: (WatchHistoryEntity) -> Unit = {},
 ) {
     val D = LocalDs.current
     when (id) {
         HomeSectionId.SHORTCUTS -> ShortcutsRow(rows.shortcuts, sportTile, onShortcut)
         HomeSectionId.TOP10 -> Section(D.homeTop10) { Top10Row(rows.top10, openPoster) }
-        HomeSectionId.RESUME -> Section(D.continueWatching) { ResumeRow(rows.resume, playHistory) }
+        HomeSectionId.RESUME -> Section(D.continueWatching) { ResumeRow(rows.resume, playHistory, onAimHistory) }
         // Trakt : seulement ce qui est disponible dans la playlist (rien si le compte n'est pas lié).
         HomeSectionId.LIBRARY_1, HomeSectionId.LIBRARY_2, HomeSectionId.LIBRARY_3, HomeSectionId.LIBRARY_4, HomeSectionId.LIBRARY_5, HomeSectionId.LIBRARY_6 ->
             rows.libraries.getOrNull(id.libraryIndex)?.let { l ->
@@ -496,7 +533,7 @@ private fun HomeSection(
         HomeSectionId.NEW_EPISODES -> Section(D.extNewEpisodes) { NewEpisodesRow(rows.newEpisodes, openPoster) }
         HomeSectionId.TRAKT_LIST_1, HomeSectionId.TRAKT_LIST_2, HomeSectionId.TRAKT_LIST_3, HomeSectionId.TRAKT_LIST_4, HomeSectionId.TRAKT_LIST_5, HomeSectionId.TRAKT_LIST_6, HomeSectionId.TRAKT_LIST_7, HomeSectionId.TRAKT_LIST_8, HomeSectionId.TRAKT_LIST_9, HomeSectionId.TRAKT_LIST_10 ->
             rows.traktLists.getOrNull(id.traktListIndex)?.let { l -> Section(D.traktListTitle(l.id, l.name)) { PosterRow(l.cards, openPoster) } }
-        HomeSectionId.RECENT_CHANNELS -> Section(D.recentlyWatched) { ResumeRow(rows.recentChannels, playHistory) }
+        HomeSectionId.RECENT_CHANNELS -> Section(D.recentlyWatched) { ResumeRow(rows.recentChannels, playHistory, onAimHistory) }
         HomeSectionId.LATEST_MOVIES -> Section(D.latestMovies) { PosterRow(rows.latestMovies, openPoster) }
         HomeSectionId.LATEST_SERIES -> Section(D.latestSeries) { PosterRow(rows.latestSeries, openPoster) }
         HomeSectionId.BECAUSE_WATCHED -> Section(D.becauseWatched(rows.becauseTitle)) { PosterRow(rows.because, openPoster) }
@@ -512,10 +549,10 @@ private fun HomeSection(
 }
 
 @Composable
-private fun ResumeRow(rawCards: List<ResumeCardUi>, onPlay: (WatchHistoryEntity) -> Unit) {
+private fun ResumeRow(rawCards: List<ResumeCardUi>, onPlay: (WatchHistoryEntity) -> Unit, onAim: (WatchHistoryEntity) -> Unit = {}) {
     val cards = remember(rawCards) { rawCards.withUniqueKeys() }
     LazyRow(Modifier.homeRow(), horizontalArrangement = Arrangement.spacedBy(28.design), contentPadding = PaddingValues(start = RowBleed, end = 96.design)) {
-        items(cards, key = { it.key }, contentType = { "resume" }) { c -> ResumeCard(c) { onPlay(c.entry) } }
+        items(cards, key = { it.key }, contentType = { "resume" }) { c -> ResumeCard(c, Modifier.onFocusChanged { if (it.hasFocus) onAim(c.entry) }) { onPlay(c.entry) } }
     }
 }
 
@@ -622,7 +659,6 @@ private fun ShortcutGrid(items: List<ShortcutUi>, sport: SportTile?, onSelect: (
     Column(modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(14.design)) {
         for (pair in tiles) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.design)) {
             for (sc in pair) ShortcutTile(sc, sport, Modifier.weight(1f).fillMaxHeight(), onSelect)
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -662,8 +698,8 @@ private fun ShortcutTile(sc: ShortcutUi?, sport: SportTile?, modifier: Modifier,
         Row(Modifier.fillMaxSize().padding(horizontal = 18.design), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
             DIcon(icon, 30.design, if (f) Ux.TextOnLight else Ux.Text, strokeWidth = 2f)
             Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.design)) {
-                Text(title, color = if (f) Ux.TextOnLight else Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 20.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle.isNotEmpty()) Text(subtitle, color = if (f) Ux.OnFocus2 else Ux.Text3, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = if (f) Ux.TextOnLight else Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 21.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotEmpty()) Text(subtitle, color = if (f) Ux.OnFocus2 else Ux.Text3, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -685,6 +721,17 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 // ───────────────────────── Hero « À la une » ─────────────────────────
+
+/** Bandeau du titre courant : SEUL endroit qui lit le rang affiché ([at]). */
+@Composable
+private fun HeroNow(
+    first: HeroItem, firstIndex: Int, at: (() -> Pair<HeroItem, Int>?)?, extras: State<Map<String, HeroExtras>>,
+    onWatch: (HeroItem) -> Unit, onInfo: (HeroItem) -> Unit, takeFocus: Boolean, onFocused: () -> Unit, onFocusTop: () -> Unit,
+    count: Int, modifier: Modifier, onStep: (Int) -> Unit, onBlockFocus: (Boolean) -> Unit,
+) {
+    val (h, i) = at?.invoke() ?: (first to firstIndex)
+    Hero(h, extras, onWatch, onInfo, takeFocus, onFocused, onFocusTop, index = i, count = count, modifier = modifier, onStep = onStep, onBlockFocus = onBlockFocus)
+}
 
 @Composable
 private fun Hero(
@@ -743,12 +790,12 @@ private fun HeroBody(
             }
         }
         Column(
-            Modifier.align(Alignment.CenterStart).fillMaxHeight().width(640.design).background(Ux.Bg.copy(alpha = 0.72f)).padding(horizontal = 48.design, vertical = 44.design),
+            Modifier.align(Alignment.CenterStart).fillMaxHeight().width(760.design).background(heroVeil(rtl)).padding(start = 48.design, end = 168.design, top = 44.design, bottom = 44.design),
             verticalArrangement = Arrangement.spacedBy(14.design, Alignment.Bottom),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.design)) {
                 Text(
-                    D.featuredBadge.uppercase(), color = Ux.OnAccent, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 15.spx, letterSpacing = 1.spx, maxLines = 1,
+                    D.featuredBadge.uppercase(), color = Ux.OnAccent, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 17.spx, letterSpacing = 1.spx, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Ux.Accent).padding(horizontal = 12.design, vertical = 5.design),
                 )
                 HeroInfoRow(h, extras)
@@ -802,6 +849,21 @@ private fun HeroPageButton(label: String, next: Boolean, onClick: () -> Unit, mo
     }
 }
 
+/** Voile du texte du bandeau : plein du côté du texte, puis fondu vers l'image (avant : panneau gris coupé net au milieu). */
+@Composable
+private fun heroVeil(rtl: Boolean): androidx.compose.ui.graphics.Brush {
+    val bg = Ux.Bg
+    return remember(bg, rtl) {
+        val dense = bg.copy(alpha = 0.90f); val mid = bg.copy(alpha = 0.74f); val none = bg.copy(alpha = 0f)
+        if (rtl) androidx.compose.ui.graphics.Brush.horizontalGradient(0f to none, 0.35f to mid, 1f to dense)
+        else androidx.compose.ui.graphics.Brush.horizontalGradient(0f to dense, 0.65f to mid, 1f to none)
+    }
+}
+
+/** Titre affiché sur la carte de [e] (nettoyé), à défaut celui de l'historique. */
+private fun historyTitle(rows: HomeRows, e: WatchHistoryEntity): String =
+    (rows.resume + rows.recentChannels).firstOrNull { it.entry.kind == e.kind && it.entry.remoteId == e.remoteId && it.entry.providerId == e.providerId }?.title ?: e.title
+
 /** « 2013 | Drame | 1 h 41 min » puis pastilles IMDb et Rotten Tomatoes ; les notes arrivent plus tard (State lu ICI seulement). */
 @Composable
 private fun HeroInfoRow(h: HeroItem, extras: State<Map<String, HeroExtras>>) {
@@ -810,7 +872,7 @@ private fun HeroInfoRow(h: HeroItem, extras: State<Map<String, HeroExtras>>) {
     val badges = heroRatingBadges(extras.value[h.key]?.ratings, h.rating)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.design)) {
         if (line.isNotEmpty()) Text(line, color = Ux.Text2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        badges.imdb?.let { Text(it, color = Color(0xFF0A0A0C), fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 15.spx, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(6.design)).background(Color(0xFFF5C518)).padding(horizontal = 8.design, vertical = 2.design)) }
+        badges.imdb?.let { Text(it, color = Color(0xFF0A0A0C), fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 17.spx, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(6.design)).background(Color(0xFFF5C518)).padding(horizontal = 8.design, vertical = 2.design)) }
         badges.fallback?.let { Text(it, color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 17.spx, maxLines = 1) }
         badges.rt?.let { Text("\uD83C\uDF45 $it", color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 17.spx, maxLines = 1) }
     }
@@ -874,7 +936,7 @@ private val ResumeScrim = androidx.compose.ui.graphics.Brush.verticalGradient(0.
 
 /** Carte « Reprendre » (maquette) : vignette 16:9 plein cadre, titre et reste à voir en bas, progression en pied. */
 @Composable
-private fun ResumeCard(c: ResumeCardUi, onClick: () -> Unit) {
+private fun ResumeCard(c: ResumeCardUi, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val D = LocalDs.current
     val e = c.entry
     // Titre nettoyé et progression calculés dans le ViewModel (hors fil principal) ; seul le libellé localisé est formaté ici, une fois.
@@ -882,13 +944,13 @@ private fun ResumeCard(c: ResumeCardUi, onClick: () -> Unit) {
         val mins = c.minutesLeft
         mins?.let { minutesLeftLabel(D, it) }
     }
-    FocusSurface(onClick = onClick, shape = RoundedCornerShape(20.design), bg = Ux.Card, focusedBg = Ux.Card, focusedScale = 1.04f, ringWidth = 5.design, modifier = Modifier.width(320.design).height(180.design)) { _ ->
+    FocusSurface(onClick = onClick, shape = RoundedCornerShape(20.design), bg = Ux.Card, focusedBg = Ux.Card, focusedScale = 1.04f, ringWidth = 5.design, modifier = modifier.width(320.design).height(180.design)) { _ ->
         Box(Modifier.fillMaxSize()) {
             ThumbImage(e.poster, e.title, Modifier.fillMaxSize(), radius = 20, decodeSize = DpSize(320.design, 180.design))
             Box(Modifier.fillMaxSize().background(ResumeScrim))
             Column(Modifier.align(Alignment.BottomStart).padding(start = 16.design, end = 16.design, bottom = 18.design), verticalArrangement = Arrangement.spacedBy(4.design)) {
-                Text(c.title, color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.spx, lineHeight = 22.spx, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (meta != null) Text(meta, color = Color(0xCCFFFFFF), fontFamily = Manrope, fontSize = 15.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.title, color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 20.spx, lineHeight = 24.spx, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (meta != null) Text(meta, color = Color(0xD9FFFFFF), fontFamily = Manrope, fontSize = 18.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ProgressLine(c.progress, Modifier.align(Alignment.BottomStart).fillMaxWidth(), heightPx = 5, track = Color(0x33F4F5F7))
         }
@@ -910,8 +972,8 @@ private fun ChannelCard(card: ChannelCardUi, onClick: () -> Unit) {
                 LogoBox(c.logo, c.title, Modifier.width(48.design).height(48.design), radius = 13, pad = 4, bg = if (f) Color(0xFFE4E4E7) else Ux.Tile, decodeSize = DpSize(48.design, 48.design))
                 Column(Modifier.weight(1f)) {
                     // Sans numéro : celui de la source est souvent propre à une catégorie (« 2 » partout sur une rangée mélangée).
-                    Text(c.title, color = if (f) Ux.TextOnLight else Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (card.timeRange != null) Text(card.timeRange, color = if (f) Ux.OnFocus2 else Ux.Text3, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 14.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(c.title, color = if (f) Ux.TextOnLight else Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 19.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (card.timeRange != null) Text(card.timeRange, color = if (f) Ux.OnFocus2 else Ux.Text3, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Text(card.nowTitle ?: "", color = if (f) Ux.OnFocus2 else Ux.Text2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 19.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)

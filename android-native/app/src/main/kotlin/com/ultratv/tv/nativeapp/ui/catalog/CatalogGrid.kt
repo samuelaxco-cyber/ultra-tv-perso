@@ -4,6 +4,7 @@ import com.ultratv.tv.nativeapp.i18n.traktWatched
 import com.ultratv.tv.nativeapp.data.repo.atMostEvery
 import com.ultratv.tv.nativeapp.data.repo.snapshotWhile
 import com.ultratv.tv.nativeapp.ui.common.RowBleed
+import com.ultratv.tv.nativeapp.ui.common.rowBleedEnd
 import com.ultratv.tv.nativeapp.ui.common.rowBleedStart
 import com.ultratv.tv.nativeapp.ui.common.horizontalBleed
 import androidx.compose.foundation.layout.Arrangement
@@ -909,9 +910,11 @@ internal fun CategoryRowsBody(
     }
     androidx.compose.foundation.lazy.LazyColumn(
         state = listState,
-        verticalArrangement = Arrangement.spacedBy(if (touch) 18.dp else 36.design),
+        // TV : l'affiche réserve déjà la place de son titre (76) ; un grand vide restait entre deux rangées.
+        verticalArrangement = Arrangement.spacedBy(if (touch) 18.dp else 8.design),
         contentPadding = PaddingValues(bottom = if (touch) 16.dp else 54.design),
-        modifier = Modifier.fillMaxWidth(),
+        // Jusqu'au bord droit de l'écran (la page garde sa marge) : les affiches y étaient coupées net.
+        modifier = Modifier.rowBleedEnd(if (touch) 12.dp else 96.design).fillMaxWidth(),
     ) {
         val rowKeys = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(chips) { "c:" + it.remoteId }
         items(chips.size, key = { rowKeys[it] }, contentType = { "row" }) { idx ->
@@ -920,10 +923,10 @@ internal fun CategoryRowsBody(
             val list = loaded.orEmpty()
             val listKeys = remember(list) { com.ultratv.tv.nativeapp.ui.common.uniqueKeys(list) { it.id } }
             if (loaded != null && loaded.isEmpty()) return@items
-            Column(verticalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 16.design)) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 0.design)) {
                 Text(categoryLabel(c), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = if (touch) 18.sp else 30.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (loaded == null) { SkeletonRow(touch); return@Column }
-                LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(if (touch) 10.dp else 24.design), contentPadding = if (touch) PaddingValues(start = RowBleed, end = 16.dp)
+                LazyRow(Modifier.rowBleedStart(RowBleed), horizontalArrangement = Arrangement.spacedBy(if (touch) 10.dp else 24.design), contentPadding = if (touch) PaddingValues(start = RowBleed, end = 12.dp)
                     // Affiche ciblée agrandie (x1,15 + contour) : ~34 px au-dessus, qui recouvraient le titre de la rangée.
                     else PaddingValues(start = RowBleed, end = 96.design, top = 34.design, bottom = 8.design)) {
                     items(list.size, key = { listKeys[it] }, contentType = { "poster" }) { i ->

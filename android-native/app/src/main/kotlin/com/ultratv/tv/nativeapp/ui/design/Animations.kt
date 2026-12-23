@@ -21,7 +21,14 @@ enum class AnimationLevel(val key: String) {
 }
 
 @Immutable
-data class Animations(val level: AnimationLevel) {
+data class Animations(
+    val level: AnimationLevel,
+    /**
+     * Le bandeau « À la une » change seul de titre, sauf si les animations ont été désactivées À LA MAIN (sans fondu hors
+     * niveau normal). Sur un appareil modeste en automatique (Fire Stick), il restait figé sur un seul titre.
+     */
+    val autoHero: Boolean = level != AnimationLevel.OFF,
+) {
     val off get() = level == AnimationLevel.OFF
     /**
      * « À la une » défile (toutes les 9 s) et se fond entre deux titres seulement au niveau complet : en « réduites » ou
@@ -29,9 +36,6 @@ data class Animations(val level: AnimationLevel) {
      * fondu sur une box modeste). Quatre autres titres ne sont alors plus préparés en arrière-plan non plus.
      */
     val rotateHero get() = level == AnimationLevel.NORMAL
-
-    /** Le bandeau change seul de titre tant que les animations ne sont pas désactivées (sans fondu hors niveau normal). */
-    val autoHero get() = level != AnimationLevel.OFF
 
     /** Zoom d'un élément focalisé selon le niveau (1 = pas de zoom). */
     fun focusScale(full: Float): Float = when (level) {
@@ -53,6 +57,7 @@ data class Animations(val level: AnimationLevel) {
         fun resolve(pref: AnimationLevel, auto: UiEffects): Animations = Animations(
             if (pref != AnimationLevel.AUTO) pref
             else when (auto) { UiEffects.FULL -> AnimationLevel.NORMAL; UiEffects.REDUCED -> AnimationLevel.SUBTLE; UiEffects.NONE -> AnimationLevel.OFF },
+            autoHero = pref != AnimationLevel.OFF,
         )
     }
 }

@@ -390,7 +390,19 @@ fun Modifier.rowBleedStart(bleed: androidx.compose.ui.unit.Dp): Modifier = this.
     val maxW = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth
     val placeable = measurable.measure(constraints.copy(minWidth = (constraints.minWidth + extra).coerceAtMost(maxW), maxWidth = maxW))
     val w = (placeable.width - extra).coerceAtLeast(0)
-    layout(w, placeable.height) { placeable.place(-extra, 0) }
+    // placeRelative : en arabe, la marge de débordement est à droite.
+    layout(w, placeable.height) { placeable.placeRelative(-extra, 0) }
+}
+
+/**
+ * Déborde de [bleed] du côté de la FIN (droite) : la liste va jusqu'au bord de l'écran au lieu de s'arrêter à la marge de
+ * la page, où ses cartes étaient coupées net. Le parent doit disposer de cette marge et ne pas rogner.
+ */
+fun Modifier.rowBleedEnd(bleed: androidx.compose.ui.unit.Dp): Modifier = this.layout { measurable, constraints ->
+    val extra = bleed.roundToPx()
+    val maxW = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(minWidth = (constraints.minWidth + extra).coerceAtMost(maxW), maxWidth = maxW))
+    layout((placeable.width - extra).coerceAtLeast(0), placeable.height) { placeable.placeRelative(0, 0) }
 }
 
 /**

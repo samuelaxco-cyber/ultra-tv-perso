@@ -56,6 +56,8 @@ internal fun HomeRowMenuHost(
     shown: List<HomeBlock>,
     onSave: (HomeLayout) -> Unit,
     onDone: (refocus: HomeBlock?) -> Unit,
+    /** Entrées propres à la carte visée (« Retirer « titre » »), placées en premier. */
+    extra: List<RowMenuEntry> = emptyList(),
 ) {
     val D = LocalDs.current
     val S = LocalStrings.current
@@ -64,7 +66,7 @@ internal fun HomeRowMenuHost(
     when (step) {
         0 -> RowMenuDialog(
             title = name, hint = null,
-            entries = listOf(
+            entries = extra + listOf(
                 RowMenuEntry(D.rowMenuUp, layout.canMoveAmong(block, -1, shown)) { onSave(layout.moveAmong(block, -1, shown)); onDone(block) },
                 RowMenuEntry(D.rowMenuDown, layout.canMoveAmong(block, 1, shown)) { onSave(layout.moveAmong(block, 1, shown)); onDone(block) },
                 RowMenuEntry(D.rowMenuHide, true) { step = 1 },

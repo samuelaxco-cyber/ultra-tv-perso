@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -73,7 +72,9 @@ object Ux {
     var themeKind by mutableStateOf(com.ultratv.tv.nativeapp.data.prefs.AppTheme.DARK)
     /** Dérivé de la navigation (voir `isPlayerShown`), jamais d'un compteur d'entrées/sorties. */
     var playerActive by mutableStateOf(false)
-    private val light: Boolean get() = com.ultratv.tv.nativeapp.ui.theme.isLightEffective(themeLight, playerActive)
+    // Même règle que `isLightEffective`, en s'arrêtant à [themeLight] : en thème sombre, rien ne s'abonne à [playerActive].
+    // Sinon, chaque entrée et sortie du lecteur recomposait tous les écrans (0,7 à 2 s d'arrêt sur le Fire Stick).
+    private val light: Boolean get() = themeLight && !playerActive
 
     /** Palette effective (claire seulement hors lecteur). Lue dans une composition : s'abonne à [themeLight] / [playerActive]. */
     val palette: UxPalette get() = paletteFor(light, themeKind)
@@ -142,23 +143,36 @@ object Ux {
  */
 val Int.designT: Dp get() = (this / 2f * Ux.textScale).dp
 
-/** Sora (titres) et Manrope (texte) : polices variables sous licence OFL, embarquées dans res/font. */
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+/**
+ * Sora (titres) et Manrope (texte), licence OFL, embarquées dans res/font : un fichier par graisse. Les polices
+ * variables d'origine étaient ignorées avant Android 8 (Fire Stick de 1re génération) : tout s'affichait en maigre.
+ */
 val Sora = FontFamily(
-    Font(R.font.sora, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.sora, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    Font(R.font.sora_600, FontWeight.SemiBold),
+    Font(R.font.sora_700, FontWeight.Bold),
 )
 
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 val Manrope = FontFamily(
-    Font(R.font.manrope, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(R.font.manrope, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(R.font.manrope, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.manrope, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    Font(R.font.manrope_400, FontWeight.Normal),
+    Font(R.font.manrope_500, FontWeight.Medium),
+    Font(R.font.manrope_600, FontWeight.SemiBold),
+    Font(R.font.manrope_700, FontWeight.Bold),
 )
 
 /** Taille de texte de la maquette (px) en sp de l'interface normalisée. */
 val Int.spx: TextUnit get() = (this / 2f).sp
+
+/**
+ * Contenu d'une surface agrandie à la cible tactile minimale (48 dp) : centré dans la dimension agrandie seulement. Un
+ * bouton de 40 dp gardait son icône ou son texte collé en haut à gauche ; une carte ou une ligne, plus grande, ne change pas.
+ */
+private class TouchContentAlignment(private val smallPx: Int) : Alignment {
+    override fun align(size: androidx.compose.ui.unit.IntSize, space: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection): androidx.compose.ui.unit.IntOffset {
+        val h = if (space.width <= smallPx) Alignment.CenterHorizontally else Alignment.Start
+        val v = if (space.height <= smallPx) Alignment.CenterVertically else Alignment.Top
+        return androidx.compose.ui.unit.IntOffset(h.align(size.width, space.width, layoutDirection), v.align(size.height, space.height))
+    }
+}
 
 /**
  * Surface focalisable : fond [bg] au repos ; au focus fond blanc, texte noir, échelle 1,06 et
@@ -184,6 +198,8 @@ fun FocusSurface(
         // Tactile : pas de focus agrandi. Ripple + léger affaissement à l'appui, cible d'au moins 48 dp ;
         // un anneau fin n'apparaît que pour un clavier matériel (tablette).
         val pressed by interaction.collectIsPressedAsState()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val centered = remember(density) { TouchContentAlignment(with(density) { (com.ultratv.tv.nativeapp.ui.mobile.MIN_TOUCH_DP + 2).dp.roundToPx() }) }
         Box(
             Modifier
                 .minTouchTarget()
@@ -193,6 +209,7 @@ fun FocusSurface(
                 .clip(shape)
                 .background(bg)
                 .combinedClickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(color = Ux.Text), onClick = onClick, onLongClick = onLongClick),
+            contentAlignment = centered,
         ) { content(false) }
         return
     }

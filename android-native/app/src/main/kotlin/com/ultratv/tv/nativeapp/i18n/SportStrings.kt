@@ -32,6 +32,9 @@ val DesignStrings.sportLgResults get() = tx(R.string.sport_lg_results)
 val DesignStrings.sportLgFixtures get() = tx(R.string.sport_lg_fixtures)
 val DesignStrings.sportLgTable get() = tx(R.string.sport_lg_table)
 val DesignStrings.sportLgEmpty get() = tx(R.string.sport_lg_empty)
+
+/** Classement vide (le message des matchs s'affichait à sa place). */
+val DesignStrings.sportTableEmpty get() = tx(R.string.sport_table_empty)
 val DesignStrings.sportLgUnavailable get() = tx(R.string.sport_lg_unavailable)
 val DesignStrings.sportLgNotPaired get() = tx(R.string.sport_lg_not_paired)
 val DesignStrings.sportLgStale get() = tx(R.string.sport_lg_stale)

@@ -67,7 +67,7 @@ import com.ultratv.tv.nativeapp.i18n.sportEmptyLive
 import com.ultratv.tv.nativeapp.i18n.sportEmptyUpcoming
 import com.ultratv.tv.nativeapp.i18n.sportFullTable
 import com.ultratv.tv.nativeapp.i18n.sportMyLeagues
-import com.ultratv.tv.nativeapp.i18n.sportLgEmpty
+import com.ultratv.tv.nativeapp.i18n.sportTableEmpty
 import com.ultratv.tv.nativeapp.i18n.sportLgLive
 import com.ultratv.tv.nativeapp.i18n.sportLgNotPaired
 import com.ultratv.tv.nativeapp.i18n.sportLgStale
@@ -409,13 +409,13 @@ private fun MiniTable(D: DesignStrings, hub: HubState, modifier: Modifier = Modi
         val hidden = key != null && !SpoilerLogic.showTable(lg.noSpoiler, key, lg.revealedTables)
         val rows = lg.table
         when {
-            key == null -> Text(D.sportLgEmpty, color = Ux.Text2, fontFamily = Manrope, fontSize = 19.spx)
+            key == null -> Text(D.sportTableEmpty, color = Ux.Text2, fontFamily = Manrope, fontSize = 19.spx)
             hidden -> {
                 Text(D.sportTableHidden, color = Ux.Text2, fontFamily = Manrope, fontSize = 19.spx)
                 SportPill(D.sportSpoilerShowAll, { hub.onRevealTable(key) })
             }
             rows == null -> Text(if (lg.status == LeagueStatus.NOT_PAIRED) D.sportLgNotPaired else if (lg.status == LeagueStatus.UNAVAILABLE) D.sportLgUnavailable else D.loading, color = Ux.Text2, fontFamily = Manrope, fontSize = 19.spx)
-            rows.isEmpty() -> Text(D.sportLgEmpty, color = Ux.Text2, fontFamily = Manrope, fontSize = 19.spx)
+            rows.isEmpty() -> Text(D.sportTableEmpty, color = Ux.Text2, fontFamily = Manrope, fontSize = 19.spx)
             else -> Column {
                 Row(Modifier.fillMaxWidth().padding(start = 6.design, end = 6.design, bottom = 10.design), verticalAlignment = Alignment.CenterVertically) {
                     Head("#", Modifier.width(40.design), TextAlign.Start)

@@ -8,6 +8,7 @@ import com.ultratv.tv.nativeapp.ui.home.block
 import androidx.compose.ui.input.pointer.pointerInput
 import com.ultratv.tv.nativeapp.i18n.heroPageOf
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
@@ -63,6 +64,7 @@ import com.ultratv.tv.nativeapp.data.db.WatchHistoryEntity
 import com.ultratv.tv.nativeapp.i18n.DesignStrings
 import com.ultratv.tv.nativeapp.i18n.LocalDs
 import com.ultratv.tv.nativeapp.i18n.LocalStrings
+import com.ultratv.tv.nativeapp.i18n.rowMenuRemove
 import com.ultratv.tv.nativeapp.i18n.traktPopular
 import com.ultratv.tv.nativeapp.i18n.homeTop10
 import com.ultratv.tv.nativeapp.i18n.traktListTitle
@@ -176,12 +178,17 @@ fun MobileHomeScreen(
     onHomeLayout: (com.ultratv.tv.nativeapp.ui.home.HomeLayout) -> Unit = {},
     /** Carte « Mon équipe » (rubrique Sport activée, équipe choisie sur cet appareil), juste sous « À la une » ; null = rien. */
     teamRow: (@Composable () -> Unit)? = null,
+    /** « Retirer » de « Continuer à regarder » et des dernières chaînes (appui long sur la carte) ; null = entrée absente. */
+    onRemoveHistory: ((WatchHistoryEntity) -> Unit)? = null,
 ) {
     val D = LocalDs.current
     val M = LocalMobileStrings.current
     // Appui long sur le TITRE d'une rangée : menu de la rangée (monter, descendre, masquer, réglages des rangées).
     var menuFor by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.ultratv.tv.nativeapp.ui.home.HomeBlock?>(null) }
-    val rowMenu: (HomeSectionId) -> (() -> Unit)? = { id -> if (homeLayout == null) null else ({ menuFor = id.block }) }
+    // Appui long sur une CARTE de reprise : même menu, avec « Retirer » pour cette carte en premier.
+    var menuCard by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<ResumeCardUi?>(null) }
+    val rowMenu: (HomeSectionId) -> (() -> Unit)? = { id -> if (homeLayout == null) null else ({ menuCard = null; menuFor = id.block }) }
+    val cardMenu: (HomeSectionId, ResumeCardUi) -> (() -> Unit)? = { id, c -> if (homeLayout == null || onRemoveHistory == null) null else ({ menuCard = c; menuFor = id.block }) }
     val wide = rememberWindowClass() != WindowClass.COMPACT
     val rows = state.rows
     val sections = remember(rows.order) { mobileSectionOrder(rows.order) }
@@ -207,7 +214,7 @@ fun MobileHomeScreen(
                         SectionHeader(D.continueWatching, null, {}, onTitleLongPress = rowMenu(id))
                         val resume = androidx.compose.runtime.remember(rows.resume) { rows.resume.withUniqueKeys() }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            uniqueItems(resume, key = { it.key }, contentType = { "resume" }) { c -> ResumeCard(c, D) { onPlayHistory(c.entry) } }
+                            uniqueItems(resume, key = { it.key }, contentType = { "resume" }) { c -> ResumeCard(c, D, cardMenu(id, c)) { onPlayHistory(c.entry) } }
                         }
                     }
                     HomeSectionId.TRAKT_AVAILABLE -> TraktPosterRow(D.traktAvailable, rows.availableNow, wide, openPoster, rowMenu(id))
@@ -229,7 +236,7 @@ fun MobileHomeScreen(
                         SectionHeader(D.recentlyWatched, null, {}, onTitleLongPress = rowMenu(id))
                         val recent = androidx.compose.runtime.remember(rows.recentChannels) { rows.recentChannels.withUniqueKeys() }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            uniqueItems(recent, key = { it.key }, contentType = { "resume" }) { c -> ResumeCard(c, D) { onPlayHistory(c.entry) } }
+                            uniqueItems(recent, key = { it.key }, contentType = { "resume" }) { c -> ResumeCard(c, D, cardMenu(id, c)) { onPlayHistory(c.entry) } }
                         }
                     }
                     HomeSectionId.TOP_SERIES -> TraktPosterRow(D.topRatedSeries, rows.topSeries, wide, openPoster, rowMenu(id))
@@ -249,7 +256,8 @@ fun MobileHomeScreen(
     }
     val target = menuFor
     if (target != null && homeLayout != null) com.ultratv.tv.nativeapp.ui.home.HomeRowMenuHost(
-        target, homeLayout, com.ultratv.tv.nativeapp.ui.home.movableShown(sections), onSave = onHomeLayout, onDone = { menuFor = null },
+        target, homeLayout, com.ultratv.tv.nativeapp.ui.home.movableShown(sections), onSave = onHomeLayout, onDone = { menuFor = null; menuCard = null },
+        extra = menuCard?.let { c -> onRemoveHistory?.let { rm -> listOf(com.ultratv.tv.nativeapp.ui.home.RowMenuEntry(D.rowMenuRemove(c.title), true) { rm(c.entry); menuFor = null; menuCard = null }) } }.orEmpty(),
     )
 }
 
@@ -352,9 +360,10 @@ private fun MobileNotice(title: String, hint: String?, action: String?, onAction
     }
 }
 
-/** Carte « Reprendre » : 200 dp de large, vignette 112 dp avec progression, titre et temps restant. */
+/** Carte « Reprendre » : 200 dp de large, vignette 112 dp avec progression, titre et temps restant ; appui long = menu (« Retirer »). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ResumeCard(c: ResumeCardUi, D: DesignStrings, onClick: () -> Unit) {
+private fun ResumeCard(c: ResumeCardUi, D: DesignStrings, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val e = c.entry
     val progress = c.progress
     // Titre nettoyé dans le ViewModel ; seul le libellé localisé est formaté ici, une fois.
@@ -363,7 +372,7 @@ private fun ResumeCard(c: ResumeCardUi, D: DesignStrings, onClick: () -> Unit) {
         mins?.let { com.ultratv.tv.nativeapp.ui.home.minutesLeftLabel(D, it) }
     }
     val title = c.title
-    Column(Modifier.width(200.dp).clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = title, onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.width(200.dp).clip(RoundedCornerShape(14.dp)).combinedClickable(onClickLabel = title, onLongClick = onLongClick, onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().height(112.dp)) {
             ThumbImage(e.poster, e.title, Modifier.fillMaxSize(), radius = 28, decodeSize = androidx.compose.ui.unit.DpSize(200.dp, 112.dp))
             ProgressLine(progress, Modifier.align(Alignment.BottomStart).fillMaxWidth(), heightPx = 8, track = Color(0x66000000))

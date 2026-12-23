@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -67,6 +68,8 @@ fun SlotImage(
     initialsSize: Int = 22,
     onFail: (() -> Unit)? = null,
     decodeSize: DpSize? = null,
+    /** Sans image : titre complet au lieu des initiales (affiches sans titre affiché dessous). */
+    titleIfMissing: Boolean = false,
 ) {
     val lowRam = LocalLowRam.current
     // Synthèse des images introuvables de l'écran (null hors des écrans qui la fournissent) : lue une fois par image.
@@ -79,7 +82,13 @@ fun SlotImage(
         // Initiales seulement sans image ou si elle a échoué : pendant le chargement, le fond suffit. Avant, chaque carte
         // entrant à l'écran au défilement composait et mesurait aussi ce texte (coût mesurable sur une box 2 Go).
         if (!loaded && (url.isNullOrBlank() || failed) && name.isNotBlank()) {
-            Text(
+            if (titleIfMissing) Text(
+                name, color = Ux.Text2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 22.spx, lineHeight = 28.spx,
+                maxLines = 5, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                // Décoratif : la carte porte déjà son titre.
+                modifier = Modifier.padding(horizontal = 14.design).clearAndSetSemantics {},
+            )
+            else Text(
                 initialsOf(name), color = Ux.Text3, fontFamily = Sora, fontWeight = FontWeight.Bold,
                 fontSize = initialsSize.spx, maxLines = 1, overflow = TextOverflow.Clip,
             )
@@ -120,7 +129,7 @@ val LocalPosterKind = androidx.compose.runtime.compositionLocalOf<TmdbKind?> { n
  * cherchée sur TMDB (cache persistant, hors fil principal, appareil appairé seulement).
  */
 @Composable
-fun PosterImage(url: String?, name: String, modifier: Modifier, radius: Int = 18, kind: TmdbKind? = LocalPosterKind.current, year: Int? = null, decodeSize: DpSize? = null) {
+fun PosterImage(url: String?, name: String, modifier: Modifier, radius: Int = 18, kind: TmdbKind? = LocalPosterKind.current, year: Int? = null, decodeSize: DpSize? = null, titleIfMissing: Boolean = false) {
     var fallback by remember(url, name) { mutableStateOf<String?>(null) }
     var failed by remember(url) { mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -132,7 +141,7 @@ fun PosterImage(url: String?, name: String, modifier: Modifier, radius: Int = 18
     SlotImage(
         fallback ?: url, name, modifier, RoundedCornerShape(radius.design), SlotFit.Crop, Ux.Surface, initialsSize = 36,
         onFail = if (kind != null && fallback == null) ({ failed = true }) else null,
-        decodeSize = decodeSize,
+        decodeSize = decodeSize, titleIfMissing = titleIfMissing,
     )
 }
 

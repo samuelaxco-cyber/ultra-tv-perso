@@ -689,6 +689,7 @@
     <string name="perso_row_menu_up">Monter la rangée</string>
     <string name="perso_row_menu_down">Descendre la rangée</string>
     <string name="perso_row_menu_hide">Masquer la rangée</string>
+    <string name="perso_row_menu_remove">Retirer « %1$s »</string>
     <string name="perso_row_menu_settings">Réglages des rangées…</string>
     <string name="perso_row_hide_title">Masquer « %1$s » ?</string>
     <string name="perso_row_hide_hint">Pour la réafficher : Réglages › Affichage › Rangées de l\'accueil.</string>
@@ -1868,6 +1869,7 @@
     <string name="sport_lg_fixtures">À venir</string>
     <string name="sport_lg_table">Classement</string>
     <string name="sport_lg_empty">Aucun match à afficher pour le moment.</string>
+    <string name="sport_table_empty">Classement pas encore disponible pour cette ligue.</string>
     <string name="sport_lg_unavailable">Les scores sont indisponibles pour le moment. Réessayez dans quelques minutes.</string>
     <string name="sport_lg_not_paired">Associez cet appareil à votre compte pour voir les scores et les classements.</string>
     <string name="sport_lg_stale">Dernières données connues.</string>
@@ -2187,7 +2189,7 @@
     <string name="cat_origin_quebec">Québec</string>
     <string name="cat_combo_pill">Combiner</string>
     <string name="cat_combo_title">Combiner des catégories</string>
-    <string name="cat_combo_hint">Canada + Action : les titres canadiens d\'action. Deux pays : l\'un ou l\'autre.</string>
+    <string name="cat_combo_hint">Action + Comédie : les titres qui sont les deux à la fois. Deux langues : l\'une ou l\'autre.</string>
     <string name="cat_combo_show">Voir %1$d titres</string>
     <string name="cat_combo_clear">Effacer</string>
     <string name="cat_prize_oscar">Oscarisés</string>
@@ -2207,7 +2209,7 @@
     <string name="cat_with_actor">Avec %1$s</string>
     <string name="cat_also_on">Aussi sur %1$s</string>
     <string name="cat_panel_title">Toutes les catégories</string>
-    <string name="cat_menu_hint">Choisis une catégorie, ou plusieurs pour les combiner (Canada + Action = titres canadiens d\'action).</string>
+    <string name="cat_menu_hint">Choisis une catégorie, ou plusieurs pour les combiner (Action + Comédie = les titres qui sont les deux à la fois).</string>
     <string name="live_u_qc">Québec</string>
     <string name="live_u_sport_fr">Sports FR</string>
     <string name="live_u_sport_en">Sports EN</string>

@@ -465,10 +465,8 @@ private fun MovieDetailBody(
     // Reprise : barre et « reste » seulement si la durée du film est connue.
     val minutes = remember(info?.duration, movie.duration) { com.ultratv.tv.nativeapp.ui.detail.durationMinutes(T.presentable(info?.duration) ?: T.presentable(movie.duration)) }
     val progress = if (resume > 0 && minutes != null) (resume / (minutes * 60_000f)).coerceIn(0f, 1f) else 0f
-    val progressLine = if (resume <= 0) null else listOfNotNull(
-        D.resumeAt(formatClock(resume)),
-        minutes?.let { mins -> ((mins * 60_000L - resume) / 60_000L).toInt().takeIf { it > 0 }?.let { D.remainingMin(it) } },
-    ).joinToString(" · ")
+    // Le bouton dit déjà « Reprendre à … » : la ligne sous la barre ne donne que le temps restant.
+    val progressLine = if (resume <= 0) null else minutes?.let { mins -> ((mins * 60_000L - resume) / 60_000L).toInt().takeIf { it > 0 }?.let { D.remainingMin(it) } }
     // La pastille de qualité suit la version choisie (lue aussi dans le nom de sa catégorie), sinon celle du nom de la copie.
     val shownQuality = versionsUi?.selected?.badge ?: quality
     val chips = remember(released, genre, shownQuality, langBadge, seenBadge) {

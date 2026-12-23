@@ -56,7 +56,7 @@ import com.ultratv.tv.nativeapp.i18n.DesignStrings
 import com.ultratv.tv.nativeapp.i18n.sportBack
 import com.ultratv.tv.nativeapp.i18n.sportEventsHidden
 import com.ultratv.tv.nativeapp.i18n.sportHidden
-import com.ultratv.tv.nativeapp.i18n.sportLgEmpty
+import com.ultratv.tv.nativeapp.i18n.sportTableEmpty
 import com.ultratv.tv.nativeapp.i18n.sportLgLive
 import com.ultratv.tv.nativeapp.i18n.sportLgTable
 import com.ultratv.tv.nativeapp.i18n.sportMatchKeyMoments
@@ -369,7 +369,7 @@ private fun TablePane(D: DesignStrings, lg: LeaguesState, vm: LeagueActions, key
         val rows = lg.table
         val hidden = key != null && !SpoilerLogic.showTable(lg.noSpoiler, key, lg.revealedTables)
         when {
-            key == null || (rows != null && rows.isEmpty()) -> Text(D.sportLgEmpty, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx)
+            key == null || (rows != null && rows.isEmpty()) -> Text(D.sportTableEmpty, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx)
             hidden -> Column(verticalArrangement = Arrangement.spacedBy(16.design)) {
                 Text(D.sportTableHidden, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx)
                 SportPill(D.sportSpoilerShowAll, { vm.revealTable(key) })

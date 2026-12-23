@@ -101,7 +101,8 @@ internal fun uxColorScheme(palette: com.ultratv.tv.nativeapp.ui.design.UxPalette
 fun UltraTvTheme(content: @Composable () -> Unit) {
     // Accent choisi par l'utilisateur (le jeu de couleurs Material ne sert qu'aux rares composants Material restants).
     val accent = Ux.Accent; val onAccent = Ux.OnAccent
-    val palette = paletteFor(isLightEffective(Ux.themeLight, Ux.playerActive), Ux.themeKind)
+    // Court-circuit voulu (voir Ux.light) : en thème sombre, ouvrir le lecteur ne recompose pas l'application.
+    val palette = paletteFor(Ux.themeLight && !Ux.playerActive, Ux.themeKind)
     // Schéma Material aligné sur la palette du thème choisi (fonds, surfaces, focus).
     val scheme = androidx.compose.runtime.remember(accent, onAccent, palette) { uxColorScheme(palette, accent, onAccent) }
     androidx.compose.runtime.CompositionLocalProvider(LocalUxPalette provides palette) {

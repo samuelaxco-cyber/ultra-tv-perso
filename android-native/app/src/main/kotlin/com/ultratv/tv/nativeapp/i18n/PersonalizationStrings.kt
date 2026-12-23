@@ -108,6 +108,9 @@ val DesignStrings.startScreenHint get() = tx(R.string.perso_start_screen_hint)
 val DesignStrings.rowMenuUp get() = tx(R.string.perso_row_menu_up)
 val DesignStrings.rowMenuDown get() = tx(R.string.perso_row_menu_down)
 val DesignStrings.rowMenuHide get() = tx(R.string.perso_row_menu_hide)
+
+/** « Retirer « titre » » : enlève la carte visée de « Continuer à regarder » ou des dernières chaînes. */
+fun DesignStrings.rowMenuRemove(title: String) = tx(R.string.perso_row_menu_remove, title)
 val DesignStrings.rowMenuSettings get() = tx(R.string.perso_row_menu_settings)
 fun DesignStrings.rowHideTitle(name: String) = tx(R.string.perso_row_hide_title, name)
 val DesignStrings.rowHideHint get() = tx(R.string.perso_row_hide_hint)

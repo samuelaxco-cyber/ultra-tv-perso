@@ -725,6 +725,7 @@
     <string name="perso_row_menu_up">رفع الصف</string>
     <string name="perso_row_menu_down">إنزال الصف</string>
     <string name="perso_row_menu_hide">إخفاء الصف</string>
+    <string name="perso_row_menu_remove">إزالة «%1$s»</string>
     <string name="perso_row_menu_settings">إعدادات الصفوف…</string>
     <string name="perso_row_hide_title">إخفاء «%1$s»؟</string>
     <string name="perso_row_hide_hint">لإظهاره من جديد: الإعدادات › العرض › صفوف الصفحة الرئيسية.</string>
@@ -1920,6 +1921,7 @@
     <string name="sport_lg_fixtures">المباريات القادمة</string>
     <string name="sport_lg_table">الترتيب</string>
     <string name="sport_lg_empty">لا توجد مباريات للعرض حاليًا.</string>
+    <string name="sport_table_empty">ترتيب هذا الدوري غير متاح بعد.</string>
     <string name="sport_lg_unavailable">النتائج غير متاحة حاليًا. حاول مرة أخرى بعد بضع دقائق.</string>
     <string name="sport_lg_not_paired">اربط هذا الجهاز بحسابك لعرض النتائج والترتيب.</string>
     <string name="sport_lg_stale">يتم عرض آخر البيانات المعروفة.</string>
@@ -2248,7 +2250,7 @@
     <string name="cat_origin_quebec">كيبيك</string>
     <string name="cat_combo_pill">دمج</string>
     <string name="cat_combo_title">دمج الفئات</string>
-    <string name="cat_combo_hint">كندا + أكشن: أعمال أكشن كندية. بلدان: أحدهما أو الآخر.</string>
+    <string name="cat_combo_hint">أكشن + كوميديا: أعمال تجمع بينهما. لغتان: إحداهما أو الأخرى.</string>
     <string name="cat_combo_show">عرض %1$d عنوانًا</string>
     <string name="cat_combo_clear">مسح</string>
     <string name="cat_prize_oscar">الفائزون بالأوسكار</string>
@@ -2268,7 +2270,7 @@
     <string name="cat_with_actor">بطولة %1$s</string>
     <string name="cat_also_on">متوفر أيضًا على %1$s</string>
     <string name="cat_panel_title">كل الفئات</string>
-    <string name="cat_menu_hint">اختر فئة واحدة، أو عدة فئات لدمجها (كندا + أكشن = عناوين أكشن كندية).</string>
+    <string name="cat_menu_hint">اختر فئة واحدة، أو عدة فئات لدمجها (أكشن + كوميديا = أعمال تجمع بينهما).</string>
     <string name="live_u_qc">كيبيك</string>
     <string name="live_u_sport_fr">رياضة FR</string>
     <string name="live_u_sport_en">رياضة EN</string>

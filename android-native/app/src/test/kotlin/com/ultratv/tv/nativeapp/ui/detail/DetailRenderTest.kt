@@ -80,7 +80,7 @@ class DetailRenderTest {
         ratings = listOf(RatingCell("★ 8.2", tr("Moyenne", "Average")), RatingCell("8.8", "Trakt"), RatingCell("8.8", "IMDb"), RatingCell("86%", "Rotten Tomatoes"), RatingCell("74", "Metacritic"), RatingCell("2 h 06", tr("Durée", "Runtime"))),
         synopsis = "Une ingénieure coincée dans une station orbitale en perdition a six heures pour ramener son équipage sur Terre, alors que les communications avec le sol se coupent une à une.",
         skeleton = false, primaryLabel = tr("Reprendre à 31:12", "Resume at 31:12"), fromStartLabel = tr("Depuis le début", "From the start"), trailerLabel = tr("Bande-annonce", "Trailer"),
-        progress = 0.25f, progressLine = tr("Reprendre à 31:12 · 94 min restantes", "Resume at 31:12 · 94 min left"),
+        progress = 0.25f, progressLine = tr("94 min restantes", "94 min left"),
         cast = listOf(
             CastUi("Nora Valin", "Elsa", null), CastUi("Tom Reyes", "Malik", null), CastUi("Ana Kiel", null, null),
             CastUi("Jo Bram", null, null), CastUi("Lou Marez", null, null), CastUi("Sam Doré", tr("Réalisation", "Director"), null),

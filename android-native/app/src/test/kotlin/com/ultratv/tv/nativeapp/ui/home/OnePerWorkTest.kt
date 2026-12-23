@@ -2,6 +2,8 @@ package com.ultratv.tv.nativeapp.ui.home
 
 import com.ultratv.tv.nativeapp.data.db.WatchHistoryEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnePerWorkTest {
@@ -24,5 +26,13 @@ class OnePerWorkTest {
     @Test fun autreEpisodeOuAutreOeuvre_conserve() {
         val l = listOf(h("EPISODE", "a", "CIA · S01E02 · Deux"), h("EPISODE", "b", "CIA · S01E01 · Un"), h("MOVIE", "c", "Clayface"))
         assertEquals(listOf("a", "b", "c"), kept(l, mapOf("a" to 3, "b" to 3, "c" to 3)))
+    }
+
+    @Test fun retirer_memeSerie_memeFilm_maisPasUnAutre() {
+        assertTrue(sameWork(h("EPISODE", "a", "CIA · S01E02 · Deux"), h("EPISODE", "b", "CIA · S01E01 · Un")))
+        assertTrue(sameWork(h("EPISODE", "a", "CIA (FR) · S01E02").copy(parentRemoteId = "9"), h("EPISODE", "b", "The CIA · S01E01").copy(parentRemoteId = "9")))
+        assertTrue(sameWork(h("MOVIE", "a", "Clayface"), h("MOVIE", "b", "Clayface")))
+        assertFalse(sameWork(h("MOVIE", "a", "CIA"), h("EPISODE", "b", "CIA · S01E01 · Un")))
+        assertFalse(sameWork(h("MOVIE", "a", ""), h("MOVIE", "b", "")))
     }
 }

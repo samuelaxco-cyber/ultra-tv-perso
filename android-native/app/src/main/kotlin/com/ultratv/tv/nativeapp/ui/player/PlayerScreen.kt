@@ -451,6 +451,16 @@ class PlayerViewModel @Inject constructor(
         if (sp.isEmpty()) base else base.map { e -> if (e.now == null) sp[e.channel.id]?.let { (n, x) -> e.copy(now = n, next = x) } ?: e else e }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /**
+     * Chaîne en lecture, pour le bandeau : change au zap seulement. L'écran suivait [queue] en entier, donc jusqu'à 400
+     * lignes recalculées et l'écran du lecteur redessiné à chaque minute et à chaque programme reçu.
+     */
+    val currentChannel: StateFlow<com.ultratv.tv.nativeapp.data.db.ChannelEntity?> =
+        kotlinx.coroutines.flow.combine(zapQueue.state, browsedEntries, playback.current) { z, b, cur ->
+            val id = cur?.remoteId ?: return@combine null
+            z?.channels?.firstOrNull { it.remoteId == id } ?: b?.firstOrNull { it.channel.remoteId == id }?.channel
+        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** Catégories LIVE actives (colonne de gauche du tiroir). */
     val categories: StateFlow<List<com.ultratv.tv.nativeapp.data.repo.CategoryRow>> = playback.current.flatMapLatest { item ->
         // Seulement les catégories ACTIVES : une catégorie désactivée n'a plus de chaînes (liste vide si on la choisit).
@@ -1425,7 +1435,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
             }
         }
     }
-    val osdCurrentChannel =if (isLive) vm.queue.collectAsState().value.firstOrNull { it.isCurrent }?.channel else null
+    val osdCurrentChannel = if (isLive) vm.currentChannel.collectAsState().value else null
     val osdChannelNumber = osdCurrentChannel?.let { com.ultratv.tv.nativeapp.ui.common.LocalChannelDisplay.current.numbering.numberOf(it) }?.takeIf { showNumbers && it > 0 }
     val osdSchedule by vm.schedule.collectAsState()
     // Qualité RÉELLE du direct (#312) : résolution et cadence lues dans les statistiques du moteur quelques secondes après

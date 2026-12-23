@@ -82,7 +82,8 @@ class HlsRecorderTest {
     }
 
     @Test fun lienExpire_rendLaMain_pourRouvrir() {
-        playlist = { null }
-        assertThrows(IOException::class.java) { runBlocking { HlsRecorder(OkHttpClient(), server.url("/live.m3u8").toString(), tmp.newFile(), 60_000, shouldStop = { polls > 6 }, onProgress = { _, _ -> }).run() } }
+        // Un premier manifeste (cible de 0,05 s), puis le lien est refusé.
+        playlist = { n -> if (n == 0) list(0, 1) else null }
+        assertThrows(IOException::class.java) { runBlocking { HlsRecorder(OkHttpClient(), server.url("/live.m3u8").toString(), tmp.newFile(), 60_000, shouldStop = { polls > 60 }, onProgress = { _, _ -> }).run() } }
     }
 }

@@ -29,6 +29,7 @@ import com.ultratv.tv.nativeapp.i18n.LocalStrings
 import com.ultratv.tv.nativeapp.i18n.designStringsFor
 import com.ultratv.tv.nativeapp.i18n.rowMenuDown
 import com.ultratv.tv.nativeapp.i18n.rowMenuHide
+import com.ultratv.tv.nativeapp.i18n.rowMenuRemove
 import com.ultratv.tv.nativeapp.i18n.rowMenuUp
 import com.ultratv.tv.nativeapp.i18n.stringsFor
 import com.ultratv.tv.nativeapp.ui.common.LocalOverlayHost
@@ -159,4 +160,46 @@ class HomeRowMenuTvTest {
         assertTrue(D.rowMenuUp.isNotEmpty())
     }
 
+    /** « Retirer » vise la carte ciblée, le menu se ferme une fois la carte partie et le focus reste dans la rangée. */
+    @Test fun `retirer la carte visee puis garder le focus`() {
+        I18n.init(ApplicationProvider.getApplicationContext())
+        val removed = mutableListOf<String>()
+        val cards = mutableStateOf(listOf(resume(1), resume(2), resume(4)))
+        rule.setContent {
+            val overlays = remember { OverlayHost() }
+            CompositionLocalProvider(
+                LocalOverlayHost provides overlays, LocalDs provides designStringsFor(AppLang.French),
+                LocalStrings provides stringsFor(AppLang.French), LocalTouch provides false,
+            ) {
+                val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
+                androidx.compose.runtime.SideEffect { inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+                val clock = remember { mutableLongStateOf(0L) }
+                val extras = remember { mutableStateOf(emptyMap<String, HeroExtras>()) }
+                Box(Modifier.fillMaxSize()) {
+                    HomeTvContent(
+                        slot = HomeTopSlot.NONE, hero = null, heroIndex = 0, heroCount = 0, heroExtras = extras,
+                        rows = HomeRows(resume = cards.value, recentChannels = listOf(resume(3))),
+                        providerCount = 1, clock = clock, sportOn = false, sportLive = null,
+                        heroFocusDone = true, onHeroFocused = {},
+                        playHistory = {}, openPoster = {}, playChannel = {}, onShortcut = {}, onGoSport = {},
+                        onWatchHero = {}, onInfoHero = {}, emptyTop = {}, sportRow = { _, _ -> },
+                        homeLayout = HomeLayout.DEFAULT, onHomeLayout = {},
+                        onRemoveHistory = { e -> removed += e.remoteId; cards.value = cards.value.filterNot { it.entry.remoteId == e.remoteId } },
+                    )
+                    OverlayLayer(overlays)
+                }
+            }
+        }
+        rule.waitForIdle()
+        val D = DesignStrings(AppLang.French)
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; rule.waitForIdle()
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }; rule.waitForIdle()
+        rule.onNodeWithText("Film 2").assertIsFocused()
+        rule.onRoot().performKeyInput { pressKey(Key.Menu) }; rule.waitForIdle()
+        rule.onNodeWithText(D.rowMenuRemove("Film 2")).performClick()
+        rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
+        assertEquals(listOf("2"), removed)
+        assertTrue(rule.onAllNodes(hasTestTag(ROW_MENU_TAG)).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Film 1").assertIsFocused()
+    }
 }

@@ -95,7 +95,7 @@ internal object DetailFixtures {
         primaryLabel = if (resumeAtMs > 0) "Reprendre à 31:12" else "Regarder",
         fromStartLabel = if (resumeAtMs > 0) "Depuis le début" else null,
         trailerLabel = "Bande-annonce",
-        progress = if (resumeAtMs > 0) 0.25f else 0f, progressLine = if (resumeAtMs > 0) "Reprendre à 31:12 · 94 min restantes" else null,
+        progress = if (resumeAtMs > 0) 0.25f else 0f, progressLine = if (resumeAtMs > 0) "94 min restantes" else null,
         cast = cast, castTitle = "Distribution", backDescription = "Retour",
     )
 

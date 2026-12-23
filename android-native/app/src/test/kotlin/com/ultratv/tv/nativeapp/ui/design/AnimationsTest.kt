@@ -18,6 +18,14 @@ class AnimationsTest {
         assertFalse(Animations.resolve(AnimationLevel.AUTO, UiEffects.NONE).rotateHero)
     }
 
+    @Test fun `le bandeau change seul, meme sur un appareil modeste, sauf animations desactivees a la main`() {
+        for (e in UiEffects.entries) assertTrue("$e", Animations.resolve(AnimationLevel.AUTO, e).autoHero)
+        assertTrue(Animations.resolve(AnimationLevel.SUBTLE, UiEffects.NONE).autoHero)
+        assertFalse(Animations.resolve(AnimationLevel.OFF, UiEffects.FULL).autoHero)
+        // Appareil modeste : ni agrandissement ni fondu, seul le changement de titre reste.
+        assertFalse(Animations.resolve(AnimationLevel.AUTO, UiEffects.NONE).rotateHero)
+    }
+
     @Test fun `un choix manuel l'emporte sur le profil`() {
         assertTrue(Animations.resolve(AnimationLevel.NORMAL, UiEffects.NONE).rotateHero)
         assertFalse(Animations.resolve(AnimationLevel.OFF, UiEffects.FULL).rotateHero)

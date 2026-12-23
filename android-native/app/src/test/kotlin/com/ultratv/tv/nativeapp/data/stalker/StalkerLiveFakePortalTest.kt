@@ -254,10 +254,14 @@ class StalkerLiveFakePortalTest {
     @Test fun sansWatchdog_leDirectEstCoupeApres10s_puisErreurReseau() {
         val s = session(withPresence = false)
         s.start(chUrl, "5:1234"); settle("lecture") { s.state.value.phase == Phase.PLAYING }
-        advance(300_000)
+        var waited = 0
+        while (s.state.value.phase != Phase.ERROR && waited < 300) { advance(1_000); waited++ }
         assertEquals(Phase.ERROR, s.state.value.phase)
         assertEquals(PlayErrorKind.NETWORK, s.state.value.error)
         assertTrue(portal.watchdogs.isEmpty())
+        // L'écran d'erreur ne reste pas : la chaîne est rappelée d'elle-même au bout de COMEBACK_MS.
+        val asked = portal.createLinks.get()
+        advance(COMEBACK_MS + 4_000); settle("reprise automatique") { portal.createLinks.get() > asked }
     }
 
     @Test fun sourceNonStalker_aucunSignalDePresence() {

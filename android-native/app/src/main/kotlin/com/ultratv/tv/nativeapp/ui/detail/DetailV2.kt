@@ -99,7 +99,7 @@ class MovieDetailTvModel(
     /** « Depuis le début » : null = pas de second bouton (film pas commencé). */
     val fromStartLabel: String?,
     val trailerLabel: String,
-    /** Fraction déjà vue (0 = pas de barre) et ligne « Reprendre à … · reste … ». */
+    /** Fraction déjà vue (0 = pas de barre) et ligne « 94 min restantes ». */
     val progress: Float,
     val progressLine: String?,
     val cast: List<CastUi>,
@@ -211,12 +211,12 @@ private fun V2RatingsRow(cells: List<RatingCell>) {
 @Composable
 fun V2CastRow(
     title: String, people: List<CastUi>, onOpenPerson: (String) -> Unit, modifier: Modifier = Modifier, rowModifier: Modifier = Modifier,
-    avatarPx: Int = 88, cellPx: Int = 120, namePx: Int = 16, rolePx: Int = 14,
+    avatarPx: Int = 88, cellPx: Int = 124, namePx: Int = 18, rolePx: Int = 16, gapPx: Int = 12,
 ) {
     if (people.isEmpty()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.design)) {
         Text(title, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 24.spx, maxLines = 1)
-        Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(16.design)) {
+        Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(gapPx.design)) {
             for (p in people) FocusSurface(
                 onClick = { onOpenPerson(p.name) }, shape = RoundedCornerShape(20.design), bg = Color.Transparent, focusedBg = Ux.Button,
                 focusedScale = 1f, ringWidth = 0.dp, modifier = Modifier.width(cellPx.design).testTag("dt-cast-${p.name}"),
@@ -288,7 +288,7 @@ fun MovieDetailTv(
                     }
                     if (m.progressLine != null) Column(verticalArrangement = Arrangement.spacedBy(8.design)) {
                         if (m.progress > 0f) ProgressLine(m.progress, Modifier.fillMaxWidth().clip(RoundedCornerShape(3.design)), heightPx = 6, track = Ux.Text.copy(alpha = 0.12f))
-                        Text(m.progressLine, color = Ux.Text3, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(m.progressLine, color = Ux.Text2, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 19.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     // Rangée qui passe à la ligne : en ligne simple, le dernier bouton (Télécharger) était écrasé jusqu'à « Té… »
                     // dans la colonne de 880 px, en toutes langues. Chaque libellé reste entier ; ▲ ▼ suivent la géométrie.
