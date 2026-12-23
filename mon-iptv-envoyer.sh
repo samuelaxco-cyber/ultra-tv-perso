@@ -6,7 +6,7 @@ export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 adb="$ANDROID_HOME/platform-tools/adb"
 package="com.ultratv.tv.nativeapp.debug"
-apk="$project_dir/android-native/app/build/outputs/apk/debug/app-debug.apk"
+apk="$project_dir/android-native/app/build/outputs/apk/perso/app-perso.apk"
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   echo "Usage : ./mon-iptv-envoyer.sh [adresse-ip-du-fire-stick]"
@@ -35,7 +35,7 @@ abi="$("$adb" -s "$target" shell getprop ro.product.cpu.abilist | tr -d '\r')"
 [[ ",$abi," == *,armeabi-v7a,* ]] || { echo "Cet appareil ne déclare pas la compatibilité armeabi-v7a : $abi" >&2; exit 1; }
 
 echo "Compilation de l'application…"
-(cd "$project_dir/android-native" && ./gradlew :app:assembleDebug --no-daemon --max-workers=2)
+(cd "$project_dir/android-native" && ./gradlew :app:assemblePerso --no-daemon --max-workers=2)
 echo "Installation sur $target…"
 "$adb" -s "$target" install -r "$apk"
 echo "Relancement de l'application…"

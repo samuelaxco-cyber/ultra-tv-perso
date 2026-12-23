@@ -231,8 +231,7 @@ class CloudSyncManager @Inject constructor(
         // Favoris : état connu (dernier échange) mis à jour par l'état local (ajouts, retraits = tombes).
         val stored = links.stateFavs(cid)?.let { SharedStateLogic.parseFavs(runCatching { org.json.JSONArray(it) }.getOrNull()) }.orEmpty().associateBy { it.key }
         val localFavs = db.favoriteDao().allForProvider(pid).mapNotNull { f -> nameOf[f.profileId]?.let { Triple(it, f.kind, f.remoteId) } }.toSet()
-        val known = if (SharedStateLogic.looksWiped(stored, localFavs)) emptyMap() else stored
-        val updated = SharedStateLogic.localFavorites(known, localFavs, now)
+        val updated = SharedStateLogic.localFavorites(stored, localFavs, now)
         // Historique : lignes modifiées depuis le dernier envoi.
         val since = links.stateHistSince(cid)
         val hist = db.watchHistoryDao().changedSince(pid, since).mapNotNull { h ->

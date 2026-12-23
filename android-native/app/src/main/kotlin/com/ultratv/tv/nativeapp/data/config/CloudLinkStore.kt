@@ -97,4 +97,16 @@ class CloudLinkStore @Inject constructor(@ApplicationContext ctx: Context) {
     fun selfId(): String? = sp.getString("self", null)
 
     fun clearAll() { sp.edit().clear().apply() }
+
+    companion object {
+        /**
+         * Base locale créée ou vidée (corruption, retour de version) : l'état connu parle de données disparues. Le garder
+         * ferait partir leur retrait vers les autres appareils ; oublié, tout est reçu à nouveau. Les liens restent.
+         */
+        fun databaseRecreated(ctx: Context) {
+            val sp = ctx.getSharedPreferences("cloud_links", Context.MODE_PRIVATE)
+            val state = listOf("st_fav_", "st_hist_", "prefs_at_", "prefs_fp_")
+            sp.edit().apply { sp.all.keys.filter { k -> state.any(k::startsWith) }.forEach { remove(it) } }.apply()
+        }
+    }
 }

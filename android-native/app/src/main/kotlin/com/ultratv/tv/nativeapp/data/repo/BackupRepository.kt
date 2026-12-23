@@ -6,6 +6,8 @@ import com.ultratv.tv.nativeapp.data.db.ProviderDao
 import com.ultratv.tv.nativeapp.data.db.ProviderEntity
 import com.ultratv.tv.nativeapp.data.db.WatchHistoryDao
 import com.ultratv.tv.nativeapp.data.db.WatchHistoryEntity
+import com.ultratv.tv.nativeapp.data.profile.ProfileColors
+import com.ultratv.tv.nativeapp.data.profile.ProfileRules
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -35,6 +37,15 @@ class BackupRepository @Inject constructor(
         val providers: List<Provider> = emptyList(),
         val favorites: List<Favorite> = emptyList(),
         val history: List<History> = emptyList(),
+        /** Profils à recréer sur un appareil neuf ; vide dans les anciennes sauvegardes. */
+        val profiles: List<Profile> = emptyList(),
+    )
+
+    @Serializable
+    data class Profile(
+        val name: String, val color: Int, val isKids: Boolean = false,
+        /** Empreinte du code (jamais le code) : un profil protégé le reste après restauration. */
+        val pinHash: String? = null,
     )
 
     @Serializable
@@ -84,7 +95,8 @@ class BackupRepository @Inject constructor(
         val favs = mutableListOf<Favorite>()
         val hist = mutableListOf<History>()
         // Tous les profils et tous les types (chaînes comprises) : une restauration rend l'appareil tel qu'il était.
-        val names = profiles.profiles.value.associate { it.id to it.name }
+        val allProfiles = profiles.all()
+        val names = allProfiles.associate { it.id to it.name }
         for (p in providers) {
             favoriteDao.allForProvider(p.id).forEach { favs += Favorite(keyFor(p), it.kind, it.remoteId, names[it.profileId]) }
             for (profile in names.keys.ifEmpty { setOf(profiles.currentIdNow) }) historyDao.observeRecent(profile, p.id, 200).first().forEach { h ->
@@ -105,6 +117,7 @@ class BackupRepository @Inject constructor(
             },
             favorites = favs,
             history = hist,
+            profiles = allProfiles.map { Profile(it.name, it.color, it.isKids, it.pinHash) },
         )
         return json.encodeToString(Bundle.serializer(), bundle)
     }
@@ -135,21 +148,24 @@ class BackupRepository @Inject constructor(
             newIds["${p.kind}|${p.baseUrl}|${p.username}"] = id
         }
 
-        val ids = profiles.profiles.value.associate { it.name.trim().lowercase() to it.id }
-        fun profileOf(name: String?): Long = name?.let { ids[it.trim().lowercase()] } ?: profiles.currentIdNow
+        // Profils d'abord : sinon les favoris d'« Enfants » finissaient dans le profil courant d'un appareil neuf.
+        val ids = restoreProfiles(bundle)
+        // Null : profil nommé qui n'a pas pu être créé (limite atteinte), ses lignes ne vont chez personne d'autre.
+        fun profileOf(name: String?): Long? = if (name.isNullOrBlank()) profiles.currentIdNow else ids[profileKey(name)]
 
         var favs = 0
         for (f in bundle.favorites) {
             val pid = newIds[f.providerKey]
             if (pid == null) continue
-            favoriteDao.add(FavoriteEntity(providerId = pid, kind = f.kind, remoteId = f.remoteId, profileId = profileOf(f.profile)))
+            val profile = profileOf(f.profile) ?: continue
+            favoriteDao.add(FavoriteEntity(providerId = pid, kind = f.kind, remoteId = f.remoteId, profileId = profile))
             favs++
         }
         var hist = 0
         for (h in bundle.history) {
             val pid = newIds[h.providerKey]
             if (pid == null) continue
-            val profile = profileOf(h.profile)
+            val profile = profileOf(h.profile) ?: continue
             // Regardé plus loin depuis la sauvegarde : la progression actuelle reste.
             if ((historyDao.get(profile, pid, h.kind, h.remoteId)?.watchedAt ?: 0L) >= h.watchedAt) continue
             historyDao.upsert(
@@ -168,6 +184,24 @@ class BackupRepository @Inject constructor(
             favorites = favs,
             historyEntries = hist,
         )
+    }
+
+    private fun profileKey(name: String) = ProfileRules.cleanName(name).lowercase()
+
+    /** Crée les profils absents d'ici (un profil existant n'est jamais modifié) ; renvoie nom -> identifiant. */
+    private suspend fun restoreProfiles(bundle: Bundle): Map<String, Long> {
+        val ids = profiles.all().associate { profileKey(it.name) to it.id }.toMutableMap()
+        // Ceux seulement cités par une ligne viennent après : la fiche complète (code, Enfants) passe toujours d'abord.
+        val cited = (bundle.favorites.map { it.profile } + bundle.history.map { it.profile }).filterNotNull()
+            .filter { name -> bundle.profiles.none { profileKey(it.name) == profileKey(name) } }
+        val wanted = bundle.profiles + cited.map { Profile(it, color = 0) }
+        for (p in wanted) {
+            val key = profileKey(p.name)
+            if (key.isEmpty() || key in ids) continue
+            val color = p.color.takeIf { it != 0 } ?: ProfileColors.forIndex(profiles.all().size)
+            profiles.create(p.name, color, p.isKids, pinHash = p.pinHash)?.let { ids[key] = it }
+        }
+        return ids
     }
 
     data class RestoreResult(val providers: Int, val favorites: Int, val historyEntries: Int)

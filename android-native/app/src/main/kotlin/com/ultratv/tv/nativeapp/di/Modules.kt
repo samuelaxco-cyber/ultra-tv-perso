@@ -43,6 +43,11 @@ object DatabaseModule {
             // par transaction sur l'eMMC lente ; le journal est borné à 32 Mo.
             .setJournalMode(androidx.room.RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             .addCallback(object : androidx.room.RoomDatabase.Callback() {
+                // Base neuve ou vidée : l'état partagé connu ne correspond plus à rien (voir CloudLinkStore.databaseRecreated).
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = forgetSharedState()
+                // Après une rétrogradation destructive, Room n'appelle pas onCreate.
+                override fun onDestructiveMigration(db: androidx.sqlite.db.SupportSQLiteDatabase) = forgetSharedState()
+                private fun forgetSharedState() { runCatching { com.ultratv.tv.nativeapp.data.config.CloudLinkStore.databaseRecreated(ctx) } }
                 override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                     // Trace de démarrage : base ouverte (migrations comprises).
                     com.ultratv.tv.nativeapp.ui.startup.StartupTraceLog.mark("db.open")

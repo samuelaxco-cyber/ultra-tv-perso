@@ -37,14 +37,6 @@ object SharedStateLogic {
         return out
     }
 
-    /**
-     * Base locale recréée (corruption, retour de version) : plus AUCUN favori ici alors qu'on en connaissait plusieurs. On
-     * repart de zéro (tout est reçu) au lieu d'annoncer leur retrait aux autres appareils. En dessous de trois, c'est
-     * l'utilisateur qui a retiré les derniers.
-     */
-    fun looksWiped(known: Map<String, SharedFav>, current: Set<Triple<String, String, String>>): Boolean =
-        current.isEmpty() && known.values.count { it.on } >= 3
-
     /** Que faire d'une ligne d'historique reçue. */
     enum class HistAction { SKIP, REMOVE, UPSERT }
 

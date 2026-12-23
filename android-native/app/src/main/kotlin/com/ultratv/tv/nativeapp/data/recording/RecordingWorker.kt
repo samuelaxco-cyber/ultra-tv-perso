@@ -101,6 +101,7 @@ class RecordingWorker @AssistedInject constructor(
                 if (!cancelled) dao.updateProgress(id, "done", file.length(), file.length(), null, System.currentTimeMillis())
                 // Arrêté par l'utilisateur avec un début enregistré (« done ») ou terminé : copie sur le NAS choisi.
                 moveToNas(id)
+                forgetSequence(id)
                 Result.success()
             } catch (t: kotlinx.coroutines.CancellationException) {
                 throw t
@@ -113,6 +114,7 @@ class RecordingWorker @AssistedInject constructor(
                     Result.retry()
                 } else {
                     dao.updateProgress(id, "error", file.length(), 0, t.message, System.currentTimeMillis())
+                    forgetSequence(id)
                     Result.failure()
                 }
             }
@@ -122,6 +124,7 @@ class RecordingWorker @AssistedInject constructor(
     /** Fenêtre écoulée au moment où le travail (re)démarre : ce qui est déjà enregistré est un enregistrement terminé. */
     private suspend fun windowOver(id: Long, r: com.ultratv.tv.nativeapp.data.db.RecordingEntity): Result {
         val len = File(r.filePath).length()
+        forgetSequence(id)
         if (len <= 0) { dao.setStatus(id, "failed", "missed"); return Result.failure() }
         dao.updateProgress(id, "done", len, len, null, System.currentTimeMillis())
         moveToNas(id)
@@ -150,7 +153,8 @@ class RecordingWorker @AssistedInject constructor(
     private suspend fun runLive(r: com.ultratv.tv.nativeapp.data.db.RecordingEntity, file: File, maxDurationMs: Long): Boolean {
         val end = System.currentTimeMillis() + maxDurationMs
         var empty = 0
-        hlsSequence = -1L
+        // Fichier à compléter (travail relancé) : sans le dernier numéro écrit, les segments encore listés étaient doublés.
+        hlsSequence = if (file.length() > 0) sequences().getLong("${r.id}", -1L) else -1L
         while (true) {
             val before = file.length()
             val failure = try {
@@ -170,8 +174,11 @@ class RecordingWorker @AssistedInject constructor(
         }
     }
 
-    /** Dernier segment HLS écrit par cette exécution : la liste rouverte après une coupure le contient encore. */
+    /** Dernier segment HLS écrit : la liste rouverte après une coupure le contient encore. Gardé aussi dans [sequences]. */
     private var hlsSequence = -1L
+
+    private fun sequences() = applicationContext.getSharedPreferences(SEQUENCES, Context.MODE_PRIVATE)
+    private fun forgetSequence(id: Long) { sequences().edit().remove("$id").apply() }
 
     /** Returns true if the download was cancelled (status already written). */
     private suspend fun runHttp(ok: OkHttpClient, id: Long, url: String, file: File, maxDurationMs: Long, append: Boolean): Boolean {
@@ -230,7 +237,10 @@ class RecordingWorker @AssistedInject constructor(
         // HlsRecorder.run() returns false when it stopped due to a cancel
         // request; in that case mark the row cancelled so doWork doesn't write
         // "done" over it. true means it ran to completion / max duration.
-        val completed = try { recorder.run() } finally { hlsSequence = recorder.lastSequence }
+        val completed = try { recorder.run() } finally {
+            hlsSequence = recorder.lastSequence
+            sequences().edit().putLong("$id", hlsSequence).apply()
+        }
         if (!completed) { finishStopped(id, file); return true }
         return false
     }
@@ -247,6 +257,8 @@ class RecordingWorker @AssistedInject constructor(
     }
 
     companion object {
+        /** Préférences : dernier numéro de segment HLS écrit, par enregistrement. */
+        internal const val SEQUENCES = "recording_hls_seq"
         private const val CHANNEL_ID = "recording_active"
         private const val NOTIF_ID = 4102
         /** Ouvertures de suite sans rien recevoir avant de rendre la main à WorkManager. */

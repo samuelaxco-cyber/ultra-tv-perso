@@ -58,11 +58,11 @@ class SharedStateLogicTest {
         assertEquals(SharedStateLogic.HistAction.UPSERT, SharedStateLogic.histAction(h("TVA", null), localAt = 100, removedAt = 0))
     }
 
-    @Test fun baseRecreee_favorisNonAnnoncesRetires() {
+    /** Retirer soi-même ses derniers favoris : ils revenaient tous (pris pour une base recréée). */
+    @Test fun local_toutRetire_donneDesTombes() {
         val known = listOf(f("1"), f("2"), f("3")).associateBy { it.key }
-        assertTrue(SharedStateLogic.looksWiped(known, emptySet()))
-        assertFalse(SharedStateLogic.looksWiped(known, setOf(Triple("Principal", "LIVE", "1"))))
-        assertFalse(SharedStateLogic.looksWiped(listOf(f("1"), f("2"), f("3", on = false)).associateBy { it.key }, emptySet()))
+        val out = SharedStateLogic.localFavorites(known, emptySet(), 500)
+        assertEquals(3, out.values.count { !it.on && it.at == 500L })
     }
 
     private fun f(r: String, on: Boolean = true, at: Long = 100) = SharedFav("Principal", "LIVE", r, on, at)

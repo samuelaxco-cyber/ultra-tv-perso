@@ -120,14 +120,18 @@ class ProfileRepository(
     /** Retour sur « Qui regarde ? » : on reste sur le profil courant au lieu de quitter l'application. */
     fun cancelSwitch() { chosenThisSession.value = true; forced.value = false }
 
-    suspend fun create(name: String, color: Int, isKids: Boolean = false, pin: String? = null): Long? {
+    /** Profils lus dans la base : [profiles] retarde juste après une création. */
+    suspend fun all(): List<ProfileEntity> = dao.observeAll().first()
+
+    /** [pinHash] : empreinte d'un code déjà choisi (restauration d'une sauvegarde), posée telle quelle. */
+    suspend fun create(name: String, color: Int, isKids: Boolean = false, pin: String? = null, pinHash: String? = null): Long? {
         if (!ProfileRules.canAdd(dao.count())) return null
         val n = ProfileRules.cleanName(name).ifBlank { return null }
         log?.touch(n)
         return dao.insert(
             ProfileEntity(
                 name = n, color = color, initial = ProfileRules.initialOf(n), isKids = isKids,
-                pinHash = pin?.takeIf { it.isNotBlank() }?.let(ProfileRules::hashPin),
+                pinHash = pinHash ?: pin?.takeIf { it.isNotBlank() }?.let(ProfileRules::hashPin),
             ),
         ).also { profileCreated(it) }
     }

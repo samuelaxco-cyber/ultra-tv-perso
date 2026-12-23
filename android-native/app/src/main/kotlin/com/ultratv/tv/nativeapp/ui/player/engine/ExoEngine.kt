@@ -455,6 +455,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     }
     override fun seekToLiveEdge() = player.seekToDefaultPosition()
     override val isPlaying get() = player.isPlaying
+    override val playHeld get() = !player.playWhenReady || player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE
     override val positionMs get() = player.currentPosition
     @Volatile private var audioCounters: androidx.media3.exoplayer.DecoderCounters? = null
     @Volatile private var videoCounters: androidx.media3.exoplayer.DecoderCounters? = null

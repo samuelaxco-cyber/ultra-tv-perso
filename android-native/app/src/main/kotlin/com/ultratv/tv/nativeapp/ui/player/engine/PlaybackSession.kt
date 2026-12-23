@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -99,8 +100,27 @@ internal const val OPEN_VOD_MS = 20_000L
 /** Après l'abandon : nouvel essai du direct toutes les 30 s (l'appli étant à l'écran), et contrôle du retour du réseau. */
 internal const val COMEBACK_MS = 30_000L
 internal const val COMEBACK_POLL_MS = 2_000L
-/** Au plus 40 essais périodiques (~20 min) : une chaîne vraiment morte n'est pas sollicitée toute la nuit. */
-internal const val COMEBACK_MAX = 40
+/** Essais périodiques de plus en plus espacés ([comebackDelayMs]), 12 au plus (~50 min) : une chaîne morte n'est pas sollicitée toute la nuit. */
+internal const val COMEBACK_MAX = 12
+/** Refus du fournisseur (abonnement à une seule connexion pris par un autre appareil…) : insister couperait l'autre écran. */
+internal const val COMEBACK_MAX_REFUSED = 2
+private const val COMEBACK_SLOWEST_MS = 300_000L
+/** Lecture tenue si longtemps après une relance : la panne suivante est une nouvelle panne, les essais repartent de zéro. */
+private const val COMEBACK_HELD_MS = 600_000L
+
+/** Attente avant l'essai périodique n° [tries] + 1 : 30 s, 1 min, 2 min, 4 min, puis 5 min. */
+internal fun comebackDelayMs(tries: Int): Long = (COMEBACK_MS shl tries.coerceIn(0, 4)).coerceAtMost(COMEBACK_SLOWEST_MS)
+
+/** Refus du serveur (401, 403, 404 exclu, 456…) et non panne : 408 (délai) et 404 / 410 (serveur qui redémarre) sont des pannes. */
+internal fun refusedByServer(kind: PlayErrorKind, http: Int?): Boolean =
+    kind == PlayErrorKind.REFUSED || kind == PlayErrorKind.PORTAL_REFUSED || (http != null && http in 400..499 && http != 404 && http != 408 && http != 410)
+
+/**
+ * Direct en chargement alors que la première image est là : est-ce la piste audio qui ne reçoit rien (vrai), ou le réseau qui
+ * ne livre pas (faux) ? Les octets reçus depuis l'image ([bytes], -1 = inconnu) disent que le réseau, lui, livre.
+ */
+internal fun silentLoading(loadingMs: Long, bytes: Long): Boolean =
+    loadingMs >= 4_000 && (bytes < 0 || bytes >= 3_000_000 || (loadingMs >= 8_000 && bytes >= 500_000))
 
 @UnstableApi
 class PlaybackSession(
@@ -187,6 +207,14 @@ class PlaybackSession(
     /** Relance automatique après l'écran d'erreur (réseau revenu, serveur rétabli) : voir [armComeback]. */
     private var comebackJob: Job? = null
     private var comebacks = 0
+    /** Relance automatique en cours, sans image encore : un seul essai, sans repli de moteur (VLC serait sinon retenu pour la chaîne). */
+    private var comebackTry = false
+    /** Image revenue grâce à une relance automatique (0 = non). */
+    private var comebackPlayedAt = 0L
+    /** Appli quittée pendant un direct ([suspendLive]) : rien ne s'ouvre avant le retour. */
+    private var suspended = false
+    /** Ouverture demandée mais pas encore commencée (propriétés du flux en lecture, appli quittée) : reprise par [resumeLive]. */
+    private var pendingStart: (() -> Unit)? = null
     /** Erreurs de format survenues APRÈS lecture : les deux premières sont traitées comme une coupure. */
     private var formatAfterPlay = 0
     private var reconnectJob: Job? = null
@@ -386,6 +414,10 @@ class PlaybackSession(
     /** Ouvre [url]. [channelKey] = « fournisseur:chaîne » pour la mémoire par chaîne (null = pas de mémoire). */
     fun start(url: String, channelKey: String?, resumeMs: Long = 0, props: com.ultratv.tv.nativeapp.data.m3u.StreamProps? = null) {
         startJob?.cancel()
+        pendingStart = { start(url, channelKey, resumeMs, props) }
+        // Accueil appuyé pendant l'ouverture : le direct démarrait en arrière-plan, avec le son.
+        if (suspended && !com.ultratv.tv.nativeapp.ui.common.AppForeground.visible) return
+        suspended = false
         val lookup = propsLookup
         if (props == null && lookup != null && channelKey != null) {
             // Les propriétés d'un flux protégé sont lues dans la base (jamais dans l'URL) avant d'ouvrir le moteur. Pendant cette
@@ -397,11 +429,17 @@ class PlaybackSession(
                 _state.value = st.copy(phase = Phase.LOADING, error = null, errorHttp = null, hasPicture = false, buffering = false, audioOnly = false)
             }
             audioOnlyJob?.cancel()
-            startJob = scope.launch { begin(url, channelKey, resumeMs, runCatching { lookup(channelKey) }.getOrNull()) }
+            startJob = scope.launch {
+                val found = runCatching { lookup(channelKey) }.getOrNull()
+                // runCatching avale aussi l'annulation : sans cela, un zap ou Accueil ouvrait quand même l'ancienne demande.
+                ensureActive()
+                begin(url, channelKey, resumeMs, found)
+            }
         } else begin(url, channelKey, resumeMs, props)
     }
 
     private fun begin(url: String, channelKey: String?, resumeMs: Long, found: com.ultratv.tv.nativeapp.data.m3u.StreamProps?) {
+        pendingStart = null
         this.url = url; this.key = channelKey; this.resumeMs = resumeMs
         armOpenDeadline()
         this.props = found?.takeIf { it.isProtected }
@@ -411,7 +449,7 @@ class PlaybackSession(
         val wantTexture = if (hintSurface) false else textureView
         syncPresence(); lastHttp = null; playedSinceMs = 0L
         diagStartMs = System.currentTimeMillis(); diagFirstFrameMs = null; diagRebuffers = 0; diagRebufferTotalMs = 0L; diagBufferingSinceMs = 0L; diagErrors.clear()
-        playedThisItem = false; comebacks = 0; formatAfterPlay = 0; comebackJob?.cancel()
+        playedThisItem = false; comebacks = 0; comebackTry = false; comebackPlayedAt = 0L; formatAfterPlay = 0; comebackJob?.cancel()
         recovery.reset(); everPlayed = false; reconnectJob?.cancel(); stallJob?.cancel(); bufferingWatchJob?.cancel(); frozenJob?.cancel(); startupJob?.cancel(); errorJob?.cancel(); openJob?.cancel(); audioOnlyJob?.cancel()
         val s = settings()
         presetOverride = channelKey?.let { memory.bufferPreset(it) }
@@ -552,11 +590,12 @@ class PlaybackSession(
         presenceJob?.cancel()
         if (diagErrors.size < 20) diagErrors += StreamDiagnostic.ErrorEvent(PlayErrorKind.START_TIMEOUT, null)
         _state.value = _state.value.copy(phase = Phase.ERROR, error = PlayErrorKind.START_TIMEOUT, errorHttp = null, buffering = false)
+        armComeback(refused = false)
         return null
     }
 
     /** « Réessayer » / retour sur l'appli : tout repart de zéro (sinon, compteur à 8 = écran d'erreur à la 1re coupure). */
-    fun retry() { rememberPosition(); if (presenceJob?.isActive != true) syncPresence(); tried = mutableSetOf(); sameRetries = 0; recovery.reset(); everPlayed = false; armOpenDeadline(); launch(combo) }
+    fun retry() { suspended = false; comebackTry = false; rememberPosition(); if (presenceJob?.isActive != true) syncPresence(); tried = mutableSetOf(); sameRetries = 0; recovery.reset(); everPlayed = false; armOpenDeadline(); launch(combo) }
 
     /** « Réessayer » appuyé par l'utilisateur : le son mis de côté sur cette chaîne est retenté aussi. */
     fun retryByUser() { key?.let { liveEngineMemo.forgetVideoOnly(it) }; comebacks = 0; retry() }
@@ -566,21 +605,34 @@ class PlaybackSession(
      * et la deuxième télé était refusée). [retry] le rouvre au retour.
      */
     fun suspendLive() {
-        if (url.isEmpty()) return
+        suspended = true
         startJob?.cancel()
+        if (url.isEmpty()) return
         eventsJob?.cancel(); watchdog?.cancel(); blackJob?.cancel(); rememberJob?.cancel(); comebackJob?.cancel(); presenceJob?.cancel()
         reconnectJob?.cancel(); stallJob?.cancel(); bufferingWatchJob?.cancel(); frozenJob?.cancel(); startupJob?.cancel(); errorJob?.cancel(); openJob?.cancel(); audioOnlyJob?.cancel()
         releaseEngine()
         _state.value = _state.value.copy(phase = Phase.LOADING, error = null, errorHttp = null, hasPicture = false, buffering = false)
     }
 
+    /** Retour sur l'appli après [suspendLive] : la chaîne demandée juste avant de partir, sinon celle qui jouait. */
+    fun resumeLive() {
+        suspended = false
+        val asked = pendingStart
+        if (asked != null) asked() else if (url.isNotEmpty()) retry()
+    }
+
     /**
      * Écran d'erreur après une panne passagère d'un élément qui JOUAIT : on n'attend pas que l'utilisateur appuie. Dès que le
-     * réseau revient, relance ; pour un direct, aussi un essai toutes les [COMEBACK_MS]. Jamais en arrière-plan ni en aperçu.
+     * réseau revient, relance ; pour un direct, aussi des essais espacés ([comebackDelayMs]). Jamais en arrière-plan ni en
+     * aperçu. [refused] : le fournisseur a répondu non, on n'insiste pas.
      */
-    private fun armComeback() {
+    private fun armComeback(refused: Boolean) {
         comebackJob?.cancel()
+        comebackTry = false
         if (!playedThisItem || previewMode || waitForSurface || isProtected) return
+        if (comebackPlayedAt > 0 && System.currentTimeMillis() - comebackPlayedAt >= COMEBACK_HELD_MS) comebacks = 0
+        comebackPlayedAt = 0L
+        val most = if (refused) COMEBACK_MAX_REFUSED else COMEBACK_MAX
         comebackJob = scope.launch {
             var offline = network.sample.value.type == com.ultratv.tv.nativeapp.adaptive.NetType.NONE
             var waited = 0L
@@ -590,10 +642,10 @@ class PlaybackSession(
                 val now = network.sample.value.type == com.ultratv.tv.nativeapp.adaptive.NetType.NONE
                 val back = offline && !now
                 offline = now
-                if (back || (!now && reconnectAllowed && waited >= COMEBACK_MS && comebacks < COMEBACK_MAX)) {
+                if (back || (!now && reconnectAllowed && comebacks < most && waited >= comebackDelayMs(comebacks))) {
                     if (!back) comebacks++
-                    com.ultratv.tv.nativeapp.RemoteLog.info("play", "comeback after error networkBack=$back live=$isLive try=$comebacks")
-                    retry(); return@launch
+                    com.ultratv.tv.nativeapp.RemoteLog.info("play", "comeback after error networkBack=$back live=$isLive refused=$refused try=$comebacks")
+                    retry(); comebackTry = true; return@launch
                 }
             }
         }
@@ -610,6 +662,7 @@ class PlaybackSession(
     fun switchTo(c0: Combo) {
         val c = PlaybackPlanner.manualCombo(c0, isProtected)   // flux protégé : le choix VLC est ignoré
         rememberPosition(); key?.let { liveEngineMemo.forgetVideoOnly(it) }
+        comebackTry = false   // choix de l'utilisateur : essai normal, repli de moteur compris
         manualSwitch = true; vlcBySession = false; tried = mutableSetOf(); combo = c; armOpenDeadline(); launch(c)
     }
 
@@ -621,7 +674,7 @@ class PlaybackSession(
         if (lang != null) key?.let { memory.rememberAudioLang(it, lang) }
     }
 
-    fun setBufferPreset(p: BufferPreset) { rememberPosition(); presetOverride = p; key?.let { memory.remember(it, null, p) }; armOpenDeadline(); launch(combo) }
+    fun setBufferPreset(p: BufferPreset) { comebackTry = false; rememberPosition(); presetOverride = p; key?.let { memory.remember(it, null, p) }; armOpenDeadline(); launch(combo) }
 
     /** Ouvre [u] sur [e] : en flux protégé, avec ses propriétés de licence. */
     private fun loadOn(e: PlayerEngine, u: String = url, resume: Long = resumeMs) {
@@ -744,6 +797,7 @@ class PlaybackSession(
                 if (diagFirstFrameMs == null) diagFirstFrameMs = System.currentTimeMillis() - diagStartMs
                 firstFrame = true; audioOnlyJob?.cancel(); watchdog?.cancel(); blackJob?.cancel(); stallJob?.cancel(); bufferingWatchJob?.cancel(); startupJob?.cancel()
                 everPlayed = true; playedThisItem = true
+                if (comebackTry) { comebackTry = false; comebackPlayedAt = System.currentTimeMillis() }
                 if (!again) checkInterlaced(e)
                 if (playedSinceMs == 0L) playedSinceMs = System.currentTimeMillis()
                 // Le compteur de reconnexions n'est plus remis à zéro après 30 s : il compte sur une fenêtre glissante
@@ -757,12 +811,24 @@ class PlaybackSession(
                     silentAudioJob?.cancel()
                     silentAudioJob = scope.launch {
                         repeat(3) {
-                            delay(4_000)
-                            // Lecture suspendue par un appel ou une annonce : aucun son n'est attendu, ce n'est pas une panne.
-                            while (engine === e && !e.isPlaying) delay(1_000)
+                            val from = e.bytesReceived()
+                            var loading = 4_000L
+                            delay(loading)
+                            // Pause, appel, annonce : aucun son n'est attendu. En chargement : une piste audio qui ne reçoit rien y
+                            // laisse le lecteur pour toujours, il faut donc trancher (voir [silentLoading]).
+                            while (engine === e && !e.isPlaying) {
+                                if (e.playHeld) loading = 0L
+                                else if (silentLoading(loading, e.bytesReceived().let { if (it < 0) -1L else it - from })) break
+                                delay(1_000); loading += 1_000
+                            }
                             if (engine !== e || !e.audioNeverStarted()) return@launch
                             val switched = e.tryNextAudioTrack()
-                            com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live audio silent -> next track switched=$switched")
+                            com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live audio silent -> next track switched=$switched loading=${!e.isPlaying}")
+                            // La piste suivante a droit à son propre délai avant d'être jugée bloquée.
+                            if (switched) {
+                                if (stallJob?.isActive == true) { stallJob?.cancel(); armStall() }
+                                if (frozenJob?.isActive == true) armFrozenWatch(e)
+                            }
                             // Aucune autre piste : audio du système, puis image seule, sans attendre que le lecteur se déclare bloqué.
                             if (!switched) {
                                 while (engine === e && (previewMode || waitForSurface)) delay(2_000)   // jamais depuis un aperçu
@@ -1078,6 +1144,14 @@ class PlaybackSession(
                 _state.value = _state.value.copy(phase = Phase.ERROR, error = kind, errorHttp = lastHttp)
                 return@launch
             }
+            if (comebackTry && comesBack(kind)) {
+                // Relance automatique ratée : retour à l'écran d'erreur, l'essai suivant viendra plus tard.
+                releaseEngine()
+                presenceJob?.cancel()
+                _state.value = _state.value.copy(phase = Phase.ERROR, error = if (isStalkerUrl && kind == PlayErrorKind.REFUSED) PlayErrorKind.PORTAL_REFUSED else kind, errorHttp = lastHttp, buffering = false)
+                armComeback(refusedByServer(kind, lastHttp))
+                return@launch
+            }
             if (PlaybackPlanner.shouldRetrySame(kind) && sameRetries < 1) {
                 sameRetries++
                 _notices.tryEmit(Notice.RETRYING)
@@ -1111,9 +1185,13 @@ class PlaybackSession(
             // Portail Stalker qui refuse la lecture : message dédié (MAC peut-être utilisée sur un autre appareil).
             presenceJob?.cancel()
             _state.value = _state.value.copy(phase = Phase.ERROR, error = if (isStalkerUrl && kind == PlayErrorKind.REFUSED) PlayErrorKind.PORTAL_REFUSED else kind, errorHttp = lastHttp)
-            if (kind == PlayErrorKind.NETWORK || kind == PlayErrorKind.START_TIMEOUT || (isLive && (kind == PlayErrorKind.NOT_FOUND || kind == PlayErrorKind.REFUSED))) armComeback()
+            if (comesBack(kind)) armComeback(refusedByServer(kind, lastHttp))
         }
     }
+
+    /** Panne qui peut passer toute seule : une relance automatique a un sens (voir [armComeback]). */
+    private fun comesBack(kind: PlayErrorKind) = kind == PlayErrorKind.NETWORK || kind == PlayErrorKind.START_TIMEOUT ||
+        (isLive && (kind == PlayErrorKind.NOT_FOUND || kind == PlayErrorKind.REFUSED))
 
     /**
      * Direct dont le son ne démarre jamais alors que l'image est là : l'audio du système d'abord (il lit parfois ce que FFmpeg
@@ -1197,7 +1275,7 @@ class PlaybackSession(
                 com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live reconnect limit reached engine=${combo.engine.name} cause=${cause.name.lowercase()}")
                 releaseEngine()
                 _state.value = _state.value.copy(phase = Phase.ERROR, error = PlayErrorKind.NETWORK, errorHttp = lastHttp)
-                armComeback()
+                armComeback(refusedByServer(PlayErrorKind.NETWORK, lastHttp))
                 return
             }
             LiveRecoveryPolicy.Decision.SwitchToVlc -> {
@@ -1257,6 +1335,8 @@ class PlaybackSession(
     }
 
     fun release() {
+        // Session fermée : ni ancienne demande à rouvrir, ni relance en cours.
+        pendingStart = null; comebackTry = false
         startJob?.cancel(); eventsJob?.cancel(); watchdog?.cancel(); blackJob?.cancel(); rememberJob?.cancel(); adaptJob?.cancel(); comebackJob?.cancel()
         reconnectJob?.cancel(); stallJob?.cancel(); bufferingWatchJob?.cancel(); frozenJob?.cancel(); startupJob?.cancel(); errorJob?.cancel(); openJob?.cancel(); presenceJob?.cancel()
         releaseEngine()

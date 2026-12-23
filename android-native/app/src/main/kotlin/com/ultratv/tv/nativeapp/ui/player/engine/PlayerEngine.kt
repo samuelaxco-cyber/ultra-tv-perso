@@ -138,6 +138,8 @@ interface PlayerEngine {
     fun seekToLiveEdge() {}
 
     val isPlaying: Boolean
+    /** Lecture retenue exprès (pause, appel, annonce vocale) : ni image ni son n'est attendu. Faux pendant un chargement. */
+    val playHeld: Boolean get() = false
     val positionMs: Long
     /** -1 si inconnue (direct). */
     val durationMs: Long

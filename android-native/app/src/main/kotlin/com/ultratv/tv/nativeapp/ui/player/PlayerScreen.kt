@@ -944,6 +944,8 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         var stoppedByApp = false
+        // Retenu à l'arrêt : [tsActive] / [replayProg] peuvent changer pendant l'absence, et le direct coupé restait en chargement.
+        var liveSuspended = false
         val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
             when (ev) {
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
@@ -954,11 +956,11 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                         e.pause()
                     }
                     // Même sans moteur (ouverture en cours, écran d'erreur) : rien ne doit démarrer en arrière-plan.
-                    if (isLive && !tsActive && replayProg == null) { stoppedByApp = true; session.suspendLive() }
+                    if (isLive && !tsActive && replayProg == null) { stoppedByApp = true; liveSuspended = true; session.suspendLive() }
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_START -> if (stoppedByApp) {
                     stoppedByApp = false
-                    if (isLive && !tsActive && replayProg == null && currentUrl.isNotEmpty()) session.retry() else session.engine?.play()
+                    if (liveSuspended) { liveSuspended = false; session.resumeLive() } else session.engine?.play()
                 }
                 else -> Unit
             }

@@ -38,7 +38,14 @@ class PlaybackSessionReconnectTest {
         override fun play() {}
         override fun pause() {}
         override fun seekTo(ms: Long) {}
-        override val isPlaying = true
+        override var isPlaying = true
+        var held = false
+        override val playHeld get() = held
+        var bytes = -1L
+        override fun bytesReceived() = bytes
+        var otherTrack = false
+        var trackTries = 0
+        override fun tryNextAudioTrack(): Boolean { trackTries++; return otherTrack }
         override var positionMs = 0L
         override val durationMs = -1L
         override fun audioTracks() = emptyList<TrackInfo>()
@@ -69,11 +76,14 @@ class PlaybackSessionReconnectTest {
     private val memo = LiveEngineMemo()
     private val memory = InMemoryChannelPlaybackMemory()
 
-    private fun session(isLive: Boolean = true, choice: EngineChoice = EngineChoice.EXO) = PlaybackSession(
+    private fun session(
+        isLive: Boolean = true, choice: EngineChoice = EngineChoice.EXO,
+        lookup: (suspend (String) -> com.ultratv.tv.nativeapp.data.m3u.StreamProps?)? = null,
+    ) = PlaybackSession(
         ctx, scope, FrameLayout(ctx), { settings.copy(engine = choice) }, memory, NetworkMonitor(ctx),
         isLive = isLive, autoFrameRate = false, userAgent = "test",
         engineFactory = { k, c -> FakeEngine(k, c).also { created += it } },
-        liveEngineMemo = memo,
+        liveEngineMemo = memo, propsLookup = lookup,
     )
 
     private fun emit(e: EngineEvent) { created.last().bus.tryEmit(e); scope.runCurrent() }
@@ -333,5 +343,181 @@ class PlaybackSessionReconnectTest {
         repeat(9) { emit(EngineEvent.FirstFrame); emit(EngineEvent.Error(PlayErrorKind.NETWORK)); scope.advanceTimeBy(11_000); scope.runCurrent() }
         assertEquals(Phase.ERROR, s.state.value.phase)
         assertEquals(9, created.single().loads.size)
+    }
+
+    /** Direct sans son, resté en chargement : image là, rien ne joue. */
+    private fun muetEnChargement(): PlaybackSession {
+        val s = session(); s.start("http://a/1", "1:a"); scope.runCurrent()
+        created.last().apply { silent = true; isPlaying = false; bytes = 0; otherTrack = true }
+        emit(EngineEvent.FirstFrame)
+        return s
+    }
+
+    private fun avance(ms: Long) { scope.advanceTimeBy(ms); scope.runCurrent() }
+
+    @Test
+    fun sonMuetEnChargement_octetsQuiArrivent_pisteSuivante() {
+        muetEnChargement()
+        created.last().bytes = 5_000_000
+        avance(4_100)
+        assertEquals(1, created.last().trackTries)
+    }
+
+    @Test
+    fun sonMuetEnChargement_reseauLent_rienNeChange() {
+        muetEnChargement()
+        created.last().bytes = 100_000
+        avance(30_000)
+        assertEquals(0, created.single().trackTries)
+        assertEquals(false, created.single().config.platformAudioFirst)
+        assertEquals(1, created.single().loads.size)
+    }
+
+    @Test
+    fun sonMuetPendantUnAppel_essaiSeulementApres() {
+        muetEnChargement()
+        created.last().apply { held = true; bytes = 5_000_000 }
+        avance(30_000)
+        assertEquals(0, created.last().trackTries)
+        created.last().held = false
+        avance(6_000)
+        assertEquals(1, created.last().trackTries)
+    }
+
+    @Test
+    fun chargementMuet_casLimites() {
+        assertEquals(false, silentLoading(3_999, -1))
+        assertEquals(true, silentLoading(4_000, -1))
+        assertEquals(false, silentLoading(4_000, 2_999_999))
+        assertEquals(true, silentLoading(4_000, 3_000_000))
+        assertEquals(false, silentLoading(7_999, 500_000))
+        assertEquals(true, silentLoading(8_000, 500_000))
+        assertEquals(false, silentLoading(8_000, 499_999))
+        assertEquals(false, silentLoading(60_000, 0))
+    }
+
+    @Test
+    fun attentesDeRelance_casLimites() {
+        assertEquals(listOf(30_000L, 30_000L, 60_000L, 120_000L, 240_000L, 300_000L, 300_000L), listOf(-1, 0, 1, 2, 3, 4, 100).map(::comebackDelayMs))
+    }
+
+    @Test
+    fun refusDuServeur_casLimites() {
+        assertEquals(true, refusedByServer(PlayErrorKind.REFUSED, null))
+        assertEquals(true, refusedByServer(PlayErrorKind.PORTAL_REFUSED, null))
+        listOf(400, 401, 403, 458, 499).forEach { assertEquals("$it", true, refusedByServer(PlayErrorKind.NETWORK, it)) }
+        listOf(null, 399, 404, 408, 410, 500, 503).forEach { assertEquals("$it", false, refusedByServer(PlayErrorKind.NETWORK, it)) }
+    }
+
+    /** Lecture des propriétés retenue à la main : l'ouverture reste en attente tant qu'on ne la libère pas. */
+    private val gates = mutableListOf<kotlinx.coroutines.CompletableDeferred<com.ultratv.tv.nativeapp.data.m3u.StreamProps?>>()
+    private fun slowSession() = session(lookup = { kotlinx.coroutines.CompletableDeferred<com.ultratv.tv.nativeapp.data.m3u.StreamProps?>().also { gates += it }.await() })
+    private fun libere() { gates.last().complete(null); scope.runCurrent() }
+    private fun visible(v: Boolean) { com.ultratv.tv.nativeapp.ui.common.AppForeground.visible = v }
+    private fun ouvertes() = created.flatMap { it.loads }
+
+    @Test
+    fun accueilPendantUnZap_auRetourCestLaChaineDemandee() {
+        val s = slowSession(); s.start("http://a/1", "1:a"); scope.runCurrent(); libere()
+        emit(EngineEvent.FirstFrame)
+        s.start("http://a/2", "1:b"); scope.runCurrent()
+        visible(false); s.suspendLive(); libere(); avance(60_000)
+        assertEquals(listOf("http://a/1"), ouvertes())
+        visible(true); s.resumeLive(); scope.runCurrent(); libere()
+        assertEquals(listOf("http://a/1", "http://a/2"), ouvertes())
+    }
+
+    @Test
+    fun accueilPendantLaPremiereOuverture_rienEnArrierePlan() {
+        val s = slowSession(); s.start("http://a/2", "1:b"); scope.runCurrent()
+        visible(false); s.suspendLive(); libere(); avance(60_000)
+        assertEquals(0, created.size)
+        visible(true); s.resumeLive(); scope.runCurrent(); libere()
+        assertEquals(listOf("http://a/2"), ouvertes())
+    }
+
+    @Test
+    fun ouvertureDemandeeAppliInvisible_attendLeRetour() {
+        val s = session(); s.start("http://a/1", "1:a"); scope.runCurrent()
+        emit(EngineEvent.FirstFrame)
+        visible(false); s.suspendLive()
+        s.start("http://a/2", "1:b"); avance(60_000)
+        assertEquals(listOf("http://a/1"), ouvertes())
+        visible(true); s.resumeLive(); scope.runCurrent()
+        assertEquals(listOf("http://a/1", "http://a/2"), ouvertes())
+    }
+
+    @Test
+    fun appliVisible_startOuvreSansResumeLive() {
+        val s = session(); s.start("http://a/1", "1:a"); scope.runCurrent()
+        s.suspendLive()
+        s.start("http://a/2", "1:b"); scope.runCurrent()
+        assertEquals(listOf("http://a/1", "http://a/2"), ouvertes())
+    }
+
+    @Test
+    fun refusDuFournisseur_deuxRelancesPuisPlusRien() {
+        for (code in listOf(403, 458)) {
+            val s = session(); s.start("http://a/$code", "1:$code"); scope.runCurrent()
+            emit(EngineEvent.FirstFrame)
+            repeat(9) { emit(EngineEvent.Error(PlayErrorKind.REFUSED, code)); avance(11_000) }
+            assertEquals(Phase.ERROR, s.state.value.phase)
+            val before = ouvertes().size
+            var tries = 0
+            // Pas d'une seconde : l'essai est refusé aussitôt ouvert, avant tout délai de démarrage.
+            repeat(3_600) {
+                avance(1_000)
+                if (ouvertes().size > before + tries) { tries++; emit(EngineEvent.Error(PlayErrorKind.REFUSED, code)) }
+            }
+            assertEquals("$code", 2, tries)
+            assertEquals("$code", before + 2, ouvertes().size)
+            assertEquals(Phase.ERROR, s.state.value.phase)
+        }
+    }
+
+    @Test
+    fun choixDuLecteurPendantUneRelance_essaiNormal() {
+        val s = session(); s.start("http://a/1", "1:a"); scope.runCurrent()
+        emit(EngineEvent.FirstFrame)
+        repeat(9) { emit(EngineEvent.Ended); avance(11_000) }
+        assertEquals(Phase.ERROR, s.state.value.phase)
+        val abandon = ouvertes().size
+        while (ouvertes().size == abandon) avance(1_000)
+        s.switchTo(Combo(EngineKind.EXO, DecoderMode.AUTO)); scope.runCurrent()
+        val before = ouvertes().size
+        emit(EngineEvent.Error(PlayErrorKind.NETWORK))
+        assertEquals(false, s.state.value.phase == Phase.ERROR)
+        avance(1_600)
+        assertEquals(before + 1, ouvertes().size)
+        assertEquals(EngineKind.EXO, created.last().kind)
+    }
+
+    @Test
+    fun panneReseau_relancesEspacees_douzeAuPlus_sansVlcNiMemoire() {
+        val s = session(choice = EngineChoice.AUTO); s.start("http://a/1", "1:a"); scope.runCurrent()
+        emit(EngineEvent.FirstFrame)
+        repeat(9) { emit(EngineEvent.Ended); avance(11_000) }
+        assertEquals(Phase.ERROR, s.state.value.phase)
+        // L'abandon est survenu pendant le dernier pas de 11 s : la première attente est déjà entamée.
+        var before = ouvertes().size
+        var waited = 0L
+        while (ouvertes().size == before) { avance(1_000); waited += 1_000 }
+        assertEquals(true, waited in 19_000L..30_000L)
+        for (i in 1..11) {
+            emit(EngineEvent.Error(PlayErrorKind.NETWORK))
+            before = ouvertes().size
+            avance(comebackDelayMs(i) - 2_000)
+            assertEquals("essai ${i + 1} trop tôt", before, ouvertes().size)
+            avance(2_000)
+            assertEquals("essai ${i + 1}", before + 1, ouvertes().size)
+        }
+        emit(EngineEvent.Error(PlayErrorKind.NETWORK))
+        before = ouvertes().size
+        avance(3_600_000)
+        assertEquals(before, ouvertes().size)
+        assertEquals(Phase.ERROR, s.state.value.phase)
+        assertEquals(listOf(EngineKind.EXO), created.map { it.kind }.distinct())
+        assertEquals(false, memo.prefersVlc("1:a"))
+        assertEquals(null, memory.combo("1:a"))
     }
 }
