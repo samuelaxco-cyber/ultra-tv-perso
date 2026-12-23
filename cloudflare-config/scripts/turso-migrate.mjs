@@ -14,7 +14,7 @@ import { readFileSync, readdirSync } from "node:fs";
 
 const D1_NAME = "ultratv-telemetry";
 const KV_ID = "4d450f36e3e34ddf9520e53bf6c241ea";
-const TABLES = ["events", "anon_pings", "device_seen", "device_activity", "shared_state", "kv_docs"];
+const TABLES = ["events", "anon_pings", "device_seen", "device_activity", "shared_state", "kv_docs", "title_ids"];
 const CHUNK = 100;
 
 const conn = connect({ url: process.env.TURSO_URL, authToken: process.env.TURSO_AUTH_TOKEN });

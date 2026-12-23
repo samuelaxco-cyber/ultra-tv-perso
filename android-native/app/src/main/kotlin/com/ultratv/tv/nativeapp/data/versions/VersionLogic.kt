@@ -41,11 +41,11 @@ object VersionLogic {
     /** Au plus ce nombre de puces de version sur la fiche ; au-delà, la puce « Toutes (N) › » ouvre le panneau. */
     const val MAX_CHIPS = 3
 
-    /** Même ordre que le représentant SQL ([com.ultratv.tv.nativeapp.data.db.refreshGroupReps]) : affiche, meilleure qualité, plus petit id. */
-    private val REPRESENTATIVE = compareByDescending<VersionOption> { it.hasPoster }.thenByDescending { it.quality.rank }.thenBy { it.entityId }
+    /** Même ordre que le représentant SQL ([com.ultratv.tv.nativeapp.data.db.refreshGroupReps]) : affiche, meilleure qualité, plus petit identifiant du fournisseur (le même sur tous les appareils). */
+    private val REPRESENTATIVE = compareByDescending<VersionOption> { it.hasPoster }.thenByDescending { it.quality.rank }.thenBy { it.remoteId }
 
     /** Ordre d'affichage : meilleure qualité d'abord, puis plus petit identifiant (stable d'une ouverture à l'autre). */
-    private val DISPLAY = compareByDescending<VersionOption> { it.quality.rank }.thenBy { it.entityId }
+    private val DISPLAY = compareByDescending<VersionOption> { it.quality.rank }.thenBy { it.remoteId }
 
     fun displayOrder(options: List<VersionOption>): List<VersionOption> = options.sortedWith(DISPLAY)
 
@@ -58,7 +58,7 @@ object VersionLogic {
     fun preselect(options: List<VersionOption>, saved: String?): VersionOption? {
         if (options.isEmpty()) return null
         saved?.let { rid -> options.firstOrNull { it.remoteId == rid } }?.let { return it }
-        options.filter { it.started }.maxWithOrNull(compareBy<VersionOption> { it.watchedAt }.thenByDescending { it.entityId })?.let { return it }
+        options.filter { it.started }.maxWithOrNull(compareBy<VersionOption> { it.watchedAt }.thenByDescending { it.remoteId })?.let { return it }
         return representative(options)
     }
 

@@ -4,6 +4,29 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.70] — 2026-12-23 (Android, serveur) — TV et téléphone vraiment pareils : classement et catégories
+
+### Catégories
+- Les catégories actives de la TV sont maintenant envoyées au téléphone. Avant, rien ne partait tant qu'on n'avait pas changé un réglage, et un envoi raté n'était pas repris.
+- La TV sert de modèle la première fois ; ensuite, un changement fait sur un appareil va à l'autre. Deux changements faits en même temps sont fusionnés au lieu que le dernier efface l'autre.
+- Nouveau bouton « Envoyer ces catégories à mes autres appareils » dans l'écran Catégories, avec la raison affichée en cas d'échec.
+
+### Classement
+- Un titre reconnu par un appareil l'est pour tous : les titres reconnus sont échangés par le serveur. Avant, un titre pas encore reconnu restait sans note sur un seul des deux appareils.
+- À note et date égales, l'ordre est le même partout. Quand un titre existe en plusieurs copies de même qualité, la même est montrée partout, sur l'affiche comme dans la fiche.
+- Les rangées « Famille » de l'accueil se remplissent sans avoir à ouvrir d'abord Films ou Séries.
+
+### Serveur
+- Les notes IMDb, Rotten Tomatoes et Metacritic manquantes sont complétées toutes les heures, même quand l'application est fermée, dans la limite gratuite du jour.
+- Nouvelle adresse `/api/titles`, réservée aux appareils reliés, et migration D1 `0005_title_ids.sql`.
+
+### In English
+- Categories enabled on the TV are now really sent to the phone (the TV is the model the first time), then changes go both ways and simultaneous changes are merged.
+- New button on the Categories screen to send its categories to your other devices.
+- Titles recognised by one device are shared with the others, so ratings and rankings match everywhere, including ties and duplicate copies.
+- "Family" rows on the home screen fill in without opening Movies or Series first.
+- The server fills in missing IMDb, Rotten Tomatoes and Metacritic ratings every hour, even when the app is closed.
+
 ## [1.5.69] — 2026-12-23 (Android, serveur) — Même classement par notes sur la TV et le téléphone
 
 ### Classement

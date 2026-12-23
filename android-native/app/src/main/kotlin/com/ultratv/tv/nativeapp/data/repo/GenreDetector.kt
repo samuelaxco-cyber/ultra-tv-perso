@@ -51,6 +51,15 @@ class GenreDetector @Inject constructor(private val dao: GenreDao) {
         }
     }
 
+    /**
+     * Comme [ensure] pour les films et les séries, seulement s'il reste des titres à classer : appelé par l'accueil, dont les rangées
+     * « Famille » restaient vides sur un appareil où Films et Séries n'avaient jamais été ouverts.
+     */
+    suspend fun ensureMissing(providerId: Long) {
+        if (dao.pendingMovies(providerId, 0, 1).isNotEmpty()) ensure(providerId, "MOVIE")
+        if (dao.pendingSeries(providerId, 0, 1).isNotEmpty()) ensure(providerId, "SERIES")
+    }
+
     /** Un passage complet (testable directement). Retourne le nombre de titres classés pendant ce passage. */
     suspend fun runScan(providerId: Long, kind: String, chunk: Int = CHUNK, pauseMs: Long = PAUSE_MS): Int {
         val movies = kind == "MOVIE"

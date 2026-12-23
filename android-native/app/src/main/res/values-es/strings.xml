@@ -1708,6 +1708,13 @@
     <string name="simple_all_settings">Todos los ajustes</string>
     <string name="simple_full_hint">El modo completo muestra todas las secciones: guía, deportes, categorías, grabaciones…</string>
     <string name="cat_sort_az">Ordenar de la A a la Z</string>
+    <string name="cat_send">Enviar estas categorías a mis otros dispositivos</string>
+    <string name="cat_send_ok">Categorías enviadas a tus otros dispositivos.</string>
+    <string name="cat_send_offline">No se envió: sin red. Vuelve a intentarlo.</string>
+    <string name="cat_send_refused">No se envió: rechazado por el servidor.</string>
+    <string name="cat_send_disabled">No se envió: el uso compartido de los ajustes de pantalla está desactivado en Ajustes.</string>
+    <string name="cat_send_unlinked">No se envió: esta fuente no está compartida con tu cuenta.</string>
+    <string name="cat_send_loading">No se envió: las categorías aún se están cargando. Inténtalo en un momento.</string>
     <string name="cat_channels">Canales</string>
     <string name="cat_channels_title">Canales de «%1$s»</string>
     <string name="cat_channels_hint">Desactiva un canal para ocultarlo en todas partes, en todos tus dispositivos. Vuelve a activarlo para mostrarlo.</string>

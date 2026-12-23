@@ -468,6 +468,9 @@ internal fun heroSwipeStep(dx: Float, rtl: Boolean, threshold: Float): Int? {
 
 /** Les notes combinées attendent que l'accueil soit affiché et utilisable. */
 const val RATINGS_START_MS = 60_000L
+
+/** Genres des rangées « Famille » : calculés encore un peu plus tard, pour ne pas s'ajouter au départ des notes. */
+const val GENRES_START_MS = 30_000L
 /** Silence de la télécommande exigé avant de lancer un chargement réseau de confort (notes, logos, calendrier TVmaze). */
 const val BACKGROUND_QUIET_MS = 1_200L
 /** Attente maximale de ce silence : un utilisateur qui navigue sans arrêt ne bloque pas indéfiniment les compléments. */

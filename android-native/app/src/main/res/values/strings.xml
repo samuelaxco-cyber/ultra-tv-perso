@@ -1728,6 +1728,13 @@
     <string name="simple_all_settings">All settings</string>
     <string name="simple_full_hint">Full mode shows every section: guide, sport, categories, recordings…</string>
     <string name="cat_sort_az">Sort A → Z</string>
+    <string name="cat_send">Send these categories to my other devices</string>
+    <string name="cat_send_ok">Categories sent to your other devices.</string>
+    <string name="cat_send_offline">Not sent: no network. Try again.</string>
+    <string name="cat_send_refused">Not sent: refused by the server.</string>
+    <string name="cat_send_disabled">Not sent: display settings sharing is turned off in Settings.</string>
+    <string name="cat_send_unlinked">Not sent: this source is not shared with your account.</string>
+    <string name="cat_send_loading">Not sent: categories are still loading. Try again shortly.</string>
     <string name="cat_channels">Channels</string>
     <string name="cat_channels_title">Channels of “%1$s”</string>
     <string name="cat_channels_hint">Turn a channel off to hide it everywhere, on all your devices. Turn it back on to show it again.</string>

@@ -34,7 +34,8 @@ import { autoTranslate } from "./annautotr.js";
 import { parseHandoff, pushHandoff, loadHandoffs, handoffHeader } from "./store.js";
 import { tmdbProxy } from "./tmdb.js";
 import { downloadRedirect } from "./download.js";
-import { knownRatings, ratingsProxy } from "./ratings.js";
+import { fillOmdb, knownRatings, omdbBudget, ratingsProxy, RATINGS_CRON } from "./ratings.js";
+import { addTitles, listTitles } from "./titles.js";
 import { fanartProxy, tvmazeProxy, sportsTeamProxy } from "./extmeta.js";
 import { sportsDayProxy, sportsLeagueProxy, sportsMatchProxy } from "./sportsdata.js";
 import { subtitlesSearch, subtitlesDownload, osLogin } from "./subtitles.js";
@@ -217,9 +218,14 @@ export default {
       return withSecurityHeaders(json({ error: err instanceof ConfigError ? "server_misconfigured" : "internal" }, 500));
     }
   },
-  // Cron quotidien : purge des lignes de télémétrie D1 expirées (équivalent des anciens TTL de KV).
-  async scheduled(_event, rawEnv, ctx) {
+  // Deux crons (wrangler.toml), distingués par event.cron : le remplissage horaire des notes OMDb, et le cron quotidien
+  // de purge des lignes de télémétrie D1 expirées (équivalent des anciens TTL de KV).
+  async scheduled(event, rawEnv, ctx) {
     const env = withStorage(rawEnv);
+    if (event?.cron === RATINGS_CRON) {
+      ctx.waitUntil(fillOmdb(env, { guard: (name) => guardStub(env, name) }).catch((e) => console.error("notes OMDb (cron):", e?.message)));
+      return;
+    }
     ctx.waitUntil(Promise.all([purgeTelemetry(env), docs.purgeExpired(env), typeof env.CONFIG?.purgeExpired === "function" ? env.CONFIG.purgeExpired() : null]));
   },
 };
@@ -282,6 +288,7 @@ async function route(req, env, ctx) {
   if (path.startsWith("/api/tmdb/") && m === "GET") return deviceTmdb(req, env, path.slice("/api/tmdb/".length), url);
   if (path === "/api/ratings" && m === "GET") return deviceRatings(req, env, url);
   if (path === "/api/ratings/all" && m === "GET") return deviceExtmeta(req, env, "ratingsall", () => knownRatings(url.searchParams, env));
+  if (path === "/api/titles" && (m === "GET" || m === "POST")) return deviceTitles(req, env, url);
   if (path.startsWith("/api/fanart/") && m === "GET") return deviceExtmeta(req, env, "fanart", () => fanartProxy(path.slice("/api/fanart/".length), url.searchParams, env));
   if (path === "/api/tvmaze/show" && m === "GET") return deviceExtmeta(req, env, "tvmaze", () => tvmazeProxy(url.searchParams, env));
   if (path === "/api/sports/league" && m === "GET") return deviceExtmeta(req, env, "sportsdata", () => sportsLeagueProxy(url.searchParams, env));
@@ -1924,16 +1931,18 @@ async function deviceRatings(req, env, url) {
     || (await limited(env, `ratings:dev:${auth.device.id}`, 600, 600, true));
   if (rl) return rl;
   const background = url.searchParams.get("bg") === "1";
-  return ratingsProxy(url.searchParams, env, { allowOmdb: async () => {
-    try {
-      // La tâche de fond ne prend que 700 des 900 lectures du jour : le reste est gardé pour les titres qu'on ouvre.
-      if (background) {
-        const b = await guardStub(env, "omdb:background-budget").hit(700, 86400);
-        if (!b.ok) return b;
-      }
-      return await guardStub(env, "omdb:daily-budget").hit(900, 86400);
-    } catch { return { ok: false, retryAfter: 3600 }; }
-  } });
+  return ratingsProxy(url.searchParams, env, { allowOmdb: () => omdbBudget((name) => guardStub(env, name), { background }) });
+}
+
+// Titres → identifiants TMDB (voir titles.js) : appareils appairés. Une synchro initiale enchaîne ~30 lectures et
+// ~20 envois : limites plus larges que deviceExtmeta (120 par minute et par appareil au limiteur natif).
+async function deviceTitles(req, env, url) {
+  const { auth, res } = await deviceAuth(req, env);
+  if (res) return res;
+  const rl = (await limited(env, `titles:ip:${clientIp(req)}`, 600, 600, true))
+    || (await limited(env, `titles:dev:${auth.device.id}`, 300, 600, true));
+  if (rl) return rl;
+  return req.method === "POST" ? addTitles(req, env) : listTitles(url.searchParams, env);
 }
 
 // Sous-titres OpenSubtitles : mêmes garde-fous que TMDB (appareil appairé, débit par appareil et par IP), plus serrés

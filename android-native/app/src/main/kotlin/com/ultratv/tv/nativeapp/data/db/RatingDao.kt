@@ -81,10 +81,10 @@ interface RatingDao {
     suspend fun knownSeries(pid: Long, now: Long, oldBefore: Long, limit: Int): List<RatingPending>
 
     /** Les autres, dans l'ordre du classement actuel. */
-    @Query("SELECT m.title AS title, m.year AS year, t.tmdbId AS tmdbId, (r.title IS NOT NULL) AS seen FROM movie m LEFT JOIN title_rating r ON r.kind = 'MOVIE' AND r.title = m.title AND r.year = COALESCE(m.year, 0) LEFT JOIN title_meta t ON t.providerId = m.providerId AND t.kind = 'MOVIE' AND t.remoteId = m.remoteId WHERE m.providerId = :pid AND $DUE ORDER BY m.sortRank DESC, m.sortRating DESC LIMIT :limit")
+    @Query("SELECT m.title AS title, m.year AS year, t.tmdbId AS tmdbId, (r.title IS NOT NULL) AS seen FROM movie m LEFT JOIN title_rating r ON r.kind = 'MOVIE' AND r.title = m.title AND r.year = COALESCE(m.year, 0) LEFT JOIN title_meta t ON t.providerId = m.providerId AND t.kind = 'MOVIE' AND t.remoteId = m.remoteId WHERE m.providerId = :pid AND $DUE ORDER BY m.sortRank DESC, m.sortRating DESC, m.addedKey DESC, m.remoteId DESC LIMIT :limit")
     suspend fun otherMovies(pid: Long, now: Long, oldBefore: Long, limit: Int): List<RatingPending>
 
-    @Query("SELECT m.title AS title, m.year AS year, t.tmdbId AS tmdbId, (r.title IS NOT NULL) AS seen FROM series m LEFT JOIN title_rating r ON r.kind = 'SERIES' AND r.title = m.title AND r.year = COALESCE(m.year, 0) LEFT JOIN title_meta t ON t.providerId = m.providerId AND t.kind = 'SERIES' AND t.remoteId = m.remoteId WHERE m.providerId = :pid AND $DUE ORDER BY m.sortRank DESC, m.sortRating DESC LIMIT :limit")
+    @Query("SELECT m.title AS title, m.year AS year, t.tmdbId AS tmdbId, (r.title IS NOT NULL) AS seen FROM series m LEFT JOIN title_rating r ON r.kind = 'SERIES' AND r.title = m.title AND r.year = COALESCE(m.year, 0) LEFT JOIN title_meta t ON t.providerId = m.providerId AND t.kind = 'SERIES' AND t.remoteId = m.remoteId WHERE m.providerId = :pid AND $DUE ORDER BY m.sortRank DESC, m.sortRating DESC, m.addedKey DESC, m.remoteId DESC LIMIT :limit")
     suspend fun otherSeries(pid: Long, now: Long, oldBefore: Long, limit: Int): List<RatingPending>
 
     /** Titres distincts du catalogue, et combien ont déjà été vérifiés (avec ou sans note au bout). */

@@ -3,6 +3,8 @@ package com.ultratv.tv.nativeapp.ui.categories
 import com.ultratv.tv.nativeapp.ui.common.uniqueItems
 import com.ultratv.tv.nativeapp.i18n.doneLabel
 import com.ultratv.tv.nativeapp.i18n.catSortAz
+import com.ultratv.tv.nativeapp.i18n.catSend
+import com.ultratv.tv.nativeapp.i18n.catSendResult
 import com.ultratv.tv.nativeapp.i18n.catChannels
 import com.ultratv.tv.nativeapp.i18n.catChannelsTitle
 import com.ultratv.tv.nativeapp.i18n.catChannelsHint
@@ -115,7 +117,21 @@ class CategoriesViewModel @Inject constructor(
     private val hiddenStore: com.ultratv.tv.nativeapp.data.prefs.HiddenCategoriesStore,
     private val favCats: com.ultratv.tv.nativeapp.data.prefs.FavoriteCategoriesStore,
     private val manual: com.ultratv.tv.nativeapp.data.repo.ManualChannelRepository,
+    private val cloud: com.ultratv.tv.nativeapp.data.config.CloudSyncManager,
 ) : ViewModel() {
+    /** Appareil relié au compte : le bouton d'envoi n'apparaît que dans ce cas. */
+    val paired: Boolean get() = cloud.isPaired
+    private val _sending = MutableStateFlow(false)
+    /** Envoie maintenant les catégories de la source affichée aux autres appareils ; [done] reçoit le résultat. */
+    fun envoyer(done: (com.ultratv.tv.nativeapp.data.config.EnvoiResult) -> Unit) {
+        if (_sending.value) return
+        _sending.value = true
+        viewModelScope.launch {
+            try { done(providerId()?.let { cloud.envoyerCategories(it) } ?: com.ultratv.tv.nativeapp.data.config.EnvoiResult.NON_RELIE) }
+            finally { _sending.value = false }
+        }
+    }
+
     val kind = MutableStateFlow("LIVE")
     val query = MutableStateFlow("")
     private val pid = providers.observeProviders().map { ps -> (ps.firstOrNull { it.active } ?: ps.firstOrNull())?.id }.distinctUntilChanged()
@@ -285,6 +301,15 @@ fun CategoriesScreen(onBack: () -> Unit = {}, vm: CategoriesViewModel = hiltView
         )
     }
 
+    val paired = remember { vm.paired }
+    val send: () -> Unit = {
+        vm.envoyer { r ->
+            val text = D.catSendResult(r)
+            if (r == com.ultratv.tv.nativeapp.data.config.EnvoiResult.OK) com.ultratv.tv.nativeapp.ui.common.Toaster.ok(text)
+            else com.ultratv.tv.nativeapp.ui.common.Toaster.err(text)
+        }
+    }
+
     if (com.ultratv.tv.nativeapp.ui.mobile.LocalTouch.current) {
         TouchCategories(
             vm, kind, q, shown, tabs, unsupported, moving, D,
@@ -299,6 +324,7 @@ fun CategoriesScreen(onBack: () -> Unit = {}, vm: CategoriesViewModel = hiltView
             onChannels = { id, label -> channelsOf = id to label },
             onAddManual = { manualCat = null; manualEdit = "" },
             onLock = askLock,
+            onSend = if (paired) send else null,
         )
         return
     }
@@ -330,6 +356,10 @@ fun CategoriesScreen(onBack: () -> Unit = {}, vm: CategoriesViewModel = hiltView
             PillButton(D.disableAll, { vm.setAll(false) }, heightPx = 64, hPadPx = 26, fontPx = 20, weight = FontWeight.Bold, bg = Ux.Surface)
             PillButton(if (sortedAz) D.catalogSortName(com.ultratv.tv.nativeapp.ui.catalog.CatalogFilter.Sort.PROVIDER) else D.catSortAz, { vm.sortAz() }, heightPx = 64, hPadPx = 26, fontPx = 20, weight = FontWeight.Bold, bg = Ux.Surface)
             if (kind == "LIVE") PillButton(manualStrings.add, { manualCat = null; manualEdit = "" }, heightPx = 64, hPadPx = 26, fontPx = 20, weight = FontWeight.Bold, bg = Ux.Surface)
+        }
+        // Sur sa propre ligne : le libellé est long ; le focus initial reste sur la première catégorie.
+        if (paired) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            PillButton(D.catSend, send, heightPx = 56, hPadPx = 26, fontPx = 20, weight = FontWeight.Bold, bg = Ux.Surface)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 28.design)) {
             Text("${D.categoryCol} · ${shown.size}", color = Ux.Text3, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 22.spx, letterSpacing = 1.4.sp, maxLines = 1, modifier = Modifier.weight(1f))
@@ -592,6 +622,7 @@ private fun TouchCategories(
     onChannels: (String, String) -> Unit = { _, _ -> },
     onAddManual: () -> Unit = {},
     onLock: (CategoryRow) -> Unit = {},
+    onSend: (() -> Unit)? = null,
 ) {
     val sortedAz by vm.sortedAz.collectAsState()
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dpT, vertical = 12.dpT), verticalArrangement = Arrangement.spacedBy(12.dpT)) {
@@ -618,6 +649,9 @@ private fun TouchCategories(
         }
         if (kind == "LIVE") Box(Modifier.fillMaxWidth().heightIn44().clip(RoundedCornerShape(14.dpT)).background(Ux.Surface).border(1.dpT, Ux.Line, RoundedCornerShape(14.dpT)).clickableT(onAddManual).padding(horizontal = 10.dpT, vertical = 8.dpT), contentAlignment = Alignment.Center) {
             Text(ManualChannelStrings(D.lang).add, color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+        }
+        if (onSend != null) Box(Modifier.fillMaxWidth().heightIn44().clip(RoundedCornerShape(14.dpT)).background(Ux.Surface).border(1.dpT, Ux.Line, RoundedCornerShape(14.dpT)).clickableT(onSend).padding(horizontal = 10.dpT, vertical = 8.dpT), contentAlignment = Alignment.Center) {
+            Text(D.catSend, color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
         Text("${D.categoryCol} · ${shown.size}", color = Ux.Text3, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp, maxLines = 1)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dpT)) {

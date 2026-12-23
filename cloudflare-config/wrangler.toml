@@ -23,9 +23,10 @@ binding = "DB"
 database_name = "ultratv-perso"
 database_id = "43a9e28a-8e1f-4536-9508-3f2d6ab644f6"
 
-# Purge quotidienne des lignes de télémétrie expirées.
+# 03 h 17 : purge quotidienne des lignes de télémétrie expirées. Toutes les heures à la minute 43 : remplissage des
+# notes OMDb manquantes (RATINGS_CRON dans src/ratings.js : garder le même texte).
 [triggers]
-crons = ["17 3 * * *"]
+crons = ["17 3 * * *", "43 * * * *"]
 
 # Durable Object : limites de débit, verrouillages et codes d'appairage.
 [[durable_objects.bindings]]

@@ -1769,6 +1769,13 @@
     <string name="simple_all_settings">كل الإعدادات</string>
     <string name="simple_full_hint">يعرض الوضع الكامل كل الأقسام: الدليل والرياضة والفئات والتسجيلات…</string>
     <string name="cat_sort_az">ترتيب من أ إلى ي</string>
+    <string name="cat_send">إرسال هذه الفئات إلى أجهزتي الأخرى</string>
+    <string name="cat_send_ok">تم إرسال الفئات إلى أجهزتك الأخرى.</string>
+    <string name="cat_send_offline">تعذر الإرسال: لا توجد شبكة. حاول مرة أخرى.</string>
+    <string name="cat_send_refused">تعذر الإرسال: رفضه الخادم.</string>
+    <string name="cat_send_disabled">تعذر الإرسال: مشاركة إعدادات العرض متوقفة في الإعدادات.</string>
+    <string name="cat_send_unlinked">تعذر الإرسال: هذا المصدر غير مشترك مع حسابك.</string>
+    <string name="cat_send_loading">تعذر الإرسال: الفئات لا تزال قيد التحميل. حاول بعد قليل.</string>
     <string name="cat_channels">القنوات</string>
     <string name="cat_channels_title">قنوات «%1$s»</string>
     <string name="cat_channels_hint">عطّل قناة لإخفائها في كل مكان وعلى كل أجهزتك. أعد تفعيلها لإظهارها من جديد.</string>

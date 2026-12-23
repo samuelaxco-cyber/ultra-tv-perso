@@ -107,6 +107,7 @@ class HomeViewModel @Inject constructor(
     private val movieDao: com.ultratv.tv.nativeapp.data.db.MovieDao,
     private val seriesDao: com.ultratv.tv.nativeapp.data.db.SeriesDao,
     private val ranking: com.ultratv.tv.nativeapp.data.repo.RatingRanking,
+    private val genreDetector: com.ultratv.tv.nativeapp.data.repo.GenreDetector,
 ) : ViewModel() {
 
     /**
@@ -291,7 +292,12 @@ class HomeViewModel @Inject constructor(
         // Notes combinées : reportées puis complétées en tâche de fond, une fois l'accueil affiché et hors synchro.
         viewModelScope.launch {
             combine(pid, syncing) { p, sy -> p to sy }.distinctUntilChanged().collectLatest { (p, sy) ->
-                if (p != null && !sy) { kotlinx.coroutines.delay(RATINGS_START_MS); ranking.ensure(p) }
+                if (p != null && !sy) {
+                    kotlinx.coroutines.delay(RATINGS_START_MS); ranking.ensure(p)
+                    // Rangées « Famille » : genres calculés même si Films et Séries n'ont jamais été ouverts sur cet appareil.
+                    kotlinx.coroutines.delay(GENRES_START_MS)
+                    runCatching { genreDetector.ensureMissing(p) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                }
             }
         }
     }

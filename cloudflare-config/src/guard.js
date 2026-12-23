@@ -61,6 +61,18 @@ export class Guard extends DurableObject {
     return { ok: w.n <= limit, remaining: Math.max(0, limit - w.n), retryAfter };
   }
 
+  /** Comme `hit`, pour `n` unités d'un coup : en accorde au plus ce qui reste (budget OMDb du remplissage horaire). */
+  async take(n, limit, windowSec) {
+    const now = Date.now();
+    let w = await this.ctx.storage.get("w");
+    if (!w || w.until <= now) w = { n: 0, until: now + windowSec * 1000 };
+    const granted = Math.max(0, Math.min(n, limit - w.n));
+    w.n += granted;
+    await this.ctx.storage.put("w", w);
+    await this.#expireAt(w.until + 1000);
+    return { granted, retryAfter: Math.max(1, Math.ceil((w.until - now) / 1000)) };
+  }
+
   // ---- verrouillage progressif --------------------------------------------
   async lockState() {
     const l = (await this.ctx.storage.get("l")) || { fails: 0, until: 0 };

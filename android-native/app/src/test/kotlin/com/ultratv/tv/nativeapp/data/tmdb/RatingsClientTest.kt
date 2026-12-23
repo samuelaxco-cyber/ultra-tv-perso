@@ -192,6 +192,14 @@ class RatingsClientTest {
         assertEquals(7.0, db.ratingDao().get("MOVIE", "Un", 2020)!!.score!!, 0.001)
     }
 
+    @Test fun limiteDuJour_lesTitresJamaisLusPassentAvantLesIncomplets() = runBlocking {
+        db.movieDao().upsertAll(listOf(movie("a", "Un", 9.0), movie("b", "Deux", 8.0), movie("c", "Trois", 1.0)))
+        db.ratingDao().save(listOf("Un", "Deux").map { TitleRatingEntity("MOVIE", it, 2020, 6.0, null, null, null, 6.0, true, now - 1, now) })
+        reply = { 200 to """{"ratings":{"trakt":8.0},"partial":true,"quota":true,"retryAfter":3600}""" }
+        assertEquals(3, ranking(client()).run(7, 0, 0))
+        assertEquals(listOf("Un", "Trois", "Deux"), asked.toList())
+    }
+
     private fun page(vararg docs: String, next: String? = null, at: Long = now) = 200 to """{"now":$at,"src":"to","next":${next?.let { "\"$it\"" }},"r":{${docs.joinToString(",")}}}"""
     private fun doc(key: String, trakt: Double, imdb: Double?) = """"$key":{"i":"tt1","t":{"at":$now,"v":$trakt}""" + (if (imdb == null) "}" else ""","o":{"at":$now,"v":{"imdb":$imdb}}}""")
 

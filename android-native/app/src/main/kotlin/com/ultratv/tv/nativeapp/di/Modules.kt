@@ -78,6 +78,7 @@ object DatabaseModule {
     @Provides fun provideReminderDao(db: UltraDb): com.ultratv.tv.nativeapp.data.reminders.ReminderDao = db.reminderDao()
     @Provides fun provideGenreDao(db: UltraDb): com.ultratv.tv.nativeapp.data.db.GenreDao = db.genreDao()
     @Provides fun provideRatingDao(db: UltraDb): com.ultratv.tv.nativeapp.data.db.RatingDao = db.ratingDao()
+    @Provides fun provideTitleIdDao(db: UltraDb): com.ultratv.tv.nativeapp.data.db.TitleIdDao = db.titleIdDao()
     @Provides fun provideChannelOrderDao(db: UltraDb): com.ultratv.tv.nativeapp.data.db.ChannelOrderDao = db.channelOrderDao()
     @Provides fun provideDownloadDao(db: UltraDb): com.ultratv.tv.nativeapp.data.downloads.DownloadDao = db.downloadDao()
 }

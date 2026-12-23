@@ -347,7 +347,27 @@ val MIGRATION_28_29 = object : Migration(28, 29) {
     }
 }
 
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29)
+/**
+ * 29 → 30 : table `title_id` (identifiants TMDB partagés entre appareils) ; les index par note et par date d'ajout finissent par `remoteId`, départage
+ * identique sur tous les appareils, pour qu'aucune page « par note » ne demande un tri complet.
+ */
+val MIGRATION_29_30 = object : Migration(29, 30) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `title_id` (`kind` TEXT NOT NULL, `title` TEXT NOT NULL, `year` INTEGER NOT NULL, `tmdbId` INTEGER NOT NULL, `pushed` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`kind`, `title`, `year`))")
+        for (t in listOf("movie", "series")) {
+            for ((old, cols) in listOf(
+                "sortRank_sortRating" to listOf("providerId", "sortRank", "sortRating", "addedKey", "remoteId"),
+                "addedKey" to listOf("providerId", "addedKey", "remoteId"),
+                "categoryId_addedKey" to listOf("providerId", "categoryId", "addedKey", "remoteId"),
+            )) {
+                db.execSQL("DROP INDEX IF EXISTS `index_${t}_providerId_$old`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_${t}_${cols.joinToString("_")}` ON `$t` (${cols.joinToString(", ") { "`$it`" }})")
+            }
+        }
+    }
+}
+
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30)
 
 /** Profil « Principal » (id 1) : posé par la migration 14 → 15 ET par [DefaultProfileCallback] sur une installation neuve. */
 const val DEFAULT_PROFILE_SEED_SQL =

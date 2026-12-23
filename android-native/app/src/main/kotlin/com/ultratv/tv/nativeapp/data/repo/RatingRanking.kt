@@ -32,6 +32,7 @@ data class RatingProgress(val done: Int, val total: Int, val quota: Boolean = fa
 /**
  * Classement par note combinée. Lire les quatre sources de tout le catalogue d'un coup est impossible (OMDb gratuit : 1 000
  * titres par jour), alors :
+ *  - [TitleIdShare] échange d'abord « titre → identifiant TMDB » : un titre reconnu par un appareil l'est pour tous ;
  *  - [share] prend d'un coup toutes les notes que le serveur connaît déjà : la télé et le téléphone classent avec les MÊMES ;
  *  - [ensure] lit les notes qui manquent en tâche de fond, un titre toutes les [PAUSE_MS], au plus [DAILY_CAP] par jour et par appareil, les
  *    titres les plus connus et les mieux notés d'abord ; le Worker garde chaque note et la partage entre les appareils ;
@@ -43,11 +44,16 @@ class RatingRanking(
     private val context: Context,
     private val client: RatingsClient,
     private val dao: RatingDao,
+    private val titleIds: TitleIdShare?,
     private val stamp: suspend (Long) -> Long,
     private val clock: () -> Long,
 ) {
-    @Inject constructor(@ApplicationContext context: Context, client: RatingsClient, dao: RatingDao, providers: ProviderRawDao) :
-        this(context, client, dao, { id -> providers.observeCatalogStamp(id).first() ?: 0L }, System::currentTimeMillis)
+    @Inject constructor(@ApplicationContext context: Context, client: RatingsClient, dao: RatingDao, providers: ProviderRawDao, titleIds: TitleIdShare) :
+        this(context, client, dao, titleIds, { id -> providers.observeCatalogStamp(id).first() ?: 0L }, System::currentTimeMillis)
+
+    /** Sans échange d'identifiants (tests des seules notes). */
+    constructor(context: Context, client: RatingsClient, dao: RatingDao, stamp: suspend (Long) -> Long, clock: () -> Long) :
+        this(context, client, dao, null, stamp, clock)
 
     private val _progress = MutableStateFlow<Map<String, RatingProgress>>(emptyMap())
     /** Par type ("MOVIE" / "SERIES") ; clé absente = pas encore calculé. */
@@ -61,6 +67,8 @@ class RatingRanking(
     private var job: Job? = null
     private var jobPid = -1L
     @Volatile private var preferred = "MOVIE"
+    /** Nombre de listes ouvertes depuis le lancement : une liste ouverte entre-temps ne doit pas voir ses affiches bouger. */
+    @Volatile private var listOpens = 0
 
     /** Classement à jour des notes connues et du dernier catalogue ; immédiat si rien n'a changé depuis le dernier appel. */
     suspend fun apply(pid: Long, kind: String): Int = withContext(Dispatchers.IO) {
@@ -90,11 +98,13 @@ class RatingRanking(
 
     /** Lance (ou laisse continuer) la lecture des notes de cette source ; [kind] = le type que l'on regarde passe d'abord. */
     @Synchronized fun ensure(pid: Long, kind: String? = null) {
-        if (kind != null) preferred = kind
+        if (kind != null) { preferred = kind; listOpens++ }
+        val opens = listOpens
         val shared = scope.launch {
             applyAll(pid)
-            // Liste ouverte ([kind] connu) : les notes reçues serviront à sa prochaine ouverture, rien ne bouge à l'écran.
-            if (shareQuietly(pid) > 0 && kind == null) applyAll(pid)
+            // Liste ouverte ([kind] connu, ou ouverte pendant la réception) : les notes reçues serviront à sa prochaine
+            // ouverture, rien ne bouge à l'écran.
+            if (syncShared(pid) > 0 && kind == null && opens == listOpens) applyAll(pid)
         }
         if (job?.isActive == true && jobPid == pid) return
         job?.cancel()
@@ -102,7 +112,10 @@ class RatingRanking(
         job = scope.launch {
             // Notes déjà connues du serveur d'abord : il ne reste à lire une à une que celles que personne n'a encore demandées.
             shared.join()
-            try { run(pid) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* base occupée : au prochain passage */ }
+            try {
+                val read = run(pid)
+                if (read > 0) com.ultratv.tv.nativeapp.RemoteLog.info("ratings", "notes lues : $read limite=${if (quotaActive()) 1 else 0}")
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { /* base occupée : au prochain passage */ }
         }
     }
 
@@ -110,6 +123,14 @@ class RatingRanking(
         for (k in KINDS) try { apply(pid, k) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* base occupée : à la prochaine ouverture */ }
     }
     private suspend fun shareQuietly(pid: Long): Int = try { share(pid) } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 }
+
+    /** Identifiants d'abord, puis notes : des fiches nouvellement identifiées font relire toutes les notes connues. */
+    internal suspend fun syncShared(pid: Long): Int {
+        val identified = try { titleIds?.run(pid) ?: 0 } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 }
+        // Dernier passage oublié (et non un simple drapeau en mémoire) : une panne ne fait pas perdre la relecture complète.
+        if (identified > 0) shareLock.withLock { store.edit().remove("shared_$pid").apply() }
+        return shareQuietly(pid)
+    }
 
     private val shareLock = Mutex()
     @Volatile private var shareRetryAt = 0L
@@ -127,6 +148,7 @@ class RatingRanking(
         val since = if (full) 0L else mark
         // Un même titre lié à deux fiches TMDB : la première reçue l'emporte (même ordre sur tous les appareils).
         val done = HashSet<String>()
+        val cursors = HashSet<String>()
         var after: String? = null; var serverNow = 0L; var received = 0; var changed = 0
         do {
             val page = client.known(since, after)
@@ -139,7 +161,7 @@ class RatingRanking(
                     changed += client.saveKnown(kind, titles.mapNotNull { t -> ratings[t.tmdbId]?.takeIf { done.add("$kind:${t.title}:${t.year}") }?.let { t to it } })
                 }
             }
-            val next = page.next?.takeIf { it != after }
+            val next = page.next?.takeIf { cursors.add(it) }
             after = next
         } while (next != null)
         // Une minute de marge : une note écrite pendant la lecture n'est jamais oubliée.
@@ -154,10 +176,22 @@ class RatingRanking(
         val tried = HashSet<String>()
         var failures = 0
         var read = 0
+        // Plus rien de jamais lu : inutile de reparcourir le catalogue à chaque paquet tant que la limite dure.
+        var noneUnread = false
         while (true) {
             val first = preferred
-            val kind = listOf(first, KINDS.first { it != first }).firstOrNull { k -> pending(pid, k).any { keyOf(k, it) !in tried } } ?: return read
-            for (t in pending(pid, kind)) {
+            val kinds = listOf(first, KINDS.first { it != first })
+            // Limite OMDb atteinte : relire une note incomplète n'apporte rien, les titres jamais lus passent devant.
+            val limited = quotaActive()
+            var next: Pair<String, List<RatingPending>>? = null
+            if (limited && !noneUnread) {
+                next = kinds.firstNotNullOfOrNull { k -> unread(pid, k, tried).takeIf { it.isNotEmpty() }?.let { k to it } }
+                noneUnread = next == null
+            }
+            val (kind, batch) = next
+                ?: kinds.firstNotNullOfOrNull { k -> pending(pid, k).filter { keyOf(k, it) !in tried }.takeIf { it.isNotEmpty() }?.let { k to it } }
+                ?: return read
+            for (t in batch) {
                 if (!tried.add(keyOf(kind, t))) continue
                 if (usedToday(today) >= cap) return read
                 val l = client.lookup(if (kind == "MOVIE") TmdbKind.MOVIE else TmdbKind.TV, t.title, t.year, t.tmdbId, background = true)
@@ -170,15 +204,40 @@ class RatingRanking(
                     RatingLookup.Outcome.FETCHED -> {
                         failures = 0; read++
                         countToday(today)
+                        if (l.quota) store.edit().putLong("quota_until", clock() + l.retryAfterMs.coerceIn(0L, RatingsClient.FULL_TTL_MS)).apply()
                         val seen = t.seen
                         _progress.update { m -> m[kind]?.let { p -> m + (kind to p.copy(done = if (seen) p.done else minOf(p.done + 1, p.total), quota = l.quota)) } ?: m }
                         delay(pauseMs)
                     }
                     RatingLookup.Outcome.CACHED -> Unit
                 }
-                if (preferred != first) break
+                // Autre liste regardée, ou limite qui vient de tomber : le paquet est recomposé.
+                if (preferred != first || (!limited && quotaActive())) break
             }
         }
+    }
+
+    private fun quotaActive(): Boolean = (store.getLong("quota_until", 0L) - clock()) in 1..RatingsClient.FULL_TTL_MS
+
+    /** Titres jamais lus, dans le même ordre que [pending] ; la fenêtre s'élargit tant qu'elle ne contient que des relectures. */
+    private suspend fun unread(pid: Long, kind: String, tried: Set<String>): List<RatingPending> {
+        val now = clock(); val old = now - REFRESH_MS
+        for (known in listOf(true, false)) {
+            var limit = BATCH
+            while (true) {
+                val rows = when {
+                    kind == "MOVIE" && known -> dao.knownMovies(pid, now, old, limit)
+                    kind == "MOVIE" -> dao.otherMovies(pid, now, old, limit)
+                    known -> dao.knownSeries(pid, now, old, limit)
+                    else -> dao.otherSeries(pid, now, old, limit)
+                }
+                val fresh = rows.filter { !it.seen && keyOf(kind, it) !in tried }
+                if (fresh.isNotEmpty()) return fresh.take(BATCH)
+                if (limit < 0 || rows.size < limit) break
+                limit = if (limit >= 4_000) -1 else limit * 10   // -1 : sans limite pour SQLite
+            }
+        }
+        return emptyList()
     }
 
     private suspend fun count(pid: Long, kind: String) {

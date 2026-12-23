@@ -68,6 +68,7 @@ class CloudSyncManager @Inject constructor(
     private val profileSources: dagger.Lazy<com.ultratv.tv.nativeapp.data.profile.ProfileSources>,
     private val favCats: com.ultratv.tv.nativeapp.data.prefs.FavoriteCategoriesStore,
     private val removals: com.ultratv.tv.nativeapp.data.repo.HistoryRemovals,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appCtx: android.content.Context,
 ) {
     private val mutex = Mutex()
     /** Premier relevé de chaque lancement : toujours complet (jamais en 304), pour réparer un état où une source du site manque ici. */
@@ -129,6 +130,7 @@ class CloudSyncManager @Inject constructor(
                 // quand même (avant : seulement 60 s après un changement local ou toutes les 10 min, donc parfois jamais
                 // pendant qu'on regarde une chaîne).
                 stateScope.launch { syncSharedState() }
+                prefsScope.launch { reconcilierPrefs() }
                 _state.value = _state.value.copy(syncing = false, lastSyncAt = links.lastSyncAt, added = 0, updated = 0, removed = 0)
                 return Result.Done
             }
@@ -145,6 +147,7 @@ class CloudSyncManager @Inject constructor(
             com.ultratv.tv.nativeapp.UtvLog.i(com.ultratv.tv.nativeapp.UtvLog.CLOUD, "synchro: +${summary.added} ~${summary.updated} -${summary.removed} échecsMedia=${summary.failedMedia} enAttente=${mediaRetry.pendingIds().size}")
             links.lastSyncAt = System.currentTimeMillis()
             stateScope.launch { syncSharedState() }
+            prefsScope.launch { reconcilierPrefs() }
             _state.value = CloudSyncState(
                 syncing = false, lastSyncAt = links.lastSyncAt, devices = cfg.devices, selfId = cfg.selfId,
                 pending = summary.pending, added = summary.added, updated = summary.updated, removed = summary.removed,
@@ -345,19 +348,15 @@ class CloudSyncManager @Inject constructor(
             statusBus.status.map { it != null }.distinctUntilChanged().collect { running ->
                 if (running) return@collect
                 val pendingIds = links.pendingPrefsIds().toSet()
-                for (cid in pendingIds) runCatching {
-                    val localId = links.localIdOf(cid) ?: run { links.setPendingPrefs(cid, null); null } ?: return@runCatching
-                    val remote = DisplayPrefs.parse(org.json.JSONObject(links.pendingPrefs(cid) ?: return@runCatching)) ?: return@runCatching
-                    if (remote.updatedAt > links.prefsAt(cid)) applyRemote(localId, cid, remote, isActive = repo.firstActiveId() == localId)
-                    else links.setPendingPrefs(cid, null)
+                for (cid in pendingIds) proteger {
+                    val localId = links.localIdOf(cid) ?: run { links.setPendingPrefs(cid, null); null } ?: return@proteger
+                    val remote = DisplayPrefs.parse(org.json.JSONObject(links.pendingPrefs(cid) ?: return@proteger)) ?: return@proteger
+                    prefsMutex.withLock {
+                        if (remote.updatedAt > links.prefsAt(cid)) applyRemote(localId, cid, remote, isActive = repo.firstActiveId() == localId)
+                        else links.setPendingPrefs(cid, null)
+                    }
                 }
-                // Réconciliation : un état local qui diffère de la dernière version échangée (changement jamais publié,
-                // catégories arrivées après coup…) est publié. Sans cela, la TV et le Mac divergeaient en silence.
-                for (p in repo.observeAllProviders().first()) {
-                    val cid = links.cloudIdOf(p.id) ?: continue
-                    if (cid in links.pendingPrefsIds() || links.prefsAt(cid) <= 0L) continue
-                    publishPrefs(p.id)
-                }
+                reconcilierPrefs()
             }
         }
         prefsScope.launch {
@@ -375,7 +374,10 @@ class CloudSyncManager @Inject constructor(
         val p = prefs.flow.first()
         val selected = p.languages.split(',').map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
         val dao = db.categoryDao()
-        val disabled = DisplayPrefs.KINDS.keys.associateWith { k -> dao.disabledIds(localId, k).toSet() }
+        val shared = links.cloudIdOf(localId)?.let { links.sharedDisabled(it) }.orEmpty()
+        val disabled = DisplayPrefs.KINDS.entries.associate { (k, w) ->
+            k to PrefsShare.garderInconnues(dao.disabledIds(localId, k).toSet(), shared[w].orEmpty(), dao.remoteIds(localId, k).toSet())
+        }
         val names = db.profileDao().observeAll().first().associate { it.id to it.name.trim() }
         val chOrder = db.channelOrderDao().allForProvider(localId).groupBy { it.profileId to it.scope }
             .mapNotNull { (key, rows) -> names[key.first]?.let { n -> ChannelOrderShare(n, key.second, rows.sortedBy { it.position }.map { it.remoteId }) } }
@@ -404,16 +406,25 @@ class CloudSyncManager @Inject constructor(
     private suspend fun applyPrefs(cfg: CloudConfig) {
         if (!prefs.flow.first().syncDisplayPrefs) return
         val active = repo.firstActiveId()
-        for (c in cfg.providers) {
-            val remote = c.prefs ?: continue
-            val localId = links.localIdOf(c.id) ?: continue
-            if (remote.updatedAt <= links.prefsAt(c.id)) continue
-            applyRemote(localId, c.id, remote, isActive = localId == active)
+        prefsMutex.withLock {
+            for (c in cfg.providers) {
+                val localId = links.localIdOf(c.id) ?: continue
+                val remote = c.prefs
+                if (remote == null) {
+                    // Le compte n'a rien alors que la référence croit avoir publié : elle republiera (première fois).
+                    if (links.prefsAt(c.id) > 0L && estReference(appCtx)) links.oublierPrefs(c.id)
+                    continue
+                }
+                if (remote.updatedAt <= links.prefsAt(c.id)) continue
+                applyRemote(localId, c.id, remote, isActive = localId == active)
+            }
         }
     }
 
     private suspend fun applyRemote(localId: Long, cloudId: String, remote: CloudPrefs, isActive: Boolean) {
         val dao = db.categoryDao()
+        // Retenues avant tout : les catégories inconnues ici doivent survivre à la prochaine publication.
+        links.setSharedDisabled(cloudId, remote.disabled)
         // Catégories favorites (seulement si transmises ; indépendantes du catalogue : de simples identifiants, appliquées tout de suite).
         remote.favCats?.let { favCats.replaceFromCloud(localId, it, DisplayPrefs.KINDS) }
         // Catalogue pas encore chargé (appairage tout neuf) : on garde ces réglages et on les applique à la fin de la synchro.
@@ -432,13 +443,16 @@ class CloudSyncManager @Inject constructor(
             languages.change(sel, multi, unknown)
         }
         var incomplete = false
+        val fiche = repo.observeAllProviders().first().firstOrNull { it.id == localId }
         // Même chemin que l'écran Catégories : désactiver retire le contenu, réactiver recharge ces catégories.
         for ((kind, key) in DisplayPrefs.KINDS) {
             val off = remote.disabled[key].orEmpty().toSet()
             val all = dao.remoteIds(localId, kind)
             // Type pas encore chargé (séries après le direct…) : ces réglages restent EN ATTENTE pour lui, sinon ses
             // catégories arrivaient ensuite toutes actives alors que le réglage était marqué « appliqué ».
-            if (all.isEmpty()) { if (off.isNotEmpty()) incomplete = true; continue }
+            // Type qui ne viendra pas (synchro coupée, ou déjà faite sans catégorie) : rien à attendre, sinon les réglages
+            // restaient en attente pour toujours et écrasaient à chaque synchro ce qui était changé ici.
+            if (all.isEmpty()) { if (off.isNotEmpty() && (fiche == null || typeAttendu(fiche, kind))) incomplete = true; continue }
             val wasOff = dao.disabledIds(localId, kind).toSet()
             categories.setEnabled(localId, kind, all.filter { it in off && it !in wasOff }, false)
             categories.setEnabled(localId, kind, all.filter { it !in off && it in wasOff }, true)
@@ -448,10 +462,10 @@ class CloudSyncManager @Inject constructor(
         if (remote.pOrder != null) {
             // Ordre PAR PROFIL (profils rattachés par NOM) ; un profil absent de la liste, ou sans ordre pour un type = ordre du fournisseur.
             val profs = db.profileDao().observeAll().first()
-            val byProfile = remote.pOrder.groupBy { it.p.trim().lowercase() }
+            val byProfile = remote.pOrder.groupBy { PrefsShare.cleProfil(it.p) }
             val back = DisplayPrefs.KINDS.entries.associate { (k, w) -> w to k }
             for (pr in profs) {
-                val entries = byProfile[pr.name.trim().lowercase()].orEmpty().mapNotNull { e -> back[e.k]?.let { it to e.ids } }.toMap()
+                val entries = byProfile[PrefsShare.cleProfil(pr.name)].orEmpty().mapNotNull { e -> back[e.k]?.let { it to e.ids } }.toMap()
                 for (kind in DisplayPrefs.KINDS.keys) {
                     val known = dao.remoteIds(localId, kind).toSet()
                     val wanted = entries[kind].orEmpty().filter { it in known }.distinct()
@@ -479,22 +493,22 @@ class CloudSyncManager @Inject constructor(
         if (remote.hidden != null || remote.pHiddenCh != null) {
             val profs = db.profileDao().observeAll().first()
             val localByName = HashMap<String, Set<String>>(); val infos = HashMap<String, com.ultratv.tv.nativeapp.data.prefs.HiddenChannel>()
-            for (pr in profs) categories.hiddenOfProfile(pr.id, localId).also { l -> l.forEach { infos.putIfAbsent(it.id, it) } }.let { localByName[pr.name.trim().lowercase()] = it.mapTo(HashSet()) { h -> h.id } }
+            for (pr in profs) categories.hiddenOfProfile(pr.id, localId).also { l -> l.forEach { infos.putIfAbsent(it.id, it) } }.let { localByName[PrefsShare.cleProfil(pr.name)] = it.mapTo(HashSet()) { h -> h.id } }
             val remoteAll = (remote.hidden ?: categories.hiddenOf(localId)).onEach { infos[it.id] = it }.map { it.id }.toSet()
-            val partial = remote.pHiddenCh?.groupBy({ it.p.trim().lowercase() }, { it.ch.onEach { h -> infos[h.id] = h }.map { h -> h.id } })?.mapValues { (_, l) -> l.flatten().toSet() }
+            val partial = remote.pHiddenCh?.groupBy({ PrefsShare.cleProfil(it.p) }, { it.ch.onEach { h -> infos[h.id] = h }.map { h -> h.id } })?.mapValues { (_, l) -> l.flatten().toSet() }
             val merged = ChannelHidingRules.mergeRemote(localByName, remoteAll, partial)
             for (pr in profs) {
-                val want = merged[pr.name.trim().lowercase()] ?: continue
-                if (want == localByName[pr.name.trim().lowercase()]) continue
+                val want = merged[PrefsShare.cleProfil(pr.name)] ?: continue
+                if (want == localByName[PrefsShare.cleProfil(pr.name)]) continue
                 categories.replaceHiddenFor(pr.id, localId, want.map { infos[it] ?: com.ultratv.tv.nativeapp.data.prefs.HiddenChannel(it, null, "") })
             }
             categories.reconcileHidden(localId)
         }
         // Catégories masquées par profil (seulement si transmises) : profils rattachés par NOM.
         remote.pHidden?.let { want ->
-            val ids = db.profileDao().observeAll().first().associate { it.name.trim().lowercase() to it.id }
+            val ids = db.profileDao().observeAll().first().associate { PrefsShare.cleProfil(it.name) to it.id }
             val back = DisplayPrefs.KINDS.entries.associate { (k, w) -> w to k }
-            val byProfile = want.groupBy { it.p.trim().lowercase() }
+            val byProfile = want.groupBy { PrefsShare.cleProfil(it.p) }
             for ((name, pid) in ids) {
                 val entries = byProfile[name].orEmpty()
                 profileCats.replaceHidden(pid, localId, entries.mapNotNull { e -> back[e.k]?.let { it to e.ids } }.groupBy({ it.first }, { it.second }).mapValues { (_, l) -> l.flatten() })
@@ -502,10 +516,10 @@ class CloudSyncManager @Inject constructor(
         }
         // Ordre personnel des chaînes (seulement s'il a été transmis) : profils rattachés par NOM ; listes absentes = ordre naturel.
         remote.chOrder?.let { want ->
-            val ids = db.profileDao().observeAll().first().associate { it.name.trim().lowercase() to it.id }
+            val ids = db.profileDao().observeAll().first().associate { PrefsShare.cleProfil(it.name) to it.id }
             val od = db.channelOrderDao()
             val have = od.allForProvider(localId).groupBy { it.profileId to it.scope }
-            val wanted = want.mapNotNull { c -> ids[c.p.trim().lowercase()]?.let { pid -> (pid to c.s) to c.k } }.toMap()
+            val wanted = want.mapNotNull { c -> ids[PrefsShare.cleProfil(c.p)]?.let { pid -> (pid to c.s) to c.k } }.toMap()
             for ((key, _) in have) if (key !in wanted) od.clear(key.first, localId, key.second)
             for ((key, keys) in wanted) {
                 val cur = have[key]?.sortedBy { it.position }?.map { it.remoteId }
@@ -515,32 +529,199 @@ class CloudSyncManager @Inject constructor(
             }
         }
         if (incomplete) { links.setPendingPrefs(cloudId, DisplayPrefs.toJson(remote)); return }
-        links.setPrefs(cloudId, remote.updatedAt, DisplayPrefs.fingerprint(DisplayPrefs.toCloud(localPrefs(localId), 0)))
+        retenir(localId, cloudId, remote.updatedAt, DisplayPrefs.toCloud(localPrefs(localId), remote.updatedAt))
+    }
+
+    /** Fin d'un échange réussi : date, empreinte et copie de l'état d'ici, et catégories coupées pas encore au catalogue. */
+    private suspend fun retenir(localId: Long, cloudId: String, at: Long, local: CloudPrefs) {
+        val shared = links.sharedDisabled(cloudId)
+        links.setUnknownDisabled(cloudId, DisplayPrefs.KINDS.entries.associate { (k, w) ->
+            val known = db.categoryDao().remoteIds(localId, k).toSet()
+            w to shared[w].orEmpty().filter { it !in known }
+        })
+        links.setPrefsBase(cloudId, DisplayPrefs.toJson(local))
+        links.setPrefs(cloudId, at, DisplayPrefs.fingerprint(local))
+    }
+
+    /** Catégories coupées ailleurs et arrivées depuis au catalogue d'ici : coupées ici aussi, avant de publier quoi que ce soit. */
+    private suspend fun rattraper(localId: Long, cloudId: String) {
+        val unknown = links.unknownDisabled(cloudId)
+        if (unknown.values.all { it.isEmpty() }) return
+        val dao = db.categoryDao()
+        val left = DisplayPrefs.KINDS.entries.associate { (k, w) ->
+            val known = dao.remoteIds(localId, k).toSet()
+            val (arrived, missing) = unknown[w].orEmpty().partition { it in known }
+            val off = dao.disabledIds(localId, k).toSet()
+            arrived.filter { it !in off }.takeIf { it.isNotEmpty() }?.let { categories.setEnabled(localId, k, it, false) }
+            w to missing
+        }
+        if (left != unknown) links.setUnknownDisabled(cloudId, left)
+    }
+
+    /** Vrai tant que les catégories de ce type peuvent encore arriver : synchro active et jamais terminée. */
+    private suspend fun typeAttendu(p: com.ultratv.tv.nativeapp.data.db.ProviderEntity, kind: String): Boolean {
+        val u = prefs.flow.first()
+        return when (kind) {
+            "LIVE" -> u.syncLive && p.lastLiveSyncAt <= 0L
+            "MOVIE" -> u.syncVod && p.lastVodSyncAt <= 0L
+            else -> u.syncSeries && p.lastSeriesSyncAt <= 0L
+        }
+    }
+
+    private val prefsMutex = Mutex()
+
+    /** Catégories de la source chargées (voir [PrefsShare.catalogueCharge]). */
+    private suspend fun catalogueCharge(p: com.ultratv.tv.nativeapp.data.db.ProviderEntity): Boolean {
+        val u = prefs.flow.first()
+        val nb = DisplayPrefs.KINDS.keys.associateWith { db.categoryDao().remoteIds(p.id, it).size }
+        return PrefsShare.catalogueCharge(
+            p.kind,
+            nbCategories = { nb[it] ?: 0 },
+            dernierSync = { when (it) { "LIVE" -> p.lastLiveSyncAt; "MOVIE" -> p.lastVodSyncAt; else -> p.lastSeriesSyncAt } },
+            synchroActive = { when (it) { "LIVE" -> u.syncLive; "MOVIE" -> u.syncVod; else -> u.syncSeries } },
+        )
+    }
+
+    /** Réglages du compte pour une source, relus en entier (sans rien appliquer) ; `first` faux = source absente du compte. */
+    private suspend fun relirePrefs(base: String, cloudId: String): Pair<Boolean, CloudPrefs?> {
+        val fetched = source.withToken(base) { t -> client.fetch(base, t, null) }
+        val c = CloudSyncLogic.parseConfig(fetched.body).providers.firstOrNull { it.id == cloudId }
+        return (c != null) to c?.prefs
     }
 
     /**
-     * Publie les réglages de la source affichée s'ils ont changé depuis la dernière version appliquée/publiée.
-     * Appelé (avec anti-rebond) quand les catégories ou les langues changent. Ne lève jamais.
+     * Envoie l'état de la source. [remote] = ce que le compte contient, s'il vient d'être relu ; [force] = demandé par
+     * l'utilisateur (même empreinte renvoyée, un refus « plus récent » est un échec). Lève si rien n'est enregistré.
      */
-    suspend fun publishPrefs(localId: Long) {
-        runCatching {
-            if (!tokens.isPaired || !prefs.flow.first().syncDisplayPrefs) return
-            val cloudId = links.cloudIdOf(localId) ?: return
-            val now = System.currentTimeMillis()
-            val local = DisplayPrefs.toCloud(localPrefs(localId), now)
-            val print = DisplayPrefs.fingerprint(local)
-            if (print == links.prefsPrint(cloudId)) return
-            if (DisplayPrefs.tooLarge(local)) { notePrefsFailure("trop volumineux"); return }
-            val base = workerBase() ?: return
-            val winner = source.withToken(base) { t -> client.putPrefs(base, t, cloudId, DisplayPrefs.toJson(local)) }
-            if (winner == null) links.setPrefs(cloudId, now, print)
-            else applyRemote(localId, cloudId, winner, isActive = repo.firstActiveId() == localId)
-        }.onFailure { e ->
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            // Message de notre client seulement (« HTTP 400… ») : celui d'une panne réseau pourrait citer une adresse.
-            notePrefsFailure(if (e is CloudSyncException) e.message.orEmpty().take(80) else e.javaClass.simpleName)
+    private suspend fun envoyer(base: String, localId: Long, cloudId: String, remote: CloudPrefs?, force: Boolean) {
+        remote?.let { links.setSharedDisabled(cloudId, it.disabled) }
+        // Toujours plus récent que ce qui est connu : une horloge en retard faisait refuser l'envoi.
+        val at = maxOf(System.currentTimeMillis(), links.prefsAt(cloudId) + 1, (remote?.updatedAt ?: 0L) + 1)
+        val local = DisplayPrefs.toCloud(localPrefs(localId), at)
+        val print = DisplayPrefs.fingerprint(local)
+        if (!force && print == links.prefsPrint(cloudId)) return
+        val envoi = PrefsShare.conforme(local)
+        if (DisplayPrefs.tooLarge(envoi)) throw CloudSyncException("trop volumineux")
+        val winner = source.withToken(base) { t -> client.putPrefs(base, t, cloudId, DisplayPrefs.toJson(envoi)) }
+        if (winner == null) {
+            links.setSharedDisabled(cloudId, envoi.disabled)
+            links.setPendingPrefs(cloudId, null)
+            retenir(localId, cloudId, at, local)
+        } else {
+            if (force) throw CloudSyncException("HTTP 409 while sharing display settings")
+            applyRemote(localId, cloudId, winner, isActive = repo.firstActiveId() == localId)
         }
     }
+
+    /**
+     * Publie les réglages d'une source après un changement fait par l'utilisateur (avec anti-rebond), s'ils ont changé
+     * depuis le dernier échange. La toute première fois, seule la référence publie. Ne lève jamais.
+     */
+    suspend fun publishPrefs(localId: Long) {
+        proteger {
+            if (!tokens.isPaired || !prefs.flow.first().syncDisplayPrefs) return@proteger
+            val cloudId = links.cloudIdOf(localId) ?: return@proteger
+            val p = repo.observeAllProviders().first().firstOrNull { it.id == localId } ?: return@proteger
+            val base = workerBase() ?: return@proteger
+            prefsMutex.withLock {
+                val pret = catalogueCharge(p)
+                if (links.prefsAt(cloudId) > 0L) { if (pret) publier(base, localId, cloudId) }
+                else if (pret && estReference(appCtx)) premiereFois(base, localId, cloudId)
+                Unit
+            }
+        }
+    }
+
+    /**
+     * Réconciliation : un état local qui diffère de la dernière version échangée (changement jamais publié, catégories
+     * arrivées après coup, événement émis avant que quelqu'un écoute) est publié, et la référence publie la première fois.
+     */
+    private suspend fun reconcilierPrefs() {
+        proteger {
+            if (!tokens.isPaired || !prefs.flow.first().syncDisplayPrefs || statusBus.status.value != null) return@proteger
+            val base = workerBase() ?: return@proteger
+            for (p in repo.observeAllProviders().first()) {
+                val cid = links.cloudIdOf(p.id) ?: continue
+                proteger {
+                    prefsMutex.withLock {
+                        when (PrefsShare.reconciliation(links.prefsAt(cid), cid in links.pendingPrefsIds(), estReference(appCtx), catalogueCharge(p))) {
+                            Reconciliation.RIEN -> Unit
+                            Reconciliation.PREMIERE -> premiereFois(base, p.id, cid)
+                            Reconciliation.PUBLIER -> {
+                                publier(base, p.id, cid)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Publie ce qui a changé ici depuis le dernier échange, après avoir relu le compte : un changement plus récent d'un autre
+     * appareil est fusionné ([PrefsShare.fusion]), jamais écrasé.
+     */
+    private suspend fun publier(base: String, localId: Long, cloudId: String) {
+        rattraper(localId, cloudId)
+        if (DisplayPrefs.fingerprint(DisplayPrefs.toCloud(localPrefs(localId), 0)) == links.prefsPrint(cloudId)) return
+        val (present, remote) = relirePrefs(base, cloudId)
+        if (!present) return
+        // Compte vide alors que cet appareil croit avoir publié (ancienne version) : la première publication revient à la référence.
+        if (remote == null && !estReference(appCtx)) { links.oublierPrefs(cloudId); return }
+        if (remote == null || remote.updatedAt <= links.prefsAt(cloudId)) { envoyer(base, localId, cloudId, remote, force = false); return }
+        val active = repo.firstActiveId() == localId
+        val avant = links.prefsBase(cloudId)?.let { DisplayPrefs.parse(org.json.JSONObject(it)) }
+        if (avant == null) { applyRemote(localId, cloudId, remote, active); return }
+        val at = maxOf(System.currentTimeMillis(), remote.updatedAt + 1)
+        // Relu par le même format que [avant], pour comparer des valeurs identiques.
+        val ici = DisplayPrefs.parse(org.json.JSONObject(DisplayPrefs.toJson(DisplayPrefs.toCloud(localPrefs(localId), at)))) ?: return
+        val fusion = PrefsShare.fusion(avant, ici, remote).copy(updatedAt = at)
+        val envoi = PrefsShare.conforme(fusion)
+        if (DisplayPrefs.tooLarge(envoi)) throw CloudSyncException("trop volumineux")
+        // Envoyée d'abord, appliquée ensuite : si l'envoi échoue, rien n'a bougé ici et le prochain passage recommence.
+        val winner = source.withToken(base) { t -> client.putPrefs(base, t, cloudId, DisplayPrefs.toJson(envoi)) }
+        applyRemote(localId, cloudId, winner ?: fusion, active)
+    }
+
+    /** Première publication : jamais par-dessus un réglage déjà présent sur le compte (il est alors appliqué). */
+    private suspend fun premiereFois(base: String, localId: Long, cloudId: String) {
+        val (present, remote) = relirePrefs(base, cloudId)
+        if (!present) return
+        when (PrefsShare.premiere(remote)) {
+            Premiere.PUBLIER -> envoyer(base, localId, cloudId, null, force = true)
+            Premiere.APPLIQUER -> applyRemote(localId, cloudId, remote!!, isActive = repo.firstActiveId() == localId)
+        }
+    }
+
+    /** Bouton de l'écran Catégories : envoie maintenant l'état complet. Ne lève jamais. */
+    suspend fun envoyerCategories(localId: Long): EnvoiResult {
+        try {
+            if (!tokens.isPaired) return EnvoiResult.NON_RELIE
+            val cloudId = links.cloudIdOf(localId) ?: return EnvoiResult.NON_RELIE
+            if (!prefs.flow.first().syncDisplayPrefs) return EnvoiResult.PARTAGE_DESACTIVE
+            val p = repo.observeAllProviders().first().firstOrNull { it.id == localId } ?: return EnvoiResult.NON_RELIE
+            val base = workerBase() ?: return EnvoiResult.NON_RELIE
+            return prefsMutex.withLock {
+                if (!catalogueCharge(p)) return@withLock EnvoiResult.CATALOGUE
+                val (present, remote) = relirePrefs(base, cloudId)
+                if (!present) return@withLock EnvoiResult.NON_RELIE
+                envoyer(base, localId, cloudId, remote, force = true)
+                EnvoiResult.OK
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            noterEchec(e)
+            return PrefsShare.resultatDe(e)
+        }
+    }
+
+    private suspend fun proteger(bloc: suspend () -> Unit) {
+        try { bloc() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { noterEchec(e) }
+    }
+
+    // Message de notre client seulement (« HTTP 400… ») : celui d'une panne réseau pourrait citer une adresse.
+    private fun noterEchec(e: Throwable) = notePrefsFailure(if (e is CloudSyncException) e.message.orEmpty().take(80) else e.javaClass.simpleName)
 
     /** Réglages d'affichage pas partagés : signalé une fois par cause et par lancement (avant : échec totalement muet). */
     private val prefsFailures = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -620,7 +801,7 @@ class CloudSyncManager @Inject constructor(
                 links.setAssign(c.id, c.assign)
             }
         }
-        runCatching { applyPrefs(cfg) }
+        runCatching { applyPrefs(cfg) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; noterEchec(it) }
         notifyMediaFailures(failed)
         return Summary(added, updated, removed, pending, failed.size)
     }

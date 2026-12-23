@@ -19,7 +19,7 @@ cloudflare-config/
 ├── src/docs.js       stockage des documents (comptes, appareils, jetons, caches), table kv_docs
 ├── scripts/turso-migrate.mjs  migration D1 + KV → Turso (schema / sync / verify) ; scripts/e2e-prod.mjs : parcours complet en production
 ├── src/donate.js     page /donate (PayPal)
-├── migrations/       schéma D1 (télémétrie, activité, état partagé, kv_docs)
+├── migrations/       schéma D1 (télémétrie, activité, état partagé, kv_docs, title_ids)
 ├── test/             113+ tests vitest (attaques rejouées, parcours, migration)
 └── scripts/e2e.sh    rejeu des attaques contre `wrangler dev`
 ```
@@ -72,7 +72,7 @@ cd cloudflare-config
 npm ci
 
 # 1) Base Turso (offre gratuite, région européenne) : tout le stockage (STORAGE_MODE = "turso" dans wrangler.toml).
-#    Schéma = migrations/ (0001 à 0004) + table kv_store (remplace KV). TURSO_URL dans wrangler.toml, jeton en secret.
+#    Schéma = migrations/ (0001 à 0005) + table kv_store (remplace KV). TURSO_URL dans wrangler.toml, jeton en secret.
 TURSO_URL=libsql://… TURSO_AUTH_TOKEN=… node scripts/turso-migrate.mjs schema
 wrangler secret put TURSO_AUTH_TOKEN
 #    Sans Turso : STORAGE_MODE = "d1", remettre les blocs [[d1_databases]] / [[kv_namespaces]] (wrangler d1 create,

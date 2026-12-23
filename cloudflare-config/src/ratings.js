@@ -104,6 +104,25 @@ async function omdbRatings(env, imdbId, fetchFn, allowOmdb) {
   return parseOmdb(o);
 }
 
+/** Budget OMDb du jour (quota gratuit : 1 000), tous appareils et cron confondus : [clé du compteur, plafond]. */
+const OMDB_BACKGROUND = ["omdb:background-budget", 700];
+const OMDB_DAILY = ["omdb:daily-budget", 900];
+
+/**
+ * Réserve jusqu'à `n` lectures OMDb : { ok, granted, retryAfter }. `guard(clé)` rend le Durable Object du compteur.
+ * La tâche de fond ne prend que 700 des 900 lectures du jour : le reste est gardé pour les titres qu'on ouvre.
+ */
+export async function omdbBudget(guard, { background = false, n = 1 } = {}) {
+  try {
+    let granted = n, retryAfter = 0;
+    for (const [name, limit] of background ? [OMDB_BACKGROUND, OMDB_DAILY] : [OMDB_DAILY]) {
+      ({ granted, retryAfter } = await guard(name).take(granted, limit, 86400));
+      if (!granted) break;
+    }
+    return { ok: granted > 0, granted, retryAfter };
+  } catch { return { ok: false, granted: 0, retryAfter: 3600 }; }
+}
+
 const docStore = (env) => ({
   async get(k) { const v = await docs.get(env, k); try { return v ? JSON.parse(v) : null; } catch { return null; } },
   put: (k, v) => docs.put(env, k, JSON.stringify(v), { expirationTtl: KEEP_S }),
@@ -182,4 +201,55 @@ export async function knownRatings(sp, env, { now = Date.now(), page = KNOWN_PAG
   return new Response(`{"now":${now},"src":"${src}","next":${JSON.stringify(next)},"r":{${body}}}`, {
     status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
+}
+
+/** Cron du remplissage (le même texte que dans wrangler.toml). */
+export const RATINGS_CRON = "43 * * * *";
+/** Titres complétés par passage : 1 lecture D1 + 20 TMDB + 2 compteurs + 20 OMDb + 1 écriture groupée = 44 sous-requêtes (< 50). */
+export const FILL_BATCH = 20;
+/** Titre dont la lecture a échoué (hors quota) : pas réessayé avant ce délai. */
+const FAIL_WAIT_MS = 86400_000;
+
+/**
+ * Remplissage horaire : les notes OMDb des titres qui ne les ont jamais eues (document sans `o`), meilleure note Trakt
+ * d'abord. Sans lui, le quota n'était entamé que lorsqu'une appli était ouverte. Même budget que la tâche de fond des
+ * appareils, réservé en une fois pour tout le lot. Arrêt au premier refus pour quota.
+ */
+export async function fillOmdb(env, { guard, fetchFn = timedFetch, now = Date.now(), batch = FILL_BATCH } = {}) {
+  if (!env.OMDB_API_KEY) return 0;
+  const rows = (await env.DB.prepare(
+    "SELECT k, v FROM kv_docs WHERE k > 'rt:' AND k < 'rt;' AND exp >= ? AND CASE WHEN json_valid(v) THEN json_type(v, '$.o') IS NULL AND COALESCE(json_extract(v, '$.f'), 0) < ? ELSE 0 END " +
+    "ORDER BY CASE WHEN json_valid(v) THEN json_extract(v, '$.t.v') END DESC, k LIMIT ?",
+  ).bind(now, now - FAIL_WAIT_MS, batch).all()).results || [];
+  const todo = [];
+  for (const { k, v } of rows) {
+    const m = /^rt:(movie|tv):([0-9]+)$/.exec(k);
+    if (!m) continue;
+    const known = JSON.parse(v).i;
+    if (known) { todo.push({ k, i: known }); continue; }
+    if (!env.TMDB_READ_TOKEN && !env.TMDB_API_KEY) continue;
+    // Une panne laisse le titre pour le lendemain (date dans `f`) : vingt titres toujours en panne bloqueraient les suivants.
+    try { todo.push({ k, i: await imdbIdOf(env, m[1], Number(m[2]), fetchFn), found: true }); } catch (e) { todo.push({ k, failed: true }); }
+  }
+  const wanted = todo.filter((x) => x.i).length;
+  let left = wanted ? (await omdbBudget(guard, { background: true, n: wanted })).granted : 0;
+  for (const x of todo) {
+    // Sans identifiant IMDb : « aucune note », gardé comme le fait ratingsProxy, sans toucher au budget.
+    if (x.failed) continue;
+    if (!x.i) { x.o = { at: now, v: null }; continue; }
+    if (left <= 0) break;
+    left--;
+    try { x.o = { at: now, v: await omdbRatings(env, x.i, fetchFn, async () => true) }; }
+    catch (e) { if (e?.quota) break; x.failed = true; }
+  }
+  // Seuls `o` et `i` sont ajoutés (une note Trakt écrite entre-temps par un appareil n'est pas écrasée). Nouvelle
+  // expiration à KEEP_S : c'est elle qui fait ressortir le document dans /api/ratings/all?since=…
+  // Un identifiant trouvé sur TMDB est gardé même sans budget : pas de seconde lecture au passage suivant.
+  const writes = todo.filter((x) => x.o || (x.found && x.i)).map((x) => env.DB.prepare(
+    `UPDATE kv_docs SET v = json_set(v, '$.i', ?${x.o ? ", '$.o', json(?)" : ""}), exp = ? WHERE k = ?`,
+  ).bind(x.i, ...(x.o ? [JSON.stringify(x.o)] : []), now + KEEP_S * 1000, x.k));
+  // En panne : ni note ni nouvelle expiration, les appareils n'ont rien à relire.
+  for (const x of todo) if (x.failed) writes.push(env.DB.prepare("UPDATE kv_docs SET v = json_set(v, '$.f', ?) WHERE k = ?").bind(now, x.k));
+  if (writes.length) await env.DB.batch(writes);
+  return todo.filter((x) => x.o).length;
 }

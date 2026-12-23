@@ -66,6 +66,7 @@ class TitleMetaEnricher @Inject constructor(
         var done = dao.metaDone(providerId, kind).coerceAtMost(total)
         var written = 0
         val lang = tmdb.lang()
+        var failures = 0
         while (true) {
             val left = DAILY_CAP - usedToday(today)
             if (left <= 0) break
@@ -80,7 +81,17 @@ class TitleMetaEnricher @Inject constructor(
                     // Fiche 1.5.47 à compléter : l'identifiant TMDB est connu, la recherche est sautée.
                     val known = t.tmdbId
                     if (known != null) {
-                        val d = try { api.metaDetails(tk, known, lang) } catch (e: java.io.IOException) { if (e is com.ultratv.tv.nativeapp.data.tmdb.TmdbRateLimitedException) throw e; null }
+                        // Fiche « identifiant seul » (metaVer 0, reçue d'un autre appareil) : une panne ne la clôt pas vide :
+                        // elle est sautée (toujours à lire), et le passage s'arrête après quelques pannes (réseau coupé). Introuvable chez TMDB (404 : null sans erreur) : close ci-dessous.
+                        val d = try { api.metaDetails(tk, known, lang) } catch (e: java.io.IOException) {
+                            if (e is com.ultratv.tv.nativeapp.data.tmdb.TmdbRateLimitedException) throw e
+                            if (dao.metaRow(providerId, kind, t.remoteId)?.metaVer == 0) {
+                                if (++failures >= MAX_FAILURES) throw e
+                                delay(pauseMs)
+                                continue
+                            }
+                            null
+                        }
                         if (d != null) { out += row(providerId, kind, t.remoteId, d); facets += facetsOf(providerId, kind, t.remoteId, d, names) }
                         else dao.metaRow(providerId, kind, t.remoteId)?.let { out += it.copy(metaVer = 2) }
                         countToday(today)
@@ -109,6 +120,8 @@ class TitleMetaEnricher @Inject constructor(
                 if (out.isNotEmpty()) save(providerId, kind, out, facets, names)
                 return written + out.size
             }
+            // Il ne reste que des fiches en panne : au prochain passage.
+            if (out.isEmpty()) break
             save(providerId, kind, out, facets, names)
             written += out.size
             done = (done + out.size).coerceAtMost(total)
@@ -142,6 +155,8 @@ class TitleMetaEnricher @Inject constructor(
         /** Plafond quotidien de titres par appareil (deux requêtes au Worker par titre trouvé). */
         const val DAILY_CAP = 5_000
         const val BATCH = 40
+        /** Fiches en panne tolérées par passage : une seule ne doit pas bloquer toutes les suivantes. */
+        const val MAX_FAILURES = 5
         const val RECLASSIFY_EVERY = 400
         fun today(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
         /** Facettes d'une fiche (saga, réalisateurs, 3 premiers rôles, plateformes, âge) ; les noms vont dans [names]. */

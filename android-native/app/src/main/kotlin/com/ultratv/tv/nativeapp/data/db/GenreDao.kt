@@ -58,7 +58,10 @@ data class TitleMetaEntity(
     val keywords: String? = null,
     /** Identifiant IMDb (« tt0133093 ») : rapproche le titre des listes Wikidata (prix, adaptations). */
     val imdbId: String? = null,
-    /** 1 : fiche de la 1.5.47 (sans sagas, équipe, âge ni plateformes) ; 2 : fiche complète. Une fiche 1 est relue une fois. */
+    /**
+     * 0 : identifiant TMDB seul, partagé par un autre appareil ([TitleIdDao]), aucune donnée ; 1 : fiche de la 1.5.47 (sans sagas,
+     * équipe, âge ni plateformes) ; 2 : fiche complète. Les fiches 0 et 1 sont lues une fois par identifiant, sans recherche.
+     */
     @ColumnInfo(defaultValue = "1") val metaVer: Int = 1,
 )
 
@@ -100,30 +103,31 @@ interface GenreDao {
     suspend fun genresOf(pid: Long, kind: String, remoteIds: List<String>): List<TitleGenreRow>
 
     // Titres à (re)classer : aucune ligne de genre au niveau de données actuel (nouveau titre, ou donnée apparue depuis).
+    // Une fiche « identifiant seul » (metaVer 0, [TitleIdDao]) ne compte pas : le titre sera recalculé quand elle sera lue.
     // Pagination par clé (id > :afterId) : chaque lot repart de l'index, jamais d'OFFSET.
     @Query("""
         SELECT m.id AS id, m.remoteId AS remoteId, m.genre AS genre, v.genre AS vodGenre, COALESCE(NULLIF(TRIM(t.genreIds), ''), x.genreIds) AS tmdbGenreIds, COALESCE(t.originalLanguage, x.origLang) AS origLang, x.keywords AS keywords, x.countries AS countries,
-          (CASE WHEN TRIM(COALESCE(m.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(v.genre, '')) != '' THEN 2 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END + CASE WHEN x.remoteId IS NOT NULL THEN 8 ELSE 0 END) AS mask
+          (CASE WHEN TRIM(COALESCE(m.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(v.genre, '')) != '' THEN 2 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END + CASE WHEN x.remoteId IS NOT NULL AND (x.metaVer > 0 OR x.tmdbId IS NULL) THEN 8 ELSE 0 END) AS mask
         FROM movie m
         LEFT JOIN vod_info v ON v.providerId = m.providerId AND v.remoteId = m.remoteId
         LEFT JOIN tmdb_info t ON t.kind = 'movie' AND t.providerId = m.providerId AND t.remoteId = m.remoteId
         LEFT JOIN title_meta x ON x.providerId = m.providerId AND x.kind = 'MOVIE' AND x.remoteId = m.remoteId
         WHERE m.providerId = :pid AND m.id > :afterId
         AND NOT EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId
-          AND g.lvl = (CASE WHEN TRIM(COALESCE(m.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(v.genre, '')) != '' THEN 2 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END + CASE WHEN x.remoteId IS NOT NULL THEN 8 ELSE 0 END))
+          AND g.lvl = (CASE WHEN TRIM(COALESCE(m.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(v.genre, '')) != '' THEN 2 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END + CASE WHEN x.remoteId IS NOT NULL AND (x.metaVer > 0 OR x.tmdbId IS NULL) THEN 8 ELSE 0 END))
         ORDER BY m.id LIMIT :limit
     """)
     suspend fun pendingMovies(pid: Long, afterId: Long, limit: Int): List<GenreSource>
 
     @Query("""
         SELECT s.id AS id, s.remoteId AS remoteId, s.genre AS genre, NULL AS vodGenre, COALESCE(NULLIF(TRIM(t.genreIds), ''), x.genreIds) AS tmdbGenreIds, COALESCE(t.originalLanguage, x.origLang) AS origLang, x.keywords AS keywords, x.countries AS countries,
-          (CASE WHEN TRIM(COALESCE(s.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END + CASE WHEN x.remoteId IS NOT NULL THEN 8 ELSE 0 END) AS mask
+          (CASE WHEN TRIM(COALESCE(s.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END + CASE WHEN x.remoteId IS NOT NULL AND (x.metaVer > 0 OR x.tmdbId IS NULL) THEN 8 ELSE 0 END) AS mask
         FROM series s
         LEFT JOIN tmdb_info t ON t.kind = 'tv' AND t.providerId = s.providerId AND t.remoteId = s.remoteId
         LEFT JOIN title_meta x ON x.providerId = s.providerId AND x.kind = 'SERIES' AND x.remoteId = s.remoteId
         WHERE s.providerId = :pid AND s.id > :afterId
         AND NOT EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = s.providerId AND g.kind = 'SERIES' AND g.remoteId = s.remoteId
-          AND g.lvl = (CASE WHEN TRIM(COALESCE(s.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END + CASE WHEN x.remoteId IS NOT NULL THEN 8 ELSE 0 END))
+          AND g.lvl = (CASE WHEN TRIM(COALESCE(s.genre, '')) != '' THEN 1 ELSE 0 END + CASE WHEN TRIM(COALESCE(t.genreIds, '')) != '' THEN 4 ELSE 0 END + CASE WHEN x.remoteId IS NOT NULL AND (x.metaVer > 0 OR x.tmdbId IS NULL) THEN 8 ELSE 0 END))
         ORDER BY s.id LIMIT :limit
     """)
     suspend fun pendingSeries(pid: Long, afterId: Long, limit: Int): List<GenreSource>

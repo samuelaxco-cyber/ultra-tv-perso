@@ -132,14 +132,15 @@ data class CategoryEntity(
     // directement (le rowid suit la clé). Les anciens index sur sortKey ne servaient aucune requête : chaque page
     // retriait toute la catégorie (jusqu'à 180 000 lignes pour « Tout »).
     // addedKey : « derniers ajoutés » servis par index (avant : CAST(remoteId) calculé sur toute la table) ;
-    // sortRank, sortRating : classements par note (« à la une », « les mieux notés », tri par note) ; lang : compteurs par langue sans lire les lignes.
+    // sortRank, sortRating : classements par note (« à la une », « les mieux notés », tri par note), départagés par addedKey puis remoteId (même ordre
+    // sur tous les appareils, contrairement à l'id local) ; lang : compteurs par langue sans lire les lignes.
     indices = [
         Index(value = ["providerId"]),
         Index(value = ["providerId", "categoryId"]),
         Index(value = ["providerId", "remoteId"], unique = true),
-        Index(value = ["providerId", "addedKey"]),
-        Index(value = ["providerId", "categoryId", "addedKey"]),
-        Index(value = ["providerId", "sortRank", "sortRating"]),
+        Index(value = ["providerId", "addedKey", "remoteId"]),
+        Index(value = ["providerId", "categoryId", "addedKey", "remoteId"]),
+        Index(value = ["providerId", "sortRank", "sortRating", "addedKey", "remoteId"]),
         Index(value = ["providerId", "lang"]),
         // Une seule carte par groupe de copies : voir TitleGroup ; (providerId, repAll) sert « Tous » dans l'ordre du rowid.
         Index(value = ["providerId", "groupKey"]),
@@ -188,14 +189,15 @@ data class MovieEntity(
     // directement (le rowid suit la clé). Les anciens index sur sortKey ne servaient aucune requête : chaque page
     // retriait toute la catégorie (jusqu'à 180 000 lignes pour « Tout »).
     // addedKey : « derniers ajoutés » servis par index (avant : CAST(remoteId) calculé sur toute la table) ;
-    // sortRank, sortRating : classements par note (« à la une », « les mieux notés », tri par note) ; lang : compteurs par langue sans lire les lignes.
+    // sortRank, sortRating : classements par note (« à la une », « les mieux notés », tri par note), départagés par addedKey puis remoteId (même ordre
+    // sur tous les appareils, contrairement à l'id local) ; lang : compteurs par langue sans lire les lignes.
     indices = [
         Index(value = ["providerId"]),
         Index(value = ["providerId", "categoryId"]),
         Index(value = ["providerId", "remoteId"], unique = true),
-        Index(value = ["providerId", "addedKey"]),
-        Index(value = ["providerId", "categoryId", "addedKey"]),
-        Index(value = ["providerId", "sortRank", "sortRating"]),
+        Index(value = ["providerId", "addedKey", "remoteId"]),
+        Index(value = ["providerId", "categoryId", "addedKey", "remoteId"]),
+        Index(value = ["providerId", "sortRank", "sortRating", "addedKey", "remoteId"]),
         Index(value = ["providerId", "lang"]),
         Index(value = ["providerId", "groupKey"]),
         Index(value = ["providerId", "repAll"]),

@@ -1717,6 +1717,13 @@
     <string name="simple_all_settings">Tous les réglages</string>
     <string name="simple_full_hint">Le mode complet affiche toutes les rubriques : guide, sport, catégories, enregistrements…</string>
     <string name="cat_sort_az">Trier de A à Z</string>
+    <string name="cat_send">Envoyer ces catégories à mes autres appareils</string>
+    <string name="cat_send_ok">Catégories envoyées à vos autres appareils.</string>
+    <string name="cat_send_offline">Envoi impossible : pas de réseau. Réessayez.</string>
+    <string name="cat_send_refused">Envoi impossible : refusé par le serveur.</string>
+    <string name="cat_send_disabled">Envoi impossible : le partage des réglages d’affichage est désactivé dans les Réglages.</string>
+    <string name="cat_send_unlinked">Envoi impossible : cette source n’est pas partagée avec votre compte.</string>
+    <string name="cat_send_loading">Envoi impossible : les catégories sont encore en chargement. Réessayez dans un instant.</string>
     <string name="cat_channels">Chaînes</string>
     <string name="cat_channels_title">Chaînes de « %1$s »</string>
     <string name="cat_channels_hint">Désactivez une chaîne pour la masquer partout, sur tous vos appareils. Réactivez-la pour la retrouver.</string>

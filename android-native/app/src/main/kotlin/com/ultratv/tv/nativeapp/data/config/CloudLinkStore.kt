@@ -30,7 +30,7 @@ class CloudLinkStore @Inject constructor(@ApplicationContext ctx: Context) {
     }
 
     private fun android.content.SharedPreferences.Editor.forgetState(cid: String) = apply {
-        remove("st_fav_$cid"); remove("st_hist_$cid"); remove("prefs_at_$cid"); remove("prefs_fp_$cid")
+        remove("st_fav_$cid"); remove("st_hist_$cid"); remove("prefs_at_$cid"); remove("prefs_fp_$cid"); remove("prefs_shared_$cid"); remove("prefs_unk_$cid"); remove("prefs_base_$cid")
     }
 
     fun unlink(localId: Long) {
@@ -55,6 +55,30 @@ class CloudLinkStore @Inject constructor(@ApplicationContext ctx: Context) {
     fun prefsAt(cloudId: String): Long = sp.getLong("prefs_at_$cloudId", 0L)
     fun prefsPrint(cloudId: String): String? = sp.getString("prefs_fp_$cloudId", null)
     fun setPrefs(cloudId: String, at: Long, print: String) { sp.edit().putLong("prefs_at_$cloudId", at).putString("prefs_fp_$cloudId", print).apply() }
+
+    /** Le compte n'a plus de réglages pour cette source : l'appareil redevient « jamais publié ». */
+    fun oublierPrefs(cloudId: String) { sp.edit().remove("prefs_at_$cloudId").remove("prefs_fp_$cloudId").remove("prefs_base_$cloudId").apply() }
+
+    /** Catégories désactivées du dernier échange, par type (clé du protocole) : garde celles inconnues ici. */
+    fun sharedDisabled(cloudId: String): Map<String, List<String>> = lists("prefs_shared_$cloudId")
+    fun setSharedDisabled(cloudId: String, disabled: Map<String, List<String>>) = setLists("prefs_shared_$cloudId", disabled)
+
+    /** Parmi elles, celles que le catalogue d'ici n'avait pas encore : à désactiver dès qu'elles y arrivent. */
+    fun unknownDisabled(cloudId: String): Map<String, List<String>> = lists("prefs_unk_$cloudId")
+    fun setUnknownDisabled(cloudId: String, disabled: Map<String, List<String>>) = setLists("prefs_unk_$cloudId", disabled)
+
+    /** État de CET appareil juste après le dernier échange : ce qui en diffère a été changé ici depuis. */
+    fun prefsBase(cloudId: String): String? = sp.getString("prefs_base_$cloudId", null)
+    fun setPrefsBase(cloudId: String, json: String) { sp.edit().putString("prefs_base_$cloudId", json).apply() }
+
+    private fun lists(key: String): Map<String, List<String>> = runCatching {
+        val o = JSONObject(sp.getString(key, null) ?: return emptyMap())
+        o.keys().asSequence().associateWith { k -> o.getJSONArray(k).let { a -> (0 until a.length()).map { a.getString(it) } } }
+    }.getOrDefault(emptyMap())
+    private fun setLists(key: String, disabled: Map<String, List<String>>) {
+        val o = JSONObject(); disabled.forEach { (k, l) -> o.put(k, JSONArray(l)) }
+        sp.edit().putString(key, o.toString()).apply()
+    }
 
     /** Réglages reçus pas encore appliqués (catalogue de la source pas encore chargé). */
     fun pendingPrefs(cloudId: String): String? = sp.getString("prefs_pending_$cloudId", null)
@@ -105,7 +129,7 @@ class CloudLinkStore @Inject constructor(@ApplicationContext ctx: Context) {
          */
         fun databaseRecreated(ctx: Context) {
             val sp = ctx.getSharedPreferences("cloud_links", Context.MODE_PRIVATE)
-            val state = listOf("st_fav_", "st_hist_", "prefs_at_", "prefs_fp_")
+            val state = listOf("st_fav_", "st_hist_", "prefs_at_", "prefs_fp_", "prefs_shared_", "prefs_unk_", "prefs_base_")
             sp.edit().apply { sp.all.keys.filter { k -> state.any(k::startsWith) }.forEach { remove(it) } }.apply()
         }
     }
