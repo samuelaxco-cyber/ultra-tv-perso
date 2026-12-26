@@ -113,6 +113,15 @@ object DisplayModeGate {
     fun settling(nowMs: Long = System.currentTimeMillis()) = lastSwitchMs > 0 && nowMs - lastSwitchMs < SETTLE_MS
 
     const val SETTLE_MS = 8_000L
+
+    /**
+     * Pause à annuler ? Changer la fréquence de l'écran coupe la prise HDMI un instant ; Android l'annonce comme un casque
+     * débranché et le lecteur se met en pause : chaque film s'arrêtait après 2 s. Seulement sur une télé et juste après NOTRE
+     * bascule : une pause voulue, un casque réellement débranché ou la télé éteinte restent en pause.
+     */
+    fun falseUnplug(becomingNoisy: Boolean, television: Boolean, nowMs: Long = System.currentTimeMillis()) =
+        becomingNoisy && television && settling(nowMs)
+
     private val listeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
 
     fun addListener(l: () -> Unit) { listeners += l }
@@ -128,7 +137,8 @@ object DisplayModeGate {
         while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
         val w = (c as? android.app.Activity)?.window ?: return
         val lp = w.attributes
-        if (lp.preferredDisplayModeId != 0) { lp.preferredDisplayModeId = 0; w.attributes = lp }
+        // Retour à la fréquence native : aussi une bascule HDMI, que le film ouvert juste après ne doit pas prendre pour un débranchement.
+        if (lp.preferredDisplayModeId != 0) { lp.preferredDisplayModeId = 0; w.attributes = lp; noteSwitch() }
         HdrOutput.setWindowHdr(ctx, false)
     }
 }

@@ -8,6 +8,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.ultratv.tv.nativeapp.data.repo.CatalogLists
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -161,8 +162,16 @@ interface GenreDao {
     @Query("DELETE FROM title_genre WHERE providerId = :pid AND kind = 'SERIES' AND NOT EXISTS (SELECT 1 FROM series s WHERE s.providerId = title_genre.providerId AND s.remoteId = title_genre.remoteId)")
     suspend fun purgeSeries(pid: Long)
 
-    /** Nombre de titres par genre, en UNE requête GROUP BY servie par l'index (providerId, kind, genre, remoteId). */
-    @Query("SELECT genre AS categoryId, COUNT(*) AS n, 0 AS sections FROM title_genre WHERE providerId = :pid AND kind = :kind GROUP BY genre")
+    /**
+     * Nombre de titres par genre, en UNE requête GROUP BY servie par l'index (providerId, kind, genre, remoteId). Les acteurs,
+     * réalisateurs, sagas et plateformes trop peu fournis pour être affichés ([CatalogLists.sorted]) sont écartés ici : avec
+     * eux, plus de 13 000 lignes ne tenaient pas en une lecture, et une écriture entre deux morceaux fermait l'appli.
+     */
+    @Query(
+        "SELECT genre AS categoryId, COUNT(*) AS n, 0 AS sections FROM title_genre WHERE providerId = :pid AND kind = :kind GROUP BY genre " +
+            "HAVING COUNT(*) >= CASE substr(genre, 1, 3) WHEN 'SG_' THEN ${CatalogLists.MIN_SAGA_TITLES} WHEN 'RE_' THEN ${CatalogLists.MIN_DIRECTOR_TITLES} " +
+            "WHEN 'AC_' THEN ${CatalogLists.MIN_ACTOR_TITLES} WHEN 'PF_' THEN ${CatalogLists.MIN_PLATFORM_TITLES} ELSE 1 END",
+    )
     fun observeCounts(pid: Long, kind: String): Flow<List<CategoryCount>>
 
     @Query("DELETE FROM title_genre WHERE providerId = :pid")
@@ -207,8 +216,24 @@ interface GenreDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertNames(rows: List<CatNameEntity>)
 
-    @Query("SELECT * FROM cat_name")
-    fun observeNames(): kotlinx.coroutines.flow.Flow<List<CatNameEntity>>
+    /** Émet à chaque changement des noms ; la valeur ne sert qu'à relire [allNames]. */
+    @Query("SELECT COUNT(*) FROM cat_name")
+    fun observeNameChanges(): Flow<Int>
+
+    @Query("SELECT * FROM cat_name WHERE code > :after ORDER BY code LIMIT :limit")
+    suspend fun namesAfter(after: String, limit: Int): List<CatNameEntity>
+
+    /** Tous les noms, par pages : des dizaines de milliers de lignes ne tiennent pas en une seule lecture (voir [observeCounts]). */
+    suspend fun allNames(page: Int = 2_000): Map<String, String> {
+        val out = HashMap<String, String>()
+        var after = ""
+        while (true) {
+            val rows = namesAfter(after, page)
+            rows.forEach { out[it.code] = it.name }
+            if (rows.size < page) return out
+            after = rows.last().code
+        }
+    }
 
     @Query("DELETE FROM title_facet WHERE providerId = :pid")
     suspend fun deleteFacetsForProvider(pid: Long)

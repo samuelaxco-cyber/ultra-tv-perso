@@ -211,7 +211,7 @@ class UltraCategoriesTest {
         detector.runScan(1, "MOVIE", pauseMs = 0)
         assertTrue(codesOf("1").containsAll(setOf("SG_2344", "AC_6384", "PF_8", "AG_13", "PR_OSCAR", "ACTION")))
         assertTrue(codesOf("2").containsAll(setOf("SG_2344", "AC_6384", "AG_16")) && "PR_OSCAR" !in codesOf("2"))
-        assertEquals("Matrix - Saga", db.genreDao().observeNames().first().first { it.code == "SG_2344" }.name)
+        assertEquals("Matrix - Saga", db.genreDao().allNames()["SG_2344"])
 
         suspend fun ids(vararg codes: String): List<String> {
             val c = CatalogLists.combo(codes.toList())

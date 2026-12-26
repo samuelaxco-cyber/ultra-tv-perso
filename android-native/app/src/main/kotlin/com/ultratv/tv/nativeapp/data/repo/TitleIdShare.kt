@@ -93,7 +93,8 @@ class TitleIdShare(
                 null, is Outdated -> store.edit().putLong("at_$pid", now).remove("retry_at").apply()
                 else -> store.edit().putLong("retry_at", clock() + maxOf(RETRY_MS, (f as? Unavailable)?.retryAfterMs ?: 0L).coerceAtMost(MAX_RETRY_MS)).apply()
             }
-            if (received + sent + changed > 0) com.ultratv.tv.nativeapp.RemoteLog.info("ratings", "identifiants partagés : reçus=$received envoyés=$sent fiches=$changed")
+            val failed = failure?.takeIf { it !is Outdated }?.javaClass?.simpleName
+            if (received + sent + changed > 0 || failed != null) com.ultratv.tv.nativeapp.RemoteLog.info("ratings", "identifiants partagés : reçus=$received envoyés=$sent fiches=$changed" + (failed?.let { " échec=$it" } ?: ""))
             changed
         }
     }

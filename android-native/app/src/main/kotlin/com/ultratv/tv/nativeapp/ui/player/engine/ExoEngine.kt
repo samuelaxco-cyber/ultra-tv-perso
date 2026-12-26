@@ -82,6 +82,8 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     /** Voies CC (CEA-608/708) dont des données ont réellement été reçues : seules celles-ci sont proposées. */
     private val ccProbe = LiveCaptions.CcProbe()
 
+    private val television = com.ultratv.tv.nativeapp.ui.common.isTelevision(ctx)
+
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {
@@ -89,6 +91,13 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
                 Player.STATE_READY -> _events.tryEmit(EngineEvent.Ready)
                 Player.STATE_ENDED -> _events.tryEmit(EngineEvent.Ended)
             }
+        }
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) return
+            val resume = !released && DisplayModeGate.falseUnplug(reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY, television)
+            // Pause que personne n'a demandée (1 focus audio perdu, 3 sortie audio débranchée…) : toujours au journal.
+            com.ultratv.tv.nativeapp.RemoteLog.warn("play", "paused by system reason=$reason pos=${player.currentPosition} sinceSwitch=${System.currentTimeMillis() - DisplayModeGate.lastSwitchMs} resume=$resume")
+            if (resume) player.play()
         }
         override fun onRenderedFirstFrame() { firstFrameRendered = true; _events.tryEmit(EngineEvent.FirstFrame); applyFrameRate() }
         override fun onPlayerError(error: PlaybackException) {
@@ -633,7 +642,10 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         fun info(m: android.view.Display.Mode) = DisplayModeInfo(m.modeId, m.refreshRate, m.physicalWidth, m.physicalHeight)
         val id = FrameRatePolicy.chooseMode(fps, info(cur), display.supportedModes.map(::info)) ?: return
         val lp = act.window.attributes
-        if (lp.preferredDisplayModeId != id) { lp.preferredDisplayModeId = id; act.window.attributes = lp; DisplayModeGate.noteSwitch() }
+        if (lp.preferredDisplayModeId != id) {
+            lp.preferredDisplayModeId = id; act.window.attributes = lp; DisplayModeGate.noteSwitch()
+            com.ultratv.tv.nativeapp.RemoteLog.warn("play", "display mode switch fps=$fps from=${cur.refreshRate} to=${display.supportedModes.firstOrNull { it.modeId == id }?.refreshRate}")
+        }
     }
 
     @Volatile private var released = false

@@ -48,6 +48,24 @@ class GenreDetectionTest {
         assertEquals(0, detector.runScan(1, "MOVIE", pauseMs = 0))
     }
 
+    /** Des milliers d'acteurs d'un seul titre ne sont ni affichés ni lus ; mêmes seuils que l'affichage, exactement. */
+    @Test fun comptes_sansLesCategoriesTropPeuFournies() = runBlocking {
+        fun rows(code: String, n: Int) = (1..n).map { TitleGenreEntity(1, "MOVIE", "$it", code) }
+        val few = listOf("AC_1" to 3, "RE_1" to 2, "SG_1" to 1, "PF_1" to 4)
+        val enough = listOf("AC_2" to 4, "RE_2" to 3, "SG_2" to 2, "PF_2" to 5, "WESTERN" to 1)
+        db.genreDao().insertAll((few + enough).flatMap { (c, n) -> rows(c, n) })
+        val got = db.genreDao().observeCounts(1, "MOVIE").first()
+        assertEquals(enough.toMap<String?, Int>(), got.associate { it.categoryId to it.n })
+        assertEquals(got.size, com.ultratv.tv.nativeapp.data.repo.CatalogLists.sorted(got, { it.categoryId!! }, { it.n }).size)
+    }
+
+    @Test fun nomsDeCategories_lusParPages() = runBlocking {
+        db.genreDao().upsertNames((1..25).map { CatNameEntity("AC_$it", "Nom $it") })
+        assertEquals(25, db.genreDao().allNames(page = 10).size)
+        assertEquals(25, db.genreDao().allNames(page = 5).size)
+        assertEquals("Nom 7", db.genreDao().allNames(page = 1)["AC_7"])
+    }
+
     @Test fun genresTmdb_etRecalculIncrementalDuSeulTitreEnrichi() = runBlocking {
         db.movieDao().upsertAll(listOf(movie("1"), movie("2"), movie("3", "Drama")))
         detector.runScan(1, "MOVIE", pauseMs = 0)

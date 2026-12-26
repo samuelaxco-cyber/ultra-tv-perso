@@ -314,8 +314,8 @@ class CatalogGridViewModel @Inject constructor(
             if (p == null) flowOf(src to emptyList())
             else if (src == CategorySource.GENRES) {
                 // Noms des sagas, réalisateurs, acteurs et plateformes chargés avant les puces (genreName les lit en mémoire).
-                combine(genreDao.observeCounts(p, kindName).atMostEvery(1_000).snapshotWhile(syncing), genreDao.observeNames()) { cnt, names ->
-                    com.ultratv.tv.nativeapp.data.repo.CatalogNames.putAll(names.associate { it.code to it.name }); cnt
+                combine(genreDao.observeCounts(p, kindName).atMostEvery(1_000).snapshotWhile(syncing), genreDao.observeNameChanges().map { genreDao.allNames() }) { cnt, names ->
+                    com.ultratv.tv.nativeapp.data.repo.CatalogNames.putAll(names); cnt
                 }.map { cnt ->
                     val live = cnt.filter { it.n > 0 && it.categoryId != null }
                     src to com.ultratv.tv.nativeapp.data.repo.CatalogLists.sorted(live, { it.categoryId!! }, { it.n }).map { val id = it.categoryId!!; CategoryChip(id, id, it.n, isGenre = true) }

@@ -138,6 +138,8 @@ internal class EnginePlayer(
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        // Télécommande de la télé (HDMI-CEC), assistant, casque : au journal, sinon cette pause semble venir de nulle part.
+        com.ultratv.tv.nativeapp.RemoteLog.warn("play", "media session play=$playWhenReady")
         engine()?.let { if (playWhenReady) it.play() else it.pause() }
         return Futures.immediateVoidFuture()
     }

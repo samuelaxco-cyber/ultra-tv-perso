@@ -4,6 +4,22 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.71] — 2026-12-26 (Android) — La lecture ne s'arrête plus après deux secondes
+
+### Lecture
+- Sur la TV, avec l'option qui adapte la fréquence de l'écran à la vidéo, les films et les séries se mettaient en pause après environ deux secondes. Le changement de fréquence coupe la prise HDMI un instant et Android l'annonçait comme un casque débranché. La lecture continue maintenant toute seule.
+- Un vrai casque débranché, une pause voulue ou la télé éteinte mettent toujours la lecture en pause.
+- Les pauses décidées par le système sont maintenant notées au journal, avec leur raison.
+
+### Stabilité
+- L'appli pouvait se fermer à l'ouverture des Films ou des Séries pendant une mise à jour du catalogue : la liste des catégories lisait plus de 13 000 lignes, dont des milliers d'acteurs jamais affichés. Elle ne lit plus que les catégories affichées.
+- Un échange de titres reconnus qui échoue est maintenant noté au journal.
+
+### In English
+- On TV, movies and episodes no longer pause by themselves after about two seconds when the screen refresh rate is matched to the video.
+- Unplugging real headphones, pausing yourself or turning the TV off still pauses playback.
+- Fixed a crash that could happen when opening Movies or Series while the catalogue was being updated.
+
 ## [1.5.70] — 2026-12-23 (Android, serveur) — TV et téléphone vraiment pareils : classement et catégories
 
 ### Catégories

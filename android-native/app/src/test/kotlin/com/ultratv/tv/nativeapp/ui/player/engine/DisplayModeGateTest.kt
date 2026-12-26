@@ -28,4 +28,13 @@ class DisplayModeSettleTest {
         assertTrue(DisplayModeGate.settling(1_000 + DisplayModeGate.SETTLE_MS - 1))
         assertFalse(DisplayModeGate.settling(1_000 + DisplayModeGate.SETTLE_MS))
     }
+
+    @Test fun `prise HDMI coupée par notre bascule, la lecture continue`() {
+        DisplayModeGate.noteSwitch(1_000)
+        assertTrue(DisplayModeGate.falseUnplug(becomingNoisy = true, television = true, nowMs = 1_200))
+        // Pause voulue, téléphone (vrai casque) ou télé éteinte plus tard : la pause reste.
+        assertFalse(DisplayModeGate.falseUnplug(becomingNoisy = false, television = true, nowMs = 1_200))
+        assertFalse(DisplayModeGate.falseUnplug(becomingNoisy = true, television = false, nowMs = 1_200))
+        assertFalse(DisplayModeGate.falseUnplug(becomingNoisy = true, television = true, nowMs = 1_000 + DisplayModeGate.SETTLE_MS))
+    }
 }
