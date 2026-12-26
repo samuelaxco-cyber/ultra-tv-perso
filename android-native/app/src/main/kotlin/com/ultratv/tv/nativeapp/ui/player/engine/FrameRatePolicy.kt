@@ -122,6 +122,14 @@ object DisplayModeGate {
     fun falseUnplug(becomingNoisy: Boolean, television: Boolean, nowMs: Long = System.currentTimeMillis()) =
         becomingNoisy && television && settling(nowMs)
 
+    /**
+     * Même coupure, deuxième signal : Fire OS envoie AUSSI une commande « pause » à la session média, ~50 ms après l'annonce
+     * de débranchement (télémétrie du 26 déc. 2026). La télécommande et ses touches passent par la fenêtre, pas par ici :
+     * une pause voulue pendant ces quelques secondes marche donc toujours.
+     */
+    fun falseSessionPause(playWhenReady: Boolean, television: Boolean, nowMs: Long = System.currentTimeMillis()) =
+        !playWhenReady && television && settling(nowMs)
+
     private val listeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
 
     fun addListener(l: () -> Unit) { listeners += l }

@@ -18,6 +18,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.ultratv.tv.nativeapp.ui.player.engine.DisplayModeGate
 import com.ultratv.tv.nativeapp.ui.player.engine.Phase
 import com.ultratv.tv.nativeapp.ui.player.engine.PlayerEngine
 
@@ -55,7 +56,7 @@ class PlayerMediaSession private constructor(
 
         /** Crée la session ; null si le système la refuse (jamais d'exception : le lecteur ne doit pas en dépendre). */
         fun create(ctx: Context, engine: () -> PlayerEngine?, phase: () -> Phase): PlayerMediaSession? = runCatching {
-            val player = EnginePlayer(engine, phase)
+            val player = EnginePlayer(engine, phase, com.ultratv.tv.nativeapp.ui.common.isTelevision(ctx))
             val skipper = SkipHolder()
             val builder = MediaSession.Builder(ctx, player).setId("ultratv-player-${counter++}").setCallback(skipper)
             ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
@@ -96,6 +97,7 @@ internal class SkipHolder : MediaSession.Callback {
 internal class EnginePlayer(
     private val engine: () -> PlayerEngine?,
     private val phase: () -> Phase,
+    private val television: Boolean = false,
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
     private var now = NowPlaying(title = "")
 
@@ -139,7 +141,9 @@ internal class EnginePlayer(
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         // Télécommande de la télé (HDMI-CEC), assistant, casque : au journal, sinon cette pause semble venir de nulle part.
-        com.ultratv.tv.nativeapp.RemoteLog.warn("play", "media session play=$playWhenReady")
+        val ignored = DisplayModeGate.falseSessionPause(playWhenReady, television)
+        com.ultratv.tv.nativeapp.RemoteLog.warn("play", "media session play=$playWhenReady ignored=$ignored sinceSwitch=${System.currentTimeMillis() - DisplayModeGate.lastSwitchMs}")
+        if (ignored) return Futures.immediateVoidFuture()
         engine()?.let { if (playWhenReady) it.play() else it.pause() }
         return Futures.immediateVoidFuture()
     }

@@ -4,6 +4,16 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.72] — 2026-12-26 (Android) — Pause après deux secondes : le deuxième signal aussi
+
+### Lecture
+- Sur Fire TV, les films et les séries se mettaient encore en pause au début. Quand l'écran change de fréquence, Fire OS envoie deux signaux de pause : l'annonce d'un débranchement, corrigée dans la 1.5.71, puis une commande de pause à part. Les deux sont maintenant ignorés pendant les 8 secondes qui suivent ce changement.
+- Une pause faite avec la télécommande marche toujours, même pendant ces 8 secondes.
+
+### In English
+- On Fire TV, movies and episodes could still pause at the start: the system sends a second, separate pause command when the screen refresh rate changes. It is now ignored too.
+- Pausing with the remote still works at any time.
+
 ## [1.5.71] — 2026-12-26 (Android) — La lecture ne s'arrête plus après deux secondes
 
 ### Lecture
