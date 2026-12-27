@@ -71,7 +71,7 @@ fun DiagnosticScreen(panes: SettingsPanesViewModel = hiltViewModel()) {
             Card(Modifier.weight(1f), D.autoSettings, if (manualAny) D.manualOverride else D.activeBadge, Ux.Accent, listOf(
                 D.playerRow to "${if (p.playerEngine == "vlc") "VLC" else "ExoPlayer"} · ${if (p.decoderMode == "sw") D.software else D.hardware}".lowercase().replaceFirstChar { it.uppercase() },
                 D.bufferRow to a.bufferPreset.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() },
-                D.maxQuality to "${a.maxVideoHeight}p",
+                D.maxQuality to maxHeightLabel(D, p.maxHeight, a.maxVideoHeight),   // plafond réellement appliqué : le choix de l'utilisateur passe avant
                 D.animations to when (a.uiEffects) { UiEffects.FULL -> D.full; UiEffects.REDUCED -> D.reduced; UiEffects.NONE -> D.none },
                 D.guideKept to "−${a.epgBackHours} h / +${a.epgForwardHours} h",
             ))
