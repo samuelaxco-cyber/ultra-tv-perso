@@ -519,8 +519,18 @@ internal fun heroSwipeStep(dx: Float, rtl: Boolean, threshold: Float): Int? {
     return if (rtl) -forward else forward
 }
 
-/** Les notes combinées attendent que l'accueil soit affiché et utilisable. */
-const val RATINGS_START_MS = 60_000L
+/** Les notes combinées attendent que l'accueil soit affiché et utilisable (60 s : une visite courte ne les relisait jamais). */
+const val RATINGS_START_MS = 20_000L
+/** Retour sur un accueil déjà construit : juste le temps que l'écran s'affiche. */
+const val RATINGS_BACK_MS = 2_000L
+/** Accueil laissé affiché : nouvel essai régulier (la réception elle-même est limitée à une par heure). */
+const val RATINGS_EVERY_MS = 15 * 60_000L
+
+/** Tant que l'accueil est visible : [step] peu après son affichage, puis régulièrement. L'appelant annule en quittant l'écran. */
+internal suspend fun whileHomeVisible(alreadyOpen: Boolean, step: suspend () -> Unit) {
+    kotlinx.coroutines.delay(if (alreadyOpen) RATINGS_BACK_MS else RATINGS_START_MS)
+    while (true) { step(); kotlinx.coroutines.delay(RATINGS_EVERY_MS) }
+}
 
 /** Genres des rangées « Famille » : calculés encore un peu plus tard, pour ne pas s'ajouter au départ des notes. */
 const val GENRES_START_MS = 30_000L

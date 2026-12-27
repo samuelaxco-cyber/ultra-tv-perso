@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -194,6 +195,8 @@ fun HomeScreen(
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
+    // Classements par notes (et Trakt) : relus au retour sur l'accueil, puis régulièrement tant qu'il est à l'écran.
+    LaunchedEffect(lifecycleOwner, vm) { lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.keepFresh() } }
     // Disposition des rangées (MÊME préférence que Réglages › Affichage › Rangées de l'accueil) : menu d'une rangée.
     val appVm: com.ultratv.tv.nativeapp.ui.AppViewModel = hiltViewModel()
     val appPrefs by appVm.prefs.collectAsStateWithLifecycle()

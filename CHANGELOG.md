@@ -4,6 +4,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.82] — 2026-12-27 (Android) — Classements par notes tenus à jour
+
+- Classements par notes : les nouvelles notes sont reprises peu après le lancement, à chaque retour sur l'accueil, puis régulièrement tant qu'il est affiché. Avant, une appli laissée ouverte ou ouverte brièvement pouvait garder un ancien classement.
+
+### In English
+- Rating-based rankings: new ratings are picked up shortly after launch, whenever you return to the home screen, and regularly while it is displayed. Previously, an app left open or opened briefly could keep an old ranking.
+
 ## [1.5.81] — 2026-12-27 (Android) — Image figée corrigée, direct plus simple, films de la semaine à l'accueil
 
 - Direct : régler le décalage du son ne fige plus l'image, quelle que soit la valeur. Le réglage va maintenant de −5 à +15 secondes ; les valeurs retenues par chaîne en 1.5.80 sont remises à zéro.

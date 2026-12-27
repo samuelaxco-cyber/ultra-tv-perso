@@ -270,6 +270,17 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { pid.collect { refreshTrakt() } }
     }
 
+    private val openedAt = android.os.SystemClock.elapsedRealtime()
+
+    /**
+     * Accueil visible : classements tenus à jour. Avant, les nouvelles notes n'étaient demandées qu'au lancement et après une
+     * synchro : une appli laissée ouverte ou seulement rouverte gardait le classement de la veille.
+     */
+    suspend fun keepFresh() = whileHomeVisible(android.os.SystemClock.elapsedRealtime() - openedAt >= RATINGS_START_MS) {
+        if (!syncing.first()) pid.first()?.let { ranking.ensure(it) }
+        refreshTrakt()
+    }
+
     /** Appelé aussi au retour au premier plan : la bibliothèque n'est relue qu'au bout d'une minute. */
     fun refreshTrakt() {
         viewModelScope.launch {

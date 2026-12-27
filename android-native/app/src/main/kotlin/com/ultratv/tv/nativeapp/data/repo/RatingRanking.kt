@@ -152,7 +152,11 @@ class RatingRanking(
         var after: String? = null; var serverNow = 0L; var received = 0; var changed = 0
         do {
             val page = client.known(since, after)
-            if (page == null) { shareRetryAt = now + SHARE_RETRY_MS; return@withLock changed }
+            if (page == null) {
+                shareRetryAt = now + SHARE_RETRY_MS
+                com.ultratv.tv.nativeapp.RemoteLog.info("ratings", "notes partagées : échec, reçues=$received complet=$full")
+                return@withLock changed
+            }
             if (serverNow == 0L) serverNow = page.now
             for ((kind, ratings) in page.ratings) {
                 received += ratings.size
@@ -166,7 +170,7 @@ class RatingRanking(
         } while (next != null)
         // Une minute de marge : une note écrite pendant la lecture n'est jamais oubliée.
         store.edit().putString("shared_$pid", "$now:${if (full) now else fullAt}:${(serverNow - 60_000L).coerceAtLeast(0L)}").apply()
-        if (full || changed > 0) com.ultratv.tv.nativeapp.RemoteLog.info("ratings", "notes partagées : reçues=$received changées=$changed complet=$full")
+        if (full || received > 0) com.ultratv.tv.nativeapp.RemoteLog.info("ratings", "notes partagées : reçues=$received changées=$changed complet=$full")
         changed
     }
 
