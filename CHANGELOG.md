@@ -4,6 +4,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.79] — 2026-12-27 (Android) — Diagnostic : la vraie qualité maximale
+
+- L'écran Diagnostic affiche la qualité maximale réellement appliquée. Il montrait le calcul automatique (720p sur le Fire Stick 4K) même quand 4K était choisie ; la lecture, elle, respectait déjà ce choix.
+
+### In English
+- The Diagnostics screen now shows the maximum quality actually applied. It displayed the automatic value (720p on the Fire Stick 4K) even when 4K was selected; playback already followed that choice.
+
 ## [1.5.78] — 2026-12-27 (Android) — Son décalé recalé automatiquement
 
 - Direct : quand le fournisseur envoie le son de 5 secondes à 2 minutes trop tôt par rapport à l'image, l'appli mesure l'écart à l'ouverture et recale le son toute seule, sans réglage. Un petit écart peut rester ; le réglage du décalage du son permet de l'affiner.
