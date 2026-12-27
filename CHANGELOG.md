@@ -4,6 +4,19 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.85] — 2026-12-27 (Android) — Hockey : les bonnes chaînes ; Guide : retour à la même place
+
+- Hockey (LNH) : les chaînes proposées pour un match sont trouvées en cherchant les deux équipes dans le nom des chaînes, le titre et la description des programmes à l'heure du match. Une chaîne n'est plus proposée seulement parce qu'elle diffuse du hockey. Si rien ne correspond, l'application le dit.
+- Hockey : « Chaînes possibles » ne montre plus que les chaînes où une des deux équipes est clairement nommée.
+- Guide TV : après avoir ouvert un programme, Retour ramène au même programme de la même chaîne. Pareil en revenant du menu de gauche ou du lecteur.
+- Sport : moins de calculs répétés à l'affichage.
+
+### In English
+- Hockey (NHL): channels suggested for a game are now found by looking for both teams in channel names, programme titles and descriptions at game time. A channel is no longer suggested just because it airs hockey. If nothing matches, the app says so.
+- Hockey: "Possible channels" only lists channels where one of the two teams is clearly named.
+- TV Guide: after opening a programme, Back returns to the same programme on the same channel. Same when coming back from the left menu or the player.
+- Sports: fewer repeated computations on screen.
+
 ## [1.5.84] — 2026-12-27 (Android) — Voix plus fortes : aussi quand le canal central est vide
 
 - Voix plus fortes, films en 5.1 ou 7.1 : quand le canal central est presque vide (certains doublages), la voix est maintenant cherchée à gauche et à droite et montée. Avant, elle baissait avec le reste du son. L'ajustement prend quelques secondes.

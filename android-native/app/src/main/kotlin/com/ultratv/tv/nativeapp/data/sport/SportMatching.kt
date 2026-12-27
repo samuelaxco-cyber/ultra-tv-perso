@@ -225,7 +225,14 @@ object SportMatching {
     }
 
     /** Forme canonique d'un nom d'équipe (alias courants, statuts de clubs et accents ignorés) ; vide si rien d'exploitable. */
-    fun canonTeam(raw: String): String = teamNorm(raw).let { aliases[it] ?: it }
+    fun canonTeam(raw: String): String = canon[raw] ?: teamNorm(raw).let { aliases[it] ?: it }.also {
+        if (canon.size >= CANON_MAX) canon.clear()
+        canon[raw] = it
+    }
+
+    /** Noms déjà normalisés : la normalisation répétée figeait l'écran Sport sur Fire TV. Borné, sûr entre fils. */
+    private val canon = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private const val CANON_MAX = 2048
 
     private val competitions: List<Pair<String, List<String>>> by lazy {
         COMP_SRC.map { (k, ps) -> k to ps.map { " ${SportDetector.fold(it)} " } }

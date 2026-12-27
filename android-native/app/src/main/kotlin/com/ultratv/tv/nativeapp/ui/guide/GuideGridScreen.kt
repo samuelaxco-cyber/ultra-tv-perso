@@ -173,6 +173,13 @@ fun guideWindowStart(nowMs: Long, dayOffset: Int): Long {
 internal fun guideEntryWindow(current: Long, nowMs: Long): Long =
     if (nowMs >= current && nowMs < current + GUIDE_WINDOW_MS) current else guideWindowStart(nowMs, 0)
 
+/** Case quittée pour le lecteur : chaîne, début du programme, fenêtre et jour affichés. */
+internal data class GuideReturn(val channelId: Long, val progStart: Long, val windowStart: Long, val day: Int) {
+    /** La même case à l'heure [nowMs] : une fenêtre du jour entièrement passée entre-temps revient à maintenant. */
+    fun at(nowMs: Long): GuideReturn =
+        if (day != 0 || nowMs < windowStart + GUIDE_WINDOW_MS) this else copy(windowStart = guideWindowStart(nowMs, 0))
+}
+
 /**
  * Case d'une ligne qui reçoit le focus à l'entrée de la grille : le programme EN COURS s'il est affiché, sinon la première
  * case affichée ([firstShown]) — jamais un programme terminé quand celui qui passe est dans la fenêtre.
@@ -325,6 +332,18 @@ class GuideGridViewModel @Inject constructor(
     /** Entrée dans l'écran (jour : aujourd'hui) : une fenêtre restée d'une visite précédente qui ne contient plus l'heure actuelle repart de maintenant. */
     fun enterToday(nowMs: Long) { _windowStart.value = guideEntryWindow(_windowStart.value, nowMs) }
 
+    /** Case quittée pour une lecture lancée depuis le Guide : le retour du lecteur y revient, une seule fois. */
+    private var leftFrom: GuideReturn? = null
+    internal fun leaveFrom(r: GuideReturn?) { leftFrom = r }
+
+    /** Entrée dans l'écran : la case quittée (fenêtre et jour rétablis s'ils sont encore valables), sinon aujourd'hui, maintenant. */
+    internal fun enter(nowMs: Long): GuideReturn? {
+        val r = leftFrom?.at(nowMs)
+        leftFrom = null
+        if (r != null) _windowStart.value = r.windowStart else enterToday(nowMs)
+        return r
+    }
+
     // ── Groupe de chaînes (mêmes groupes que la colonne de gauche du Direct) ──
     private val syncing = syncBus.status.map { it != null }.distinctUntilChanged()
 
@@ -467,9 +486,10 @@ fun GuideGridScreen(onPlayChannel: (ChannelEntity) -> Unit, onPlayUrl: (url: Str
     val readyWindow = vm.readyWindow.collectAsState()
     // Le jour repart à « aujourd'hui » à chaque entrée (état non sauvegardé) : la fenêtre aussi, AVANT la première lecture
     // (le modèle de vue gardé par le menu latéral rendait la fenêtre de la visite précédente, 20:30 à 23:54).
-    remember(vm) { vm.enterToday(System.currentTimeMillis()); true }
+    // Exception : le retour d'une lecture lancée d'ici rend la case quittée.
+    val back = remember(vm) { vm.enter(System.currentTimeMillis()) }
     val windowStart by vm.windowStart.collectAsState()
-    var day by remember { mutableStateOf(0) }
+    var day by remember { mutableStateOf(back?.day ?: 0) }
     val firstDay by vm.firstDay.collectAsState()
     // Archive plus courte (autre source) : un jour qui n'est plus proposé ramène à aujourd'hui.
     LaunchedEffect(firstDay) {
@@ -502,7 +522,10 @@ fun GuideGridScreen(onPlayChannel: (ChannelEntity) -> Unit, onPlayUrl: (url: Str
     val railMenu = com.ultratv.tv.nativeapp.ui.components.LocalRailMenu.current
 
     // Lecture et enregistrement hissés : partagés par le dialogue du programme et par les boutons du panneau du haut.
+    val selected = remember { mutableStateOf<Pair<ChannelEntity, EpgEntity>?>(null) }
+    val leave = { vm.leaveFrom(selected.value?.let { (c, p) -> GuideReturn(c.id, p.startMs, vm.windowStart.value, day) }) }
     val watchLive: (ChannelEntity) -> Unit = { ch ->
+        leave()
         shared?.stopPreview()   // connexion unique : l'aperçu se ferme avant que le lecteur n'ouvre le flux
         // Lecture et enregistrement se partagent la connexion : on prévient avant de la prendre.
         if (ConnectionPolicy.onPlayRequested(recordingRunning, vm.maxConnections(ch.providerId)) != ConnectionWarning.NONE) Toaster.show(D.recConnectionBusy)
@@ -551,6 +574,7 @@ fun GuideGridScreen(onPlayChannel: (ChannelEntity) -> Unit, onPlayUrl: (url: Str
         readFor = { id -> programmesState.value.containsKey(id) },
         onStartEdge = { railMenu?.open() },
         instantScroll = GuideDebug.instantScroll,
+        focusedProg = selected, back = back,
     )
     if (previewChoice && pvm != null) com.ultratv.tv.nativeapp.ui.design.ChoiceDialog(
         lp.row, listOf("auto" to lp.autoLowRam, "on" to lp.on, "off" to lp.off), pv.mode,
@@ -565,7 +589,7 @@ fun GuideGridScreen(onPlayChannel: (ChannelEntity) -> Unit, onPlayUrl: (url: Str
         val replayUrl = remember(ch.id, pr.id) { vm.replayUrl(ch, pr) }
         ProgramActionsDialog(
             channel = ch, prog = pr, state = programActionState(pr, replayUrl, nowMs), D = D, recordingRunning = recordingRunning,
-            onReplay = { actionTarget = null; shared?.stopPreview(); replayUrl?.let { vm.armReplay(ch, pr); onPlayUrl(it, pr.title) } },
+            onReplay = { actionTarget = null; leave(); shared?.stopPreview(); replayUrl?.let { vm.armReplay(ch, pr); onPlayUrl(it, pr.title) } },
             onWatch = { actionTarget = null; watchLive(ch) },
             onRemind = { actionTarget = null; vm.addReminder(ch, pr); askNotifications(); Toaster.ok(D.remindSet) },
             onRecord = { series -> actionTarget = null; recordProgramme(ch, pr, series) },
@@ -885,6 +909,9 @@ internal class GuideFocusPlan {
         try { runCatching { target.requestFocus() } } finally { entering = false }
     }
 
+    /** Case qui a eu le focus en dernier : une fenêtre qui se ferme ou le menu latéral y ramène (voir l'entrée de la grille). */
+    var lastCell: FocusRequester? = null
+
     fun clear() { progStart = Long.MIN_VALUE; atMs = Long.MIN_VALUE; channelId = -1L }
 
     /** Indice, dans la ligne [channelId], de la case qui doit prendre le focus (-1 : aucune). [slots] : cases affichées (null = hors fenêtre). */
@@ -1039,6 +1066,7 @@ private fun GuideCell(
         androidx.compose.runtime.withFrameNanos { }
         if (stillTarget.value && plan.channelId == channelId) { plan.clear(); plan.take(taker) }
     }
+    val own = remember { FocusRequester() }
     FocusSurface(
         onClick = { onSelect(p) },
         // Lu au moment de l'appui long : la lambda ne capture pas l'heure (elle changerait à chaque minute).
@@ -1047,7 +1075,7 @@ private fun GuideCell(
         bg = if (isNow) Ux.NowTint else Ux.Card,
         ringWidth = 0.dp, focusedScale = 1f,
         // Sélection écrite PENDANT le passage du focus (même image que les cases) : un LaunchedEffect la décalait d'une image.
-        modifier = Modifier.onFocusChanged { if (it.isFocused) onFocusProg(p) }
+        modifier = Modifier.focusRequester(own).onFocusChanged { if (it.isFocused) { plan.lastCell = own; onFocusProg(p) } }
             .then(GuideSlotElement(p.startMs, p.endMs, window, gridW, probe))
             .then(if (taker != null) Modifier.focusRequester(taker) else Modifier)
             .then(if (isFirst) firstModifier else Modifier),
@@ -1101,6 +1129,10 @@ internal fun GuideTvContent(
     modifier: Modifier = Modifier,
     /** Réglage d'aperçu (« Aperçu : Activé ») dans la rangée des jours ; null : pas de réglage (aucun aperçu vidéo possible). */
     previewLabel: String? = null,
+    /** Dernière case focalisée (chaîne et programme), écrite par la grille. */
+    focusedProg: androidx.compose.runtime.MutableState<Pair<ChannelEntity, EpgEntity>?> = remember { mutableStateOf(null) },
+    /** Case à retrouver au retour du lecteur (null : entrée normale). */
+    back: GuideReturn? = null,
     onPreviewSetting: () -> Unit = {},
     /** Instant « maintenant » des cases de la grille (injectable pour un rendu de test figé). */
     nowProvider: () -> Long = { System.currentTimeMillis() },
@@ -1123,7 +1155,6 @@ internal fun GuideTvContent(
     var inGrid by remember { mutableStateOf(false) }
     // Programme focalisé : lu SEULEMENT par le panneau du haut et l'aperçu — lu ici, chaque déplacement recomposait
     // tout l'écran et ses lignes.
-    val focusedProg = remember { mutableStateOf<Pair<ChannelEntity, EpgEntity>?>(null) }
     // Cible de focus d'une grille qui change sous le doigt (bord de fenêtre, changement de jour) : voir [GuideFocusPlan].
     val plan = remember { GuideFocusPlan() }
     // Dernier instant visé par ⏪ ⏩ (chaîne, instant) : voir le traitement de ces touches.
@@ -1283,7 +1314,8 @@ internal fun GuideTvContent(
                 return@Column
             }
 
-            val state = rememberLazyListState()
+            // Retour du lecteur : la ligne de la chaîne quittée est affichée d'emblée (la position sauvegardée, si elle existe, l'emporte).
+            val state = rememberLazyListState(remember { back?.let { b -> (0 until channelCount).firstOrNull { peekAt(it)?.id == b.channelId } } ?: 0 })
             LaunchedEffect(state, channelCount) {
                 // Identifiants visibles (peek en O(1), pas de copie de toute la liste ; suit aussi l'arrivée des données), plus
                 // 2 lignes avant et 3 après : la ligne qui entre à l'écran a déjà ses programmes (sinon le focus ne pouvait pas
@@ -1305,8 +1337,17 @@ internal fun GuideTvContent(
             val progsNow = androidx.compose.runtime.rememberUpdatedState(progsFor)
             val loadedNow = androidx.compose.runtime.rememberUpdatedState(loadedFor)
             val hasCell = { id: Long -> progsNow.value(id).any { slotFor(it.startMs, it.endMs, windowNow.value) != null } }
+            // Au retour du lecteur, tant qu'aucune touche n'a été pressée : la ligne de la chaîne quittée passe avant la première.
+            val backRow = { back?.channelId?.takeIf { id -> keyCount[0] == 0 && state.layoutInfo.visibleItemsInfo.any { peekAt(it.index)?.id == id } } }
             val entryTarget: () -> FocusRequester? = {
-                state.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { info -> peekAt(info.index)?.takeIf { hasCell(it.id) }?.let { rowEntry[it.id] } }
+                backRow()?.takeIf { hasCell(it) }?.let { rowEntry[it] } ?: state.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { info -> peekAt(info.index)?.takeIf { hasCell(it.id) }?.let { rowEntry[it.id] } }
+            }
+            // Dernière case focalisée, si elle est encore affichée.
+            val leftCell: () -> FocusRequester? = {
+                focusedProg.value?.takeIf { (ch, p) ->
+                    gridFocusKind[0] == FOCUS_CELL && slotFor(p.startMs, p.endMs, windowNow.value) != null &&
+                        state.layoutInfo.visibleItemsInfo.any { peekAt(it.index)?.id == ch.id } && progsNow.value(ch.id).any { it.startMs == p.startMs }
+                }?.let { plan.lastCell }
             }
             // Aucune case dans aucune ligne visible, programmes lus : un message et des actions, jamais une grille muette.
             val windowEmpty by remember {
@@ -1384,12 +1425,20 @@ internal fun GuideTvContent(
             // jamais quand l'utilisateur a déjà pressé une touche sur cet écran ni quand la grille a déjà le focus.
             val initialDone = remember { BooleanArray(1) }
             val entryReady by remember {
-                androidx.compose.runtime.derivedStateOf { if (initialDone[0]) true else windowEmpty || state.layoutInfo.visibleItemsInfo.any { info -> peekAt(info.index)?.let { hasCell(it.id) } == true } }
+                androidx.compose.runtime.derivedStateOf { if (initialDone[0]) true else if (backRow()?.let { !loadedNow.value(it) } == true) false else windowEmpty || state.layoutInfo.visibleItemsInfo.any { info -> peekAt(info.index)?.let { hasCell(it.id) } == true } }
             }
             RequestInitialFocus(
                 emptyAction, hasFocus = { if (inGrid || userActed()) initialDone[0] = true; initialDone[0] }, key = entryReady,
                 target = { entryTarget() ?: emptyAction },
             )
+            // Puis le programme quitté lui-même (l'entrée d'une ligne est son programme en cours).
+            if (back != null) LaunchedEffect(Unit) {
+                // Les programmes peuvent tarder : attendu sans limite, mais une touche pressée entre-temps annule.
+                val cur = snapshotFlow { focusedProg.value?.takeIf { inGrid } }.first { it != null }
+                androidx.compose.runtime.withFrameNanos { }
+                if (keyCount[0] > 0 || cur?.first?.id != back.channelId || cur.second.startMs == back.progStart) return@LaunchedEffect
+                plan.clear(); plan.channelId = back.channelId; plan.progStart = back.progStart; planTick.intValue++
+            }
             BoxWithConstraints(
                 Modifier.fillMaxWidth().weight(1f)
                     .onFocusChanged {
@@ -1408,7 +1457,12 @@ internal fun GuideTvContent(
                     .focusProperties {
                         // Cible de focus en cours de prise (voir [GuideFocusPlan.take]), ou aucune ligne visible avec une case :
                         // entrée par défaut de Compose (case la plus proche dans la direction, ou action du message).
-                        enter = { if (plan.entering) FocusRequester.Default else entryTarget() ?: FocusRequester.Default }
+                        // Focus RENDU à la grille (fenêtre d'un programme fermée, retour du menu latéral), et non ▼ depuis les jours : la case
+                        // quittée. Il allait sur la première ligne visible, donc sur une autre chaîne.
+                        enter = { dir ->
+                            if (plan.entering) FocusRequester.Default
+                            else (if (dir != FocusDirection.Down && dir != FocusDirection.Up) leftCell() else null) ?: entryTarget() ?: FocusRequester.Default
+                        }
                         // ◀ / ▶ ne sortent jamais de la grille : au bord, ils font défiler le temps (ou butent au bout des données).
                         // ◀ en gauche-à-droite sautait sinon sur les pastilles des jours (au-dessus à gauche) au lieu de reculer.
                         exit = { dir -> if (dir == FocusDirection.Right || dir == FocusDirection.Left) FocusRequester.Cancel else FocusRequester.Default }

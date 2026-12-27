@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,7 +49,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ultratv.tv.nativeapp.ui.design.Text
 import com.ultratv.tv.nativeapp.data.db.ChannelEntity
+import com.ultratv.tv.nativeapp.data.db.EpgEntity
 import com.ultratv.tv.nativeapp.data.recording.ScheduleResult
+import com.ultratv.tv.nativeapp.data.sport.HockeyChannels
 import com.ultratv.tv.nativeapp.data.sport.LeagueChannels
 import com.ultratv.tv.nativeapp.data.sport.SportDay
 import com.ultratv.tv.nativeapp.data.sport.SportEntry
@@ -199,18 +202,36 @@ fun SportScreen(
         // Feuille de match (plein écran) : OK sur un match du direct ou de « À venir ».
         sheet?.let { s ->
             val live = lg.matches.firstOrNull { it.id == s.match.id } ?: lg.liveAll.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.id == s.match.id } } ?: s.match
-            val confirmed = remember(live, st.entries, s.channels) {
+            val known = remember(live, st.entries, s.channels) {
                 com.ultratv.tv.nativeapp.data.sport.SportMatching.orderChannels(
                     (s.channels + LeagueChannels.channelsFor(live, st.entries)).distinctBy { it.channel.id },
                 )
             }
             val isNhl = s.programme == null && (s.league.equals("nhl", true) || live.id.startsWith("es-nhl-") || (!all && lg.selected == "nhl") || lg.liveAll["nhl"].orEmpty().any { it.id == live.id })
-            val suggestions = remember(live, st.entries, st.allSportChannels, confirmed, isNhl) {
-                if (isNhl) com.ultratv.tv.nativeapp.data.sport.HockeySuggestions.channels(live, st.entries, st.allSportChannels, confirmed.map { it.channel.id }.toSet()) else emptyList()
+            // Lecture de la base hors composition ; le résultat porte l'identifiant du match pour ne pas servir à un autre.
+            val logged = remember(live.id) { booleanArrayOf(false) }
+            val found by produceState<Pair<String, HockeyChannels>?>(null, live.id, live.startMs, live.state, isNhl, st.entries) {
+                value = if (!isNhl) null else {
+                    val r = vm.hockeyChannels(live)
+                    if (!logged[0]) { logged[0] = true; vm.logHockey(live, r) }
+                    live.id to r
+                }
+            }
+            val hockey = found?.takeIf { isNhl && it.first == live.id }?.second
+            val confirmed = remember(known, hockey) {
+                val seen = known.map { it.channel.id }.toSet()
+                known + hockey?.confirmed.orEmpty().filter { it.id !in seen }.map { c ->
+                    val start = live.startMs ?: 0L
+                    SportEntry(c, EpgEntity(channelId = c.id, title = live.title, description = null, startMs = start, endMs = start + 3 * 3_600_000L), true, true)
+                }
+            }
+            val suggestions = remember(confirmed, hockey) {
+                val seen = confirmed.map { it.channel.id }.toSet()
+                hockey?.possible.orEmpty().filter { it.id !in seen }
             }
             MatchSheetScreen(
                 D, live, s.sheet, s.loading, lg.noSpoiler, s.match.id in lg.revealed,
-                channels = confirmed, suggestions = suggestions,
+                channels = confirmed, suggestions = suggestions, searching = isNhl && hockey == null,
                 league = s.league, programme = s.programme,
                 onReveal = { lvm.reveal(s.match.id) }, onPlay = { c -> lvm.closeMatch(); play(c) }, onClose = lvm::closeMatch,
             )

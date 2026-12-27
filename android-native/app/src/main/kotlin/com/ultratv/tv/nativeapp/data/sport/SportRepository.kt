@@ -42,6 +42,63 @@ class SportRepository @Inject constructor(
     /** À appeler quand une synchro (chaînes ou guide) se termine : les détections et les programmes sont relus. */
     fun invalidate() { epoch++ }
 
+    private class HockeyKey(val pid: Long, val id: String, val startMs: Long, val home: String?, val away: String?, val epoch: Int) {
+        private val all = listOf(pid, id, startMs, home, away, epoch)
+        override fun equals(other: Any?) = other is HockeyKey && other.all == all
+        override fun hashCode() = all.hashCode()
+    }
+
+    private val hockeyCache = object : LinkedHashMap<HockeyKey, Pair<Long, HockeyChannels>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<HockeyKey, Pair<Long, HockeyChannels>>?) = size > 8
+    }
+
+    /**
+     * Chaînes d'un match de la LNH : lues dans toute la source (noms de chaînes, titres et descriptions du guide à
+     * l'heure du match), puis triées par [HockeySuggestions]. Gardées [CACHE_MS].
+     */
+    suspend fun hockeyChannels(pid: Long, m: LeagueMatch): HockeyChannels = withContext(Dispatchers.IO) {
+        val start = m.startMs
+        val home = NhlTeams.find(m.home)
+        val away = NhlTeams.find(m.away)
+        if (m.state == MatchState.POST || start == null || home == null || away == null) return@withContext HockeyChannels()
+        val key = HockeyKey(pid, m.id, start, m.home, m.away, epoch)
+        val now = System.currentTimeMillis()
+        synchronized(hockeyCache) { hockeyCache[key] }?.let { (at, r) -> if (now - at in 0 until CACHE_MS) return@withContext r }
+
+        val nicks = (home.nicknames + away.nicknames).map(::likeOf).distinct()
+        // « St. Louis », « Saint-Louis », « St Louis » : un seul motif.
+        val words = (nicks + (home.cities + away.cities).map { if (it.endsWith("Louis")) "%Louis%" else likeOf(it) }).distinct()
+        val sigles = listOf("*${home.abbr}*", "*${away.abbr}*")
+        val time = listOf<Any?>(start + HockeySuggestions.MIN_COVER, start + HockeySuggestions.START_SLACK)
+
+        val nameSql = "SELECT * FROM channel WHERE providerId = ? AND junk = 0 AND isSeparator = 0 AND ${com.ultratv.tv.nativeapp.data.db.Hid.T} AND (" +
+            words.joinToString(" OR ") { "name LIKE ?" } + " OR (name GLOB ? AND name GLOB ?)) LIMIT $MAX_HOCKEY_NAMES"
+        val named = channelDao.channelsRaw(SimpleSQLiteQuery(nameSql, (listOf<Any?>(pid) + words + sigles).toTypedArray()))
+
+        // Les titres qui portent un surnom passent devant si la borne est atteinte.
+        val guideSql = "SELECT $HOCKEY_COLUMNS FROM epg e JOIN channel c ON c.id = e.channelId " +
+            "WHERE c.providerId = ? AND c.junk = 0 AND c.isSeparator = 0 AND ${com.ultratv.tv.nativeapp.data.db.Hid.C} AND e.endMs BETWEEN ? AND ? AND e.startMs <= ? AND (" +
+            words.joinToString(" OR ") { "e.title LIKE ? OR e.description LIKE ?" } + " OR (e.title GLOB ? AND e.title GLOB ?)) " +
+            "ORDER BY CASE WHEN " + nicks.joinToString(" OR ") { "e.title LIKE ?" } + " THEN 0 ELSE 1 END, e.startMs LIMIT $MAX_OTHER_ROWS"
+        // Fin bornée des deux côtés : la requête suit l'index des fins au lieu de parcourir tout le guide.
+        val guideArgs = listOf<Any?>(pid, time[0], start + MAX_PROGRAMME, time[1]) + words.flatMap { listOf(it, it) } + sigles + nicks
+        val found = epgDao.epgRaw(SimpleSQLiteQuery(guideSql, guideArgs.toTypedArray()))
+
+        // Le programme des chaînes trouvées par leur nom : il peut démentir le nom.
+        val onNamed = named.map { it.id }.chunked(CHUNK).flatMap { ids ->
+            val sql = "SELECT $HOCKEY_COLUMNS FROM epg e WHERE e.channelId IN (" + ids.joinToString(",") { "?" } + ") AND e.endMs >= ? AND e.startMs <= ?"
+            epgDao.epgRaw(SimpleSQLiteQuery(sql, (ids + time).toTypedArray()))
+        }
+        val programmes = (found + onNamed).distinctBy { it.id }
+        val byId = named.associateBy { it.id } +
+            programmes.map { it.channelId }.distinct().chunked(CHUNK).flatMap { channelDao.byIds(it) }.associateBy { it.id }
+        val entries = programmes.mapNotNull { p -> byId[p.channelId]?.let { c -> SportEntry(c, p, SportDetector.isSportChannel(c.name, null), true) } }
+        HockeySuggestions.channels(m, named, entries).also { r -> synchronized(hockeyCache) { hockeyCache[key] = now to r } }
+    }
+
+    /** Motif LIKE d'un nom : LIKE ne plie pas les accents, toute lettre accentuée devient « _ » (« Montr_al »). */
+    private fun likeOf(word: String): String = "%" + word.map { if (it.code > 127) '_' else it }.joinToString("") + "%"
+
     suspend fun load(pid: Long, nowMs: Long): SportData = mutex.withLock {
         val ep = epoch
         dataCache?.let { if (it.pid == pid && it.epoch == ep && (nowMs - it.atMs).let { d -> d >= 0 && d < CACHE_MS }) return@withLock it.data }
@@ -101,5 +158,8 @@ class SportRepository @Inject constructor(
         const val MAX_HOCKEY_CHANNELS = 100
         const val MAX_CHANNELS = 800
         const val MAX_OTHER_ROWS = 800
+        const val MAX_PROGRAMME = 24 * 3_600_000L
+        const val MAX_HOCKEY_NAMES = 2000
+        const val HOCKEY_COLUMNS = "e.id, e.channelId, e.title, substr(e.description,1,600) AS description, e.startMs, e.endMs"
     }
 }

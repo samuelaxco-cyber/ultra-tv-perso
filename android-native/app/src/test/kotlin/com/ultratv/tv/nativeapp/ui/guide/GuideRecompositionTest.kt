@@ -1,8 +1,10 @@
 package com.ultratv.tv.nativeapp.ui.guide
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -10,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
@@ -54,6 +57,7 @@ import java.util.Calendar
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-xhdpi")
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 class GuideRecompositionTest {
     @get:Rule val rule = createComposeRule()
 
@@ -144,6 +148,10 @@ class GuideRecompositionTest {
     /** Comme GuideGridViewModel.covers : les programmes des lignes visibles couvrent déjà la fenêtre [w]. */
     private fun covers(w: Long): Boolean { val (f, t) = guideNeededRange(w); return lastVisible.isEmpty() || cache.missing(lastVisible, f, t).isEmpty() }
 
+    /** Programme dont la fenêtre d'actions est ouverte (comme GuideGridScreen), et case à retrouver au retour du lecteur. */
+    private var dialog by mutableStateOf<EpgEntity?>(null)
+    private var back: GuideReturn? = null
+
     private fun mount() {
         I18n.init(ApplicationProvider.getApplicationContext())
         com.ultratv.tv.nativeapp.ui.common.InputClock.lastKeyMs = 0L   // horloge des touches partagée entre tests (objet)
@@ -156,8 +164,15 @@ class GuideRecompositionTest {
                 val D = LocalDs.current
                 val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
                 androidx.compose.runtime.SideEffect { inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
-                Box(Modifier.fillMaxSize().padding(start = 48.design)) {
+                val overlays = remember { com.ultratv.tv.nativeapp.ui.common.OverlayHost() }
+                CompositionLocalProvider(com.ultratv.tv.nativeapp.ui.common.LocalOverlayHost provides overlays) {
+                // Comme MainActivity : menu latéral à gauche, contenu dont l'entrée rend le focus au dernier élément.
+                val contentFocus = remember { com.ultratv.tv.nativeapp.ui.common.ContentFocusMemory() }
+                com.ultratv.tv.nativeapp.ui.design.PillButton("Menu", onClick = {}, modifier = Modifier.width(40.design))
+                CompositionLocalProvider(com.ultratv.tv.nativeapp.ui.common.LocalContentFocusMemory provides contentFocus) {
+                Box(Modifier.fillMaxSize().padding(start = 48.design).focusProperties { enter = { contentFocus.target() } }.focusGroup()) {
                     GuideTvContent(
+                        back = back,
                         channelCount = chans.size, channelAt = { chans[it] }, peekAt = { chans[it] }, itemKey = { chans[it].id },
                         progsFor = { programmes[it].orEmpty() }, loadedFor = { programmes.containsKey(it) }, windowStart = windowStart, day = day, D = D, clock = clock,
                         groups = listOf(DirectCategory(CATEGORY_ALL, null, chans.size), DirectCategory("c", "Catégorie", chans.size)), group = group, guideLoad = GuideLoad.Idle, nameColPx = 260,
@@ -171,7 +186,7 @@ class GuideRecompositionTest {
                         onGroup = { g -> group = g; if (g == CATEGORY_ALL) { filled = true; cache.clear(); programmes = emptyMap(); readyWindow = null; vmOnVisible(lastVisible) } },
                         onVisible = { ids -> lastVisible = ids; vmOnVisible(ids) },
                         onRetry = {},
-                        onSelect = { _, _ -> }, onWatch = { watched = it.name }, onRemind = { _, _ -> }, onRecord = { _, _ -> },
+                        onSelect = { _, p -> dialog = p }, onWatch = { watched = it.name }, onRemind = { _, _ -> }, onRecord = { _, _ -> },
                         preview = { sel, m ->
                             // Même lecture que GuidePreviewPane : seule la CHAÎNE focalisée recompose l'aperçu.
                             ProbePreview()
@@ -179,6 +194,12 @@ class GuideRecompositionTest {
                             Box(m) { Text(ch?.name ?: "—") }
                         },
                     )
+                    if (dialog != null) com.ultratv.tv.nativeapp.ui.common.ModalFocusScope(onBack = { dialog = null }) {
+                        com.ultratv.tv.nativeapp.ui.design.PillButton("Fermer", onClick = { dialog = null })
+                    }
+                }
+                }
+                com.ultratv.tv.nativeapp.ui.common.OverlayLayer(overlays)
                 }
             }
         }
@@ -887,5 +908,60 @@ class GuideRecompositionTest {
         focusOn(windowOf(4).last().title)
         press(Key.DirectionRight); press(Key.DirectionRight)
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Chaîne 3, Pas de programme ce jour-là")).assertExists()
+    }
+
+    // ── Retour au même endroit : fenêtre d'un programme fermée, puis retour du lecteur. ──
+
+    @Test fun fermer_la_fenetre_d_un_programme_rend_le_focus_a_sa_case() {
+        mount()
+        val title = windowOf(4).last { slotFor(it.startMs, it.endMs, windowStart) != null }.title
+        focusOn(title)
+        press(Key.DirectionCenter)
+        assertEquals("Fermer", focusedText())
+        press(Key.DirectionCenter)
+        assertTrue("fenêtre fermée", dialog == null)
+        repeat(10) { rule.mainClock.advanceTimeByFrame() }
+        rule.waitForIdle()
+        assertFocusOn(title)
+    }
+
+    @Test fun retour_du_menu_lateral_rend_le_focus_a_la_case_quittee() {
+        mount()
+        val title = windowOf(4).last { slotFor(it.startMs, it.endMs, windowStart) != null }.title
+        focusOn(title)
+        rule.onNode(hasText("Menu") and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
+        assertEquals("Menu", focusedText())
+        press(Key.DirectionRight)
+        assertFocusOn(title)
+    }
+
+    @Test fun retour_du_lecteur_revient_sur_le_programme_quitte_meme_loin_dans_la_liste() {
+        val p = windowOf(12).last { slotFor(it.startMs, it.endMs, windowStart) != null }
+        back = GuideReturn(12, p.startMs, windowStart, 0)
+        mount()
+        repeat(10) { rule.mainClock.advanceTimeByFrame() }
+        rule.waitForIdle()
+        assertFocusOn(p.title)
+    }
+
+    @Test fun retour_du_lecteur_programmes_tardifs_attend_la_chaine_quittee() {
+        val p = windowOf(12).first { slotFor(it.startMs, it.endMs, windowStart) != null }
+        back = GuideReturn(12, p.startMs, windowStart, 0)
+        holdData = true
+        mount()
+        holdData = false
+        rule.runOnIdle { vmOnVisible(lastVisible) }
+        rule.waitForIdle()
+        repeat(10) { rule.mainClock.advanceTimeByFrame() }
+        rule.waitForIdle()
+        assertFocusOn(p.title)
+    }
+
+    @Test fun retour_du_lecteur_fenetre_passee_revient_a_maintenant() {
+        val r = GuideReturn(3, at(1, 0), at(1, 0), 0)
+        assertEquals(r, r.at(at(2, 0)))
+        assertEquals(guideWindowStart(at(9, 0), 0), r.at(at(9, 0)).windowStart)
+        assertEquals(r.copy(day = -1), r.copy(day = -1).at(at(9, 0)))
     }
 }

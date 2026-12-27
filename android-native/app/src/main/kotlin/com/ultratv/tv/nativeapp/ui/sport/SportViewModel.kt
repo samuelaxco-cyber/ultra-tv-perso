@@ -14,6 +14,9 @@ import com.ultratv.tv.nativeapp.data.reminders.RemindersScheduler
 import com.ultratv.tv.nativeapp.data.repo.LiveZapContext
 import com.ultratv.tv.nativeapp.data.repo.ProviderRepository
 import com.ultratv.tv.nativeapp.data.repo.SyncStatusBus
+import com.ultratv.tv.nativeapp.data.sport.HockeyChannels
+import com.ultratv.tv.nativeapp.data.sport.HockeyOrigin
+import com.ultratv.tv.nativeapp.data.sport.LeagueMatch
 import com.ultratv.tv.nativeapp.data.sport.SportDay
 import com.ultratv.tv.nativeapp.data.sport.SportEntry
 import com.ultratv.tv.nativeapp.data.sport.SportLogic
@@ -27,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -136,6 +140,29 @@ class SportViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val locked: StateFlow<Set<String>> = parentalLocks.effective.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** Chaînes d'un match de la LNH de la source active ; vide en cas d'échec. */
+    suspend fun hockeyChannels(m: LeagueMatch): HockeyChannels = try {
+        pid.first()?.let { repo.hockeyChannels(it, m) } ?: HockeyChannels()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        com.ultratv.tv.nativeapp.UtvLog.w("sport", "chaînes du match illisibles: ${com.ultratv.tv.nativeapp.UtvLog.why(e)}")
+        HockeyChannels()
+    }
+
+    /** Une ligne de diagnostic par ouverture de feuille : équipes, nombres par origine, quelques noms de chaînes. */
+    fun logHockey(m: LeagueMatch, r: HockeyChannels) {
+        val n = HockeyOrigin.entries.associateWith { o -> r.confirmed.count { r.origins[it.id] == o } }
+        val names = (r.confirmed + r.possible).take(6).joinToString(" ; ") { it.name }
+        runCatching {
+            com.ultratv.tv.nativeapp.RemoteLog.info(
+                "sport",
+                "match ${m.away} @ ${m.home}: confirmées=${r.confirmed.size} (nom=${n[HockeyOrigin.NOM]} titre=${n[HockeyOrigin.TITRE]} " +
+                    "description=${n[HockeyOrigin.DESCRIPTION]}) possibles=${r.possible.size} [$names]",
+            )
+        }
+    }
 
     /** Contexte « LIVE » + file de zapping (comme le Direct et le Guide) AVANT d'ouvrir le lecteur. */
     fun play(c: ChannelEntity, then: () -> Unit) {

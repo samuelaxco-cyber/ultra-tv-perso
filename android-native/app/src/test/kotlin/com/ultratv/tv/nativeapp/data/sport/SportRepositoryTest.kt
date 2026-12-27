@@ -94,6 +94,31 @@ class SportRepositoryTest {
         db.close()
     }
 
+    @Test fun chainesDUnMatchNhl_accentsDescriptionNomEtHoraire() = runBlocking {
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), UltraDb::class.java).allowMainThreadQueries().build()
+        try {
+            db.channelDao().upsertAll(listOf(
+                ch("desc", "Chaine A"), ch("titre", "Chaine B"), ch("nom", "NHL | SÉNATEURS vs Canadiens"), ch("sigles", "OTT @ MTL"),
+                ch("equipe", "NHL | Ottawa Senators"), ch("rds", "RDS"), ch("tard", "Chaine C"), ch("autre", "Canadiens vs Sénateurs", pid = 2),
+            ))
+            fun id(r: String) = runBlocking { db.channelDao().byRemoteId(1, r)!!.id }
+            db.epgDao().upsertAll(listOf(
+                EpgEntity(channelId = id("desc"), title = "Hockey LNH", description = "Les SÉNATEURS d’Ottawa visitent Montréal.", startMs = now, endMs = now + 3 * H),
+                EpgEntity(channelId = id("titre"), title = "Montréal - Ottawa", description = null, startMs = now - H / 2, endMs = now + 2 * H),
+                EpgEntity(channelId = id("tard"), title = "Canadiens - Senators", description = null, startMs = now + 4 * H, endMs = now + 6 * H),
+                EpgEntity(channelId = id("rds"), title = "Hockey", description = "x".repeat(700), startMs = now, endMs = now + 3 * H),
+            ))
+            val m = LeagueMatch("es-nhl-9", now, null, "Montreal Canadiens", "Ottawa Senators", null, null, null, null, MatchState.PRE, null, null)
+            val repo = SportRepository(db.channelDao(), db.epgDao(), db.categoryDao())
+            val r = repo.hockeyChannels(1, m)
+            assertEquals(setOf("Chaine A", "Chaine B", "NHL | SÉNATEURS vs Canadiens", "OTT @ MTL"), r.confirmed.map { it.name }.toSet())
+            assertEquals("Chaine A", r.confirmed.last().name)
+            assertEquals(HockeyOrigin.DESCRIPTION, r.origins[id("desc")])
+            assertEquals(listOf("NHL | Ottawa Senators"), r.possible.map { it.name })
+            assertTrue(repo.hockeyChannels(1, m.copy(state = MatchState.POST)).confirmed.isEmpty())
+        } finally { db.close() }
+    }
+
     @Test fun cache_invalidateRelitLaBase() = runBlocking {
         val db = androidx.room.Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), UltraDb::class.java).allowMainThreadQueries().build()
         db.channelDao().upsertAll(listOf(ch("a", "DAZN 1")))
