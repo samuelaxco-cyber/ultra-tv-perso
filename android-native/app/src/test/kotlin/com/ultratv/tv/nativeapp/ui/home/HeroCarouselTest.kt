@@ -50,6 +50,14 @@ class HeroCarouselLogicTest {
         assertEquals(0, heroStep(4, 5, 0 - 4))
     }
 
+    @Test fun `complements - titre affiche et suivant seulement, en boucle`() {
+        val l = (0 until 60).toList()
+        assertEquals(listOf(0, 1), heroesNear(l, 0))
+        assertEquals(listOf(59, 0), heroesNear(l, 59))
+        assertEquals(listOf(5), heroesNear(listOf(5), 3))
+        assertEquals(emptyList<Int>(), heroesNear(emptyList<Int>(), 2))
+    }
+
     @Test fun `minuteur - un temps complet apres chaque action, puis titre suivant`() {
         val c = HeroClock(7_000L)
         c.touch(10_000L)
@@ -156,6 +164,14 @@ class HeroCarouselFocusTest {
         press(Key.MediaNext)
         assertEquals(emptyList<Int>(), steps)
         rule.onNodeWithContentDescription(DesignStrings(AppLang.French).heroPrevPage).assertDoesNotExist()
+    }
+
+    @Test fun `longue liste - compteur au lieu des points, fleches toujours atteignables`() {
+        show(count = 42)
+        rule.onNodeWithText("1 / 42").assertExists()
+        repeat(3) { press(Key.DirectionRight) }
+        rule.onNodeWithContentDescription(DesignStrings(AppLang.French).heroNextPage).assertIsFocused()
+        press(Key.Enter); assertEquals(listOf(1), steps)
     }
 
     @Test fun `libelles des pastilles en chiffres latins`() {

@@ -64,20 +64,8 @@ class LiveOsdRenderTest {
         OsdRecent("p:6", null, 15, "Flash 24", "Édition spéciale"),
     )
 
-    /** Ruban de la soirée de la maquette (précédent / en cours à 40 % / trois suivants). */
-    private fun ribbon(onAir: String) = listOf(
-        OsdRibbonSlot(RibbonKind.PAST, "Le 18h30", "18:30", 2f, 0f),
-        OsdRibbonSlot(RibbonKind.NOW, "Journal de 20h", "20:00 · $onAir", 3f, 0.4f),
-        OsdRibbonSlot(RibbonKind.NEXT, "Grand débat", "21:30", 2.4f, 0f),
-        OsdRibbonSlot(RibbonKind.NEXT, "Le Club", "22:30", 2f, 0f),
-        OsdRibbonSlot(RibbonKind.NEXT, "Nuit info", "23:30", 1.6f, 0f),
-    )
-
-    /**
-     * [full] ajoute la carte « Ensuite » (ses boutons « Enregistrer » / « Me rappeler » doublonnent des libellés de la barre :
-     * les parcours de focus, qui cherchent un libellé unique, n'en ont pas besoin).
-     */
-    fun state(lang: AppLang, expanded: Boolean = true, full: Boolean = false): LiveOsdState {
+    /** [full] ajoute la carte « Ensuite ». */
+        fun state(lang: AppLang, expanded: Boolean = true, full: Boolean = false): LiveOsdState {
         val D = DesignStrings(lang); val X = PlayerExtraStrings(lang); val S = stringsOf(lang); val O = LiveOsdStrings(lang)
         val actions = OsdActions.build(
             OsdActionInputs(
@@ -97,9 +85,9 @@ class LiveOsdRenderTest {
             ),
             badge = OsdBadge(D.live, false), clock = "20:36", actions = actions, recents = recents(), recentsTitle = O.recentChannels,
             expanded = expanded, hint = O.bannerHint,
-            ribbon = ribbon(O.onAir), favorite = true, nowWord = O.now, favoriteWord = O.favoritePill, recentsShort = O.recentsShort,
+            favorite = true, favoriteWord = O.favoritePill, recentsShort = O.recentsShort, soundWord = X.sound,
             next = if (full) OsdNextInfo("21:30 – 22:30", "Grand débat", "Quatre invités confrontent leurs points de vue sur les sujets du jour.") else null,
-            nextWord = X.thenWord, remindWord = D.remind, recordWord = D.pRecord,
+            nextWord = X.thenWord,
         )
     }
     }
@@ -115,7 +103,7 @@ class LiveOsdRenderTest {
         rule.waitForIdle()
     }
 
-    private fun render(lang: AppLang, touch: Boolean, stage: OsdStage, file: String, expanded: Boolean = true) {
+    private fun render(lang: AppLang, touch: Boolean, stage: OsdStage, file: String, expanded: Boolean = true, change: (LiveOsdState) -> LiveOsdState = { it }) {
         I18n.init(ApplicationProvider.getApplicationContext())
         val focus = LiveOsdFocus()
         rule.setContent {
@@ -127,7 +115,7 @@ class LiveOsdRenderTest {
                 androidx.compose.runtime.SideEffect { inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
                 // Faux plan vidéo : dégradé neutre, pour juger la lisibilité de la surcouche.
                 Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF2B5876), Color(0xFF4E4376), Color(0xFF1B2735))))) {
-                    LiveOsd(state(lang, expanded, full = true), focus, onAction = {}, onRecent = {}, initialStage = stage, onBack = if (touch) ({}) else null, backDescription = "Retour")
+                    LiveOsd(change(state(lang, expanded, full = true)), focus, onAction = {}, onRecent = {}, initialStage = stage, onBack = if (touch) ({}) else null, backDescription = "Retour")
                 }
             }
         }
@@ -145,6 +133,17 @@ class LiveOsdRenderTest {
 
     @Test @Config(qualifiers = "w800dp-h360dp-xxhdpi")
     fun capture_tactile_fr_paysage() { render(AppLang.French, true, OsdStage.CONTROLS, "live-osd-touch-fr.png") }
+
+    /** Chaîne sans guide (ou faux programmes du fournisseur) : le nom n'apparaît qu'une fois. */
+    @Test fun capture_tv_fr_sansGuide() {
+        render(AppLang.French, false, OsdStage.CONTROLS, "live-osd-tv-fr-sans-guide.png") {
+            it.copy(channel = OsdChannelInfo(logo = null, number = 214, name = "DISNEY", quality = "HD"), programme = null, next = null)
+        }
+        rule.onNodeWithText("DISNEY").assertExists()   // un seul nœud : sinon la recherche échoue
+    }
+
+    @Test fun capture_tv_ar_focusBarre() { render(AppLang.Arabic, false, OsdStage.CONTROLS, "live-osd-tv-ar.png") }
+    @Test fun capture_tv_es_focusBarre() { render(AppLang.Spanish, false, OsdStage.CONTROLS, "live-osd-tv-es.png") }
 
     @Test fun capture_dimensions() {
         render(AppLang.French, false, OsdStage.CONTROLS, "live-osd-tv-fr.png")

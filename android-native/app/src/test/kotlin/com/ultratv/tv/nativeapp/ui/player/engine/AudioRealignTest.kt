@@ -50,6 +50,11 @@ class AudioRealignTest {
         assertTrue(l[0], l[0].startsWith("live signal trace v0=0 a0=-28000 audioBefore=1 gap@ms: n1=28000@0 n15=28000@560"))
     }
 
+    @Test fun troisMinutes_leSonRejointLImage() {
+        val r = AudioRealign(); r.feed(0, -179 * s)
+        assertEquals(179 * s, r.shiftUs)
+    }
+
     @Test fun fluxNormal_rienNeChange() {
         val r = AudioRealign(); r.feed(0, -800_000L)
         assertEquals(0L, r.shiftUs)

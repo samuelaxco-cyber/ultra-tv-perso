@@ -1558,8 +1558,6 @@
     <string name="osd_no_previous">Žádný předchozí kanál</string>
     <string name="osd_drawer_hint">OK přepnout · ▲▼ procházet · ◀ kategorie · ▶ kanály · ‹ zavřít</string>
     <string name="osd_recents_short">NEDÁVNÉ</string>
-    <string name="osd_now">NYNÍ</string>
-    <string name="osd_on_air">PRÁVĚ BĚŽÍ</string>
     <string name="osd_fav_pill">Oblíbený</string>
     <string name="osd_selection">Výběr</string>
     <string name="cor_move">Přesunout</string>

@@ -1534,8 +1534,6 @@
     <string name="osd_no_previous">Không có kênh trước</string>
     <string name="osd_drawer_hint">OK chuyển kênh · ▲▼ duyệt · ◀ danh mục · ▶ kênh · ‹ đóng</string>
     <string name="osd_recents_short">GẦN ĐÂY</string>
-    <string name="osd_now">BÂY GIỜ</string>
-    <string name="osd_on_air">ĐANG PHÁT</string>
     <string name="osd_fav_pill">Yêu thích</string>
     <string name="osd_selection">Lựa chọn</string>
     <!-- ui/live/ChannelOrderStrings.kt -->

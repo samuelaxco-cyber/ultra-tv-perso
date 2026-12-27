@@ -3,11 +3,13 @@ package com.ultratv.tv.nativeapp.ui.player
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -39,15 +41,15 @@ internal const val TILE_H = 100
 @Composable
 internal fun PlayerTile(
     icon: String, label: String, modifier: Modifier = Modifier, active: Boolean = false, fillIcon: Boolean = false,
-    description: String = label, onClick: () -> Unit,
+    description: String = label, /** Vrai : la tuile s'élargit pour écrire tout son nom. */ grow: Boolean = false, onClick: () -> Unit,
 ) {
     FocusSurface(
         onClick = onClick, shape = RoundedCornerShape(20.design), bg = Color(0x1FF4F5F7), focusedBg = Ux.Accent, focusedScale = 1f, ringWidth = 0.dp,
-        modifier = modifier.width(TILE_W.design).height(TILE_H.design),
+        modifier = modifier.then(if (grow) Modifier.widthIn(min = TILE_W.design) else Modifier.width(TILE_W.design)).height(TILE_H.design),
     ) { f ->
         val ink = when { f -> Color.White; active -> Ux.AccentInk; else -> Color(0xFFF4F5F7) }
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 8.design).semantics { contentDescription = description },
+            (if (grow) Modifier.fillMaxHeight().widthIn(min = TILE_W.design) else Modifier.fillMaxSize()).padding(horizontal = if (grow) 18.design else 8.design).semantics { contentDescription = description },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
             if (icon.isNotEmpty()) {

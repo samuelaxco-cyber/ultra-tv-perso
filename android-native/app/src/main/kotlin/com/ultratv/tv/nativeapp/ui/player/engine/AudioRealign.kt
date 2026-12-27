@@ -14,7 +14,7 @@ import androidx.media3.extractor.TrackOutput
  * selon la source ; on entendait les paroles 25 s avant la scène). Son et image qui ARRIVENT ensemble vont ensemble :
  * l'écart entre leurs heures est mesuré sur les premières images, puis ajouté une fois pour toutes aux heures du son.
  * L'heure zéro est celle du premier paquet reçu : si c'est du son, c'est l'image qui part 25 s trop loin (figée) ; elle est
- * alors d'abord ramenée à zéro. Seul un son en retard d'horloge de 5 s à 2 min est corrigé ; tout autre flux passe tel quel.
+ * alors d'abord ramenée à zéro. Seul un son en retard d'horloge de 5 s à 15 min est corrigé ; tout autre flux passe tel quel.
  * Logique pure, testée ; appelée par le seul fil de chargement.
  */
 class AudioRealign {
@@ -65,7 +65,8 @@ class AudioRealign {
         /** Images comparées avant de trancher : environ une demi-seconde. */
         const val SAMPLES = 15
         const val MIN_US = AudioOffset.MIN_SKIPPED_MS * 1_000L
-        const val MAX_US = 120_000_000L
+        /** 27 déc. : l'autre source de Disney avait 179 s d'écart ; au-delà de 15 min, ce n'est plus un simple retard. */
+        const val MAX_US = 900_000_000L
         /** L'image doit partir du début de la lecture, sinon avancer le son ferait attendre les deux. */
         const val START_US = 3_000_000L
     }
@@ -132,7 +133,7 @@ internal class RealigningExtractor(delegate: Extractor, private val onShift: (Lo
                 }
                 C.TRACK_TYPE_VIDEO -> object : ForwardingTrackOutput(t) {
                     override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
-                        trace.video(timeUs)?.let { com.ultratv.tv.nativeapp.RemoteLog.info("play", it) }
+                        trace.video(timeUs)?.let { com.ultratv.tv.nativeapp.RemoteLog.warn("play", it) }
                         if (realign.video(timeUs)) onShift(realign.gapUs / 1_000L)
                         super.sampleMetadata(realign.picture(timeUs), flags, size, offset, cryptoData)
                     }

@@ -142,6 +142,15 @@ class TraktCompleteTest {
         assertEquals(TraktPrefs(), TraktPrefs.decode("{oops"))
     }
 
+    @Test fun filmsDeLaSemaine_completsPourLeCarrousel_memeSiLaRangeeEstMasquee() {
+        val cards = (1..60).map { TraktCard(false, it.toLong(), "Film $it", null, null, null) }
+        val r = TraktRows(emptyList(), emptyList(), lists = listOf(TraktListRow(TraktRows.WEEKLY_MOVIES, "Semaine", cards)))
+        assertEquals(cards, TraktCatalogMatcher.visibleLists(r, TraktPrefs()).weekly)
+        val hidden = TraktCatalogMatcher.visibleLists(r, TraktPrefs(hiddenLists = setOf(TraktRows.WEEKLY_MOVIES)))
+        assertTrue(hidden.lists.isEmpty()); assertEquals(cards, hidden.weekly)
+        assertTrue(TraktCatalogMatcher.visibleLists(TraktRows.EMPTY, TraktPrefs()).weekly.isEmpty())
+    }
+
     // ───────── Reprises (import) ─────────
 
     private fun hit(progress: Double = 50.0, pausedAt: Long = 10_000, dur: Long = 6_000_000) =

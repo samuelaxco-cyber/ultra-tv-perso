@@ -151,7 +151,7 @@ class HomeViewModel @Inject constructor(
     /** Cartes Trakt (Top 10, watchlist, recommandations…) : catégorie relue par identifiant local, même règle. */
     private suspend fun guardTrakt(rows: com.ultratv.tv.nativeapp.data.trakt.TraktRows, pid: Long?, g: HomeGuard): com.ultratv.tv.nativeapp.data.trakt.TraktRows {
         if (pid == null || rows.isEmpty) return rows
-        val all = rows.watchlist + rows.recommendations + rows.trending + rows.popular + rows.recent + rows.lists.flatMap { it.cards } + rows.upNext.map { it.card }
+        val all = rows.watchlist + rows.recommendations + rows.trending + rows.popular + rows.recent + rows.weekly + rows.lists.flatMap { it.cards } + rows.upNext.map { it.card }
         val movieCats = runCatching { all.filter { !it.isShow }.map { it.id }.distinct().chunked(900).flatMap { movieDao.categoriesById(it) }.associate { it.id to it.categoryId } }.getOrDefault(emptyMap())
         val seriesCats = runCatching { all.filter { it.isShow }.map { it.id }.distinct().chunked(900).flatMap { seriesDao.categoriesById(it) }.associate { it.id to it.categoryId } }.getOrDefault(emptyMap())
         fun ok(c: com.ultratv.tv.nativeapp.data.trakt.TraktCard) =
@@ -159,7 +159,7 @@ class HomeViewModel @Inject constructor(
         fun List<com.ultratv.tv.nativeapp.data.trakt.TraktCard>.ok() = filter(::ok)
         return rows.copy(
             watchlist = rows.watchlist.ok(), recommendations = rows.recommendations.ok(), trending = rows.trending.ok(), popular = rows.popular.ok(),
-            lists = rows.lists.map { it.copy(cards = it.cards.ok()) }, upNext = rows.upNext.filter { ok(it.card) }, recent = rows.recent.ok(),
+            lists = rows.lists.map { it.copy(cards = it.cards.ok()) }, upNext = rows.upNext.filter { ok(it.card) }, recent = rows.recent.ok(), weekly = rows.weekly.ok(),
         )
     }
 
@@ -350,18 +350,23 @@ class HomeViewModel @Inject constructor(
      */
     private val HERO_FALLBACK_WAIT_MS = 1_500L
     private val heroRotating = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+    /** Rang du titre affiché dans le bandeau (posé par l'écran) : seuls ce titre et le suivant sont complétés, voir [heroExtras]. */
+    private val heroShown = kotlinx.coroutines.flow.MutableStateFlow(0)
+    fun setHeroShown(index: Int) { heroShown.value = index }
+    private val knownExtras = java.util.concurrent.ConcurrentHashMap<String, HeroExtras>()
     fun setHeroRotating(rotating: Boolean) { heroRotating.value = rotating }
 
     /**
-     * « À la une » (rotation) : les titres POPULAIRES sur Trakt présents dans la source (dans l'ordre de Trakt). Sans Trakt
+     * « À la une » (rotation) : TOUS les films les plus regardés cette semaine sur Trakt présents dans la source (dans l'ordre
+     * de Trakt) ; à défaut les titres populaires. Sans Trakt
      * (compte non relié, aucun titre trouvé) : séries et films les mieux notés, après [HERO_FALLBACK_WAIT_MS] pour ne pas
      * les montrer un instant avant que Trakt réponde.
      */
     val heroes: StateFlow<List<HeroItem>> = combine(
-        pid, heroRotating.filterNotNull().distinctUntilChanged(), trakt.map { it.popular }.distinctUntilChanged(),
+        pid, heroRotating.filterNotNull().distinctUntilChanged(), trakt.map { it.weekly.ifEmpty { it.popular } }.distinctUntilChanged(),
     ) { id, rot, popular -> Triple(id, heroPoolSize(rot), popular) }.flatMapLatest { (id, pool, popular) ->
         if (id == null) flowOf(emptyList())
-        else if (popular.isNotEmpty()) traktHeroFlow(popular, TRAKT_HERO_POOL)
+        else if (popular.isNotEmpty()) traktHeroFlow(popular)
         // Pendant la synchro, les tables changent sans arrêt : au plus une relecture par seconde.
         else combine(
             // Lot large puis filtré par profil : un profil qui masque beaucoup de catégories gardait sinon un bandeau vide
@@ -375,28 +380,40 @@ class HomeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
-     * Bandeau Trakt : les [pool] premiers titres populaires ayant une image paysage (source, sinon TMDB, au plus
-     * [HERO_RESOLVE_MAX] recherches) ; si aucun n'en a, les affiches.
+     * Bandeau Trakt : tous les titres, dans l'ordre. Affiché dès que les [TRAKT_HERO_FIRST] premiers ont leur image paysage ;
+     * les autres images manquantes sont cherchées ensuite, une à une, quand la télécommande est au repos (l'affiche sert
+     * d'ici là). La liste et son ordre ne changent plus : le titre montré ne saute pas.
      */
-    private fun traktHeroFlow(popular: List<com.ultratv.tv.nativeapp.data.trakt.TraktCard>, pool: Int): Flow<List<HeroItem>> = flow {
-        val wide = ArrayList<HeroItem>()
-        val others = ArrayList<HeroItem>()
-        var lookups = 0
-        for (c in popular) {
-            if (wide.size >= pool) break
-            val item = (if (c.isShow) catalog.seriesById(c.id)?.let { s ->
-                val image = s.backdrop?.takeIf { it.isNotBlank() }
-                    ?: if (lookups++ < HERO_RESOLVE_MAX) runCatching { tmdb.forSeries(s)?.backdropUrl }.getOrNull() else null
-                HeroItem(HeroItem.Kind.SERIES, s.id, s.title, s.year, s.genre?.substringBefore(','), s.shownRating, image, s.poster, plot = s.plot?.trim(), providerId = s.providerId, remoteId = s.remoteId)
-            } else catalog.movieById(c.id)?.let { m ->
-                val image = m.backdrop?.takeIf { it.isNotBlank() } ?: runCatching { catalog.cachedTmdbBackdrop(m) }.getOrNull()
-                    ?: if (lookups++ < HERO_RESOLVE_MAX) runCatching { catalog.resolveTmdbBackdrop(m) }.getOrNull() else null
-                HeroItem(HeroItem.Kind.MOVIE, m.id, m.title, m.year, m.genre?.substringBefore(','), m.shownRating, image, m.poster, plot = m.plot?.trim(), runtimeMin = durationMinutes(m.duration), providerId = m.providerId, remoteId = m.remoteId, streamUrl = m.streamUrl)
-            }) ?: continue
-            if (item.backdrop.isNullOrBlank()) others += item else wide += item
+    private fun traktHeroFlow(cards: List<com.ultratv.tv.nativeapp.data.trakt.TraktCard>): Flow<List<HeroItem>> = flow {
+        val items = cards.mapNotNull { c -> traktHeroItem(c) }.distinctBy { it.key }.toMutableList()
+        if (items.isEmpty()) { emit(emptyList()); return@flow }
+        for (i in items.indices.take(TRAKT_HERO_FIRST)) if (items[i].backdrop == null) landscapeOf(items[i])?.let { items[i] = items[i].copy(backdrop = it) }
+        emit(items.toList())
+        var found = 0
+        for (i in items.indices.drop(TRAKT_HERO_FIRST)) {
+            if (items[i].backdrop != null) continue
+            com.ultratv.tv.nativeapp.ui.common.InputClock.awaitQuiet(BACKGROUND_QUIET_MS, BACKGROUND_QUIET_MAX_MS)
+            items[i] = items[i].copy(backdrop = landscapeOf(items[i]) ?: continue)
+            if (++found % TRAKT_HERO_BATCH == 0) emit(items.toList())
         }
-        emit(wide.ifEmpty { others.take(pool) })
+        if (found % TRAKT_HERO_BATCH != 0) emit(items.toList())
     }
+
+    /** Titre Trakt tel qu'au catalogue, avec l'image paysage déjà connue (source, sinon cache TMDB) ; aucun accès réseau. */
+    private suspend fun traktHeroItem(c: com.ultratv.tv.nativeapp.data.trakt.TraktCard): HeroItem? =
+        if (c.isShow) catalog.seriesById(c.id)?.let { s ->
+            val image = s.backdrop?.takeIf { it.isNotBlank() }
+            HeroItem(HeroItem.Kind.SERIES, s.id, s.title, s.year, s.genre?.substringBefore(','), s.shownRating, image, s.poster, plot = s.plot?.trim(), providerId = s.providerId, remoteId = s.remoteId)
+        } else catalog.movieById(c.id)?.let { m ->
+            val image = m.backdrop?.takeIf { it.isNotBlank() } ?: runCatching { catalog.cachedTmdbBackdrop(m) }.getOrNull()?.takeIf { it.isNotBlank() }
+            HeroItem(HeroItem.Kind.MOVIE, m.id, m.title, m.year, m.genre?.substringBefore(','), m.shownRating, image, m.poster, plot = m.plot?.trim(), runtimeMin = durationMinutes(m.duration), providerId = m.providerId, remoteId = m.remoteId, streamUrl = m.streamUrl)
+        }
+
+    /** Image paysage TMDB d'un titre (une requête au plus, puis cache). */
+    private suspend fun landscapeOf(h: HeroItem): String? = try {
+        (if (h.kind == HeroItem.Kind.SERIES) catalog.seriesById(h.id)?.let { tmdb.forSeries(it)?.backdropUrl }
+        else catalog.movieById(h.id)?.let { catalog.resolveTmdbBackdrop(it) })?.takeIf { it.isNotBlank() }
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
 
     /**
      * Sélection « À la une » : uniquement des titres avec image paysage (celle de la source, sinon le backdrop TMDB déjà
@@ -429,20 +446,23 @@ class HomeViewModel @Inject constructor(
      * en arrière-plan (IO), après 1,5 s pour ne pas concurrencer le premier affichage. Caches Room / mémoire déjà en place ;
      * appareil non appairé ou réseau absent : rien n'est émis et le hero garde la note habituelle.
      */
-    val heroExtras: StateFlow<Map<String, HeroExtras>> = heroes.flatMapLatest { list ->
-        flow {
-            if (list.isEmpty()) return@flow
-            delay(1_500)
-            val acc = HashMap<String, HeroExtras>()
-            for (h in list) {
-                // Pas pendant que l'utilisateur parcourt l'accueil : quatre requêtes (TMDB, notes, identifiants, Fanart.tv) par titre.
-                com.ultratv.tv.nativeapp.ui.common.InputClock.awaitQuiet(BACKGROUND_QUIET_MS, BACKGROUND_QUIET_MAX_MS)
-                val e = runCatching { resolveExtras(h) }.getOrNull() ?: continue
-                acc[h.key] = e
-                emit(acc.toMap())
+    val heroExtras: StateFlow<Map<String, HeroExtras>> = combine(heroes, heroShown) { l, i -> heroesNear(l, i) }
+        .distinctUntilChanged { a, b -> a.map { it.key } == b.map { it.key } }.flatMapLatest { near ->
+            flow {
+                if (near.isEmpty()) return@flow
+                emit(knownExtras.toMap())
+                val todo = near.filter { !knownExtras.containsKey(it.key) }
+                if (todo.isEmpty()) return@flow
+                delay(1_500)
+                for (h in todo) {
+                    // Pas pendant que l'utilisateur parcourt l'accueil : quatre requêtes (TMDB, notes, identifiants, Fanart.tv) par titre.
+                    com.ultratv.tv.nativeapp.ui.common.InputClock.awaitQuiet(BACKGROUND_QUIET_MS, BACKGROUND_QUIET_MAX_MS)
+                    val e = runCatching { resolveExtras(h) }.getOrNull() ?: continue
+                    knownExtras[h.key] = e
+                    emit(knownExtras.toMap())
+                }
             }
-        }
-    }.flowOn(kotlinx.coroutines.Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+        }.flowOn(kotlinx.coroutines.Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private suspend fun resolveExtras(h: HeroItem): HeroExtras? {
         val isShow = h.kind == HeroItem.Kind.SERIES

@@ -1566,8 +1566,6 @@
     <string name="osd_no_previous">Nenhum canal anterior</string>
     <string name="osd_drawer_hint">OK trocar · ▲▼ navegar · ◀ categorias · ▶ canais · ‹ fechar</string>
     <string name="osd_recents_short">RECENTES</string>
-    <string name="osd_now">AGORA</string>
-    <string name="osd_on_air">NO AR</string>
     <string name="osd_fav_pill">Favorito</string>
     <string name="osd_selection">Seleção</string>
     <!-- ui/live/ChannelOrderStrings.kt -->

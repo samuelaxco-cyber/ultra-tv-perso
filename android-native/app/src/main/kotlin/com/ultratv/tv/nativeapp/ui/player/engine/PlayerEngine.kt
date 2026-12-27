@@ -190,6 +190,8 @@ interface PlayerEngine {
     fun setSubtitleDelay(ms: Int): Boolean = false
     /** Décale le son, sans relancer la lecture ; faux si impossible (lecture tunnelisée, moteur sans ce réglage). */
     fun setAudioDelay(ms: Int): Boolean = false
+    /** Décalage du son tout juste baissé : l'image attend le son quelques secondes, ce n'est pas un gel. */
+    fun audioDelaySettling(): Boolean = false
     /** « Voix plus fortes » ; faux si le moteur ne sait pas. */
     fun setVoiceBoost(v: com.ultratv.tv.nativeapp.data.player.VoiceBoost): Boolean = false
     /** Ajoute un fichier de sous-titres (SRT) à la lecture en cours et l'active ; faux si non pris en charge. */

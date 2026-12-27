@@ -23,6 +23,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
@@ -91,23 +94,24 @@ data class LiveOsdState(
     /** OSD complet (récents + barre) ; faux = simple bandeau d'information (étage haut seul + [hint]). */
     val expanded: Boolean = true,
     val hint: String? = null,
-    /** Interface v2 (TV) : ruban de la soirée (vide = masqué), pastille Favori, mots traduits (« MAINTENANT », « RÉCENTES »). */
-    val ribbon: List<OsdRibbonSlot> = emptyList(),
+    /** Interface v2 (TV) : pastille Favori, mots traduits (« RÉCENTES », « Son »). */
     val favorite: Boolean = false,
-    val nowWord: String = "",
     val favoriteWord: String = "",
     val recentsShort: String = "",
-    /** Carte « ENSUITE » (null = masquée) et ses mots traduits. */
+    val soundWord: String = "",
+    /** Carte « ENSUITE » (null = masquée) et son mot traduit. */
     val next: OsdNextInfo? = null,
     val nextWord: String = "",
-    val remindWord: String = "",
-    val recordWord: String = "",
 )
 
 /** Cibles de focus de l'OSD : premier bouton de la barre, première carte des récents. */
 class LiveOsdFocus {
     val bar = FocusRequester()
     val recents = FocusRequester()
+    /** TV : les chaînes récentes sont affichées à la place des boutons. */
+    var recentsOpen by mutableStateOf(false)
+    /** Retour depuis les récentes : referme leur rangée (TV) ou ramène le focus sur la barre (tactile). */
+    fun backToControls() { if (recentsOpen) recentsOpen = false else bar.requestFocus() }
 }
 
 private val PILL_BG = Color(0xF22C2C34)
@@ -144,7 +148,6 @@ fun LiveOsd(
     backDescription: String = "",
     onBack: (() -> Unit)? = null,
     topEnd: (@Composable () -> Unit)? = null,
-    onNextAction: (OsdNextAction) -> Unit = {},
     minimal: Boolean = false,
     onMore: () -> Unit = {},
     onZap: (forward: Boolean) -> Unit = {},
@@ -156,7 +159,9 @@ fun LiveOsd(
     val sz = Sz(touch)
     // Tactile : le focus clavier n'a pas de sens (pas de barre focalisable en mode minimal) ; la TV garde son comportement.
     if (state.expanded && !touch) LaunchedEffect(Unit) {
-        val target = if (initialStage == OsdStage.RECENTS && state.recents.isNotEmpty()) focus.recents else focus.bar
+        val openRecents = initialStage == OsdStage.RECENTS && state.recents.isNotEmpty()
+        if (openRecents) focus.recentsOpen = true
+        val target = if (openRecents) focus.recents else focus.bar
         // Les éléments des LazyRow ne sont composés qu'à la mesure : la cible n'existe pas encore au premier essai.
         repeat(30) {
             if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
@@ -166,7 +171,7 @@ fun LiveOsd(
     // TV : nouvelle disposition (OsdTv.kt), toujours sur la palette sombre (la surcouche est posée sur la vidéo).
     if (!touch) {
         androidx.compose.runtime.CompositionLocalProvider(com.ultratv.tv.nativeapp.ui.design.LocalUxPalette provides com.ultratv.tv.nativeapp.ui.design.DarkPalette, com.ultratv.tv.nativeapp.ui.design.LocalTextWrap provides false) {
-            Box(modifier.fillMaxSize()) { TvOsd(state, focus, onAction, onRecent, onStage, onNextAction, moreLabel) }
+            Box(modifier.fillMaxSize()) { TvOsd(state, focus, onAction, onRecent, onStage) }
         }
         return
     }

@@ -95,7 +95,7 @@ class HomeRenderTest {
 
     private lateinit var texts: com.ultratv.tv.nativeapp.i18n.DesignStrings
 
-    private fun render(light: Boolean, file: String, sport: Boolean, staged: Boolean = false) {
+    private fun render(light: Boolean, file: String, sport: Boolean, staged: Boolean = false, heroCount: Int = 1) {
         I18n.init(ApplicationProvider.getApplicationContext())
         Ux.themeLight = light
         val data = rows()
@@ -121,7 +121,7 @@ class HomeRenderTest {
                     Box(Modifier.fillMaxHeight().width(RAIL_COLLAPSED_PX.design).background(Ux.Rail))
                     Box(Modifier.padding(start = RAIL_COLLAPSED_PX.design)) {
                         HomeTvContent(
-                            slot = HomeTopSlot.HERO, hero = hero, heroIndex = 0, heroCount = 1, heroExtras = extras,
+                            slot = HomeTopSlot.HERO, hero = hero, heroIndex = 0, heroCount = heroCount, heroExtras = extras,
                             rows = data, providerCount = 3, clock = clock, sportOn = sport, sportLive = if (sport) 4 else null,
                             heroFocusDone = false, onHeroFocused = {},
                             playHistory = {}, openPoster = {}, playChannel = {}, onShortcut = {}, onGoSport = {},
@@ -141,7 +141,7 @@ class HomeRenderTest {
         println("Accueil capture : ${File(outDir, file).absolutePath} (${bmp.width}x${bmp.height})")
     }
 
-    @Test fun capture_tv_fr_sombre() { render(light = false, file = "home-tv-fr.png", sport = true) }
+    @Test fun capture_tv_fr_sombre() { render(light = false, file = "home-tv-fr.png", sport = true, heroCount = 42) }
 
     @Test fun capture_tv_fr_clair() { render(light = true, file = "home-tv-fr-light.png", sport = false) }
 

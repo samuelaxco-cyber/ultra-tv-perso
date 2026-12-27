@@ -1566,8 +1566,6 @@
     <string name="osd_no_previous">Niciun canal anterior</string>
     <string name="osd_drawer_hint">OK schimbă · ▲▼ navighează · ◀ categorii · ▶ canale · ‹ închide</string>
     <string name="osd_recents_short">RECENTE</string>
-    <string name="osd_now">ACUM</string>
-    <string name="osd_on_air">ACUM ÎN DIRECT</string>
     <string name="osd_fav_pill">Favorit</string>
     <string name="osd_selection">Selecție</string>
     <!-- ui/live/ChannelOrderStrings.kt -->

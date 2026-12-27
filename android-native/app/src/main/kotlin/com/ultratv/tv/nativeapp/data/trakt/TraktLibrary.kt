@@ -258,10 +258,16 @@ data class TraktRows(
     val upNext: List<TraktUpNextCard> = emptyList(),
     /** Titres de la watchlist devenus disponibles dans le catalogue depuis une synchro récente (les plus récents d'abord). */
     val recent: List<TraktCard> = emptyList(),
+    /** Films les plus regardés cette semaine (carrousel de l'accueil), même si leur rangée est masquée ; non enregistré, tiré de [lists]. */
+    val weekly: List<TraktCard> = emptyList(),
 ) {
     val isEmpty: Boolean get() = watchlist.isEmpty() && recommendations.isEmpty() && trending.isEmpty() && popular.isEmpty() &&
         lists.all { it.cards.isEmpty() } && upNext.isEmpty() && recent.isEmpty()
-    companion object { val EMPTY = TraktRows(emptyList(), emptyList()) }
+    companion object {
+        val EMPTY = TraktRows(emptyList(), emptyList())
+        /** Classement Trakt de la semaine (films), tel que nommé par le Worker. */
+        const val WEEKLY_MOVIES = "chart-watched-movies"
+    }
 }
 
 /** Sérialisation des rangées calculées (par source) : affichées tout de suite au lancement suivant, recalculées ensuite. */

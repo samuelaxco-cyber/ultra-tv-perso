@@ -4,6 +4,23 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.81] — 2026-12-27 (Android) — Image figée corrigée, direct plus simple, films de la semaine à l'accueil
+
+- Direct : régler le décalage du son ne fige plus l'image, quelle que soit la valeur. Le réglage va maintenant de −5 à +15 secondes ; les valeurs retenues par chaîne en 1.5.80 sont remises à zéro.
+- Direct : le recalage automatique du son couvre des écarts allant jusqu'à 15 minutes (certaines copies de chaînes dépassaient l'ancienne limite de 2 minutes et ne démarraient pas).
+- Direct sur la TV : une seule rangée de boutons (pause, son, sous-titres, chaînes, récentes, favoris, format, réglages) et une seule carte d'information. Plus de menu « Plus » ni de textes coupés.
+- Lecteur : un seul écran « Son » pour la piste, le décalage et les voix plus fortes.
+- Les faux programmes du guide (« Chaîne non disponible ») ne sont plus affichés.
+- Accueil : le carrousel montre tous les films les plus regardés de la semaine sur Trakt qui sont dans votre playlist, avec un compteur (« 3 / 42 »).
+
+### In English
+- Live: changing the audio delay no longer freezes the picture, whatever the value. The range is now −5 to +15 seconds; per-channel values saved by 1.5.80 are reset.
+- Live: automatic audio realignment now handles offsets up to 15 minutes (some channel copies exceeded the former 2-minute limit and failed to start).
+- Live on TV: a single row of buttons and a single information card. No more "More" menu or truncated labels.
+- Player: one "Sound" page for track, delay and louder voices.
+- Placeholder guide entries ("Channel no longer available") are no longer shown.
+- Home: the carousel shows all of this week's most watched movies on Trakt that are in your playlist, with a counter ("3 / 42").
+
 ## [1.5.80] — 2026-12-27 (Android) — Son réglable par chaîne, message « sans image » corrigé
 
 - Décalage du son propre à chaque chaîne en direct, de −5 à +8 secondes, retenu d'une fois à l'autre (lecteur, Réglages, Son). Pour les chaînes dont le fournisseur envoie le son plusieurs secondes trop tôt et que le recalage automatique ne corrige qu'en partie. Films et séries gardent le réglage général.

@@ -105,10 +105,7 @@ import com.ultratv.tv.nativeapp.i18n.handoffSent
 import com.ultratv.tv.nativeapp.i18n.recNoSpace
 import com.ultratv.tv.nativeapp.i18n.recNothing
 import com.ultratv.tv.nativeapp.i18n.recScheduled
-import com.ultratv.tv.nativeapp.i18n.remindSet
-import com.ultratv.tv.nativeapp.ui.player.osd.OsdNextAction
 import com.ultratv.tv.nativeapp.ui.player.osd.OsdNextInfo
-import com.ultratv.tv.nativeapp.ui.player.osd.OsdRibbon
 import com.ultratv.tv.nativeapp.ui.player.osd.OsdText
 import com.ultratv.tv.nativeapp.ui.common.EpgClock
 import com.ultratv.tv.nativeapp.ui.common.ModalFocusScope
@@ -206,8 +203,6 @@ class PlayerViewModel @Inject constructor(
     val screenTime: com.ultratv.tv.nativeapp.data.screentime.ScreenTimeController,
     private val movieDao: com.ultratv.tv.nativeapp.data.db.MovieDao,
     private val vodInfoDao: com.ultratv.tv.nativeapp.data.db.VodInfoDao,
-    private val reminders: com.ultratv.tv.nativeapp.data.reminders.RemindersScheduler,
-    private val recScheduler: com.ultratv.tv.nativeapp.data.recording.RecordingScheduler,
     private val handoffSender: com.ultratv.tv.nativeapp.data.config.HandoffSender,
     private val mediaServer: com.ultratv.tv.nativeapp.data.mediaserver.MediaServerClient,
     private val copies: com.ultratv.tv.nativeapp.ui.player.zap.LiveCopyFinder,
@@ -265,34 +260,6 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             val item = playback.current.value
             onDone(if (item == null) com.ultratv.tv.nativeapp.data.config.HandoffSend.Failed else handoffSender.send(to, item, positionMs))
-        }
-    }
-
-    /** Chaîne regardée (base), pour les actions sur le programme suivant de l'OSD. */
-    private suspend fun currentChannel(): com.ultratv.tv.nativeapp.data.db.ChannelEntity? {
-        val item = playback.current.value?.takeIf { it.kind == "LIVE" } ?: return null
-        return channelDao.byRemoteId(item.providerId, item.remoteId)
-    }
-
-    /** « Me rappeler » du programme suivant (même rappel que le Guide). [onDone] : vrai si le rappel est posé. */
-    fun remindProgramme(prog: EpgEntity, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            val ch = currentChannel()
-            if (ch != null) reminders.add(
-                com.ultratv.tv.nativeapp.data.reminders.ReminderEntity(
-                    providerId = ch.providerId, channelRemoteId = ch.remoteId, channelName = ch.name,
-                    programmeTitle = prog.title, startMs = prog.startMs, endMs = prog.endMs,
-                ),
-            )
-            onDone(ch != null)
-        }
-    }
-
-    /** « Enregistrer » le programme suivant (même programmation que le Guide, sans la série entière). */
-    fun recordProgramme(prog: EpgEntity, onResult: (com.ultratv.tv.nativeapp.data.recording.ScheduleResult) -> Unit) {
-        viewModelScope.launch {
-            val ch = currentChannel() ?: return@launch
-            onResult(recScheduler.schedule(ch, prog, false))
         }
     }
 
@@ -407,21 +374,6 @@ class PlayerViewModel @Inject constructor(
                 emit(ch?.let { upcomingFor(it.id, 1, now).firstOrNull() })
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    /**
-     * Programmes autour de maintenant (3 h avant, 6 h après) de la chaîne regardée : alimente le ruban de la soirée de l'OSD.
-     * Relu avec le programme en cours (un changement de programme redessine le ruban) ; vide sans guide.
-     */
-    val schedule: StateFlow<List<EpgEntity>> = kotlinx.coroutines.flow.combine(playback.current, nowProgramme) { i, n -> i to n }
-        .distinctUntilChanged()
-        .flatMapLatest { (item, _) ->
-            flow<List<EpgEntity>> {
-                if (item == null || item.kind != "LIVE") { emit(emptyList()); return@flow }
-                val ch = channelDao.byRemoteId(item.providerId, item.remoteId)
-                val t = System.currentTimeMillis()
-                emit(if (ch == null) emptyList() else epgDao.rangeForChannels(listOf(ch.id), t - 3 * 60 * 60_000L, t + 6 * 60 * 60_000L))
-            }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private suspend fun upcomingFor(channelId: Long, count: Int, now: EpgEntity?): List<EpgEntity> {
         val t = System.currentTimeMillis()
@@ -1308,7 +1260,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
             panel != Panel.None -> panel = Panel.None
             drawerOpen -> drawerOpen = false
             // Direct, OSD ouvert : Retour dans les récents ramène le focus sur la barre ; dans la barre, il ferme l'OSD.
-            osdBack == LiveOsdLogic.BackEffect.FOCUS_CONTROLS -> { touch(); runCatching { osdFocus.bar.requestFocus() } }
+            osdBack == LiveOsdLogic.BackEffect.FOCUS_CONTROLS -> { touch(); runCatching { osdFocus.backToControls() } }
             osdBack == LiveOsdLogic.BackEffect.CLOSE_OSD -> overlayVisible = false
             // Direct : seul l'OSD complet se referme d'abord ; le simple bandeau d'information affiché après un zap
             // ne retient pas Retour (Retour quitte alors le lecteur, voir l'issue #30).
@@ -1461,26 +1413,8 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
     }
     // Étage haut : programme du guide (ou nom de la chaîne), fenêtre du différé, horloge.
     val osdNext by vm.nextProgramme.collectAsState()
-    // Carte « Ensuite » de l'OSD : mêmes rappel et enregistrement que le Guide.
-    val onOsdNext: (OsdNextAction) -> Unit = { act ->
-        osdNext?.let { n ->
-            touch()
-            when (act) {
-                OsdNextAction.REMIND -> vm.remindProgramme(n) { ok -> if (ok) Toaster.ok(D.remindSet) }
-                OsdNextAction.RECORD -> vm.recordProgramme(n) { r ->
-                    when (r) {
-                        is com.ultratv.tv.nativeapp.data.recording.ScheduleResult.Scheduled -> Toaster.ok(D.recScheduled(r.count))
-                        com.ultratv.tv.nativeapp.data.recording.ScheduleResult.NoSpace -> Toaster.err(D.recNoSpace)
-                is com.ultratv.tv.nativeapp.data.recording.ScheduleResult.Conflict -> Toaster.err(com.ultratv.tv.nativeapp.i18n.recConflict(D, r.maxConnections))
-                        com.ultratv.tv.nativeapp.data.recording.ScheduleResult.NothingToSchedule -> Toaster.show(D.recNothing)
-                    }
-                }
-            }
-        }
-    }
     val osdCurrentChannel = if (isLive) vm.currentChannel.collectAsState().value else null
     val osdChannelNumber = osdCurrentChannel?.let { com.ultratv.tv.nativeapp.ui.common.LocalChannelDisplay.current.numbering.numberOf(it) }?.takeIf { showNumbers && it > 0 }
-    val osdSchedule by vm.schedule.collectAsState()
     // Qualité RÉELLE du direct (#312) : résolution et cadence lues dans les statistiques du moteur quelques secondes après
     // le début de l'image (valeurs déjà relevées par le moteur : aucun appel natif sur ce fil, voir VlcStateCache), puis
     // mémorisée pour la pastille de la chaîne dans le Direct. Quelques relectures au plus par lancement de chaîne.
@@ -1532,10 +1466,9 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                     )
                 }, hdr = state.hdr ?: liveHdr ?: if (osdCurrentChannel?.let { it.flags and com.ultratv.tv.nativeapp.data.repo.ChannelNameParser.F_HDR != 0 } == true) "hdr" else null,
             ),
-            ribbon = if (osdSchedule.isEmpty()) emptyList() else OsdRibbon.slots(osdSchedule, nowMs, EpgClock::hm, O.onAir),
-            favorite = isFavNow, nowWord = O.now, favoriteWord = O.favoritePill, recentsShort = O.recentsShort,
+            favorite = isFavNow, favoriteWord = O.favoritePill, recentsShort = O.recentsShort, soundWord = X.sound,
             next = osdNext?.let { n -> OsdNextInfo(EpgClock.range(n.startMs, n.endMs), n.title, n.description?.trim()) },
-            nextWord = X.thenWord, remindWord = D.remind, recordWord = D.pRecord,
+            nextWord = X.thenWord,
             programme = OsdModel.programme(
                 nowProg, osdNext, nowMs, X.thenWord,
                 tsWindow = snap?.let { OsdProgress(EpgClock.wall(nowMs - it.windowSec * 1000L), EpgClock.wall(nowMs), it.fraction, directMark = X.directMark) }
@@ -1748,7 +1681,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                         if (overlayVisible && state.phase != Phase.ERROR && !drawerOpen && panel == Panel.None) run {
                             // Direct paysage : l'OSD (étage haut, récents, pilules défilantes) remplace les commandes habituelles.
                             if (osdState != null && !portrait) LiveOsd(
-                                state = osdState, focus = osdFocus, onAction = onOsdAction, onRecent = onOsdRecent, onNextAction = onOsdNext,
+                                state = osdState, focus = osdFocus, onAction = onOsdAction, onRecent = onOsdRecent,
                                 backDescription = M.a11yBack, onBack = leave,
                                 minimal = !osdMore, onMore = { osdMore = true; touch() }, moreLabel = M.moreInfo, previousLabel = M.previousChannel, nextLabel = M.nextChannel,
                                 onZap = { fwd -> touch(); scope.launch { vm.zap(fwd)?.let { currentUrl = it } } },
@@ -1815,8 +1748,8 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                 onSubs = { panel = Panel.Subtitles }, onSleep = { sleepMenu = true }, onOptions = { panel = Panel.Options }, onAudio = { panel = Panel.Tracks },
                 onEpisodes = { panel = Panel.Episodes },
             ) else if (osdState != null) LiveOsd(
-                state = osdState, focus = osdFocus, onAction = onOsdAction, onRecent = onOsdRecent, onNextAction = onOsdNext,
-                initialStage = OsdStage.CONTROLS, onStage = { osdStage = it }, moreLabel = M.moreInfo,
+                state = osdState, focus = osdFocus, onAction = onOsdAction, onRecent = onOsdRecent,
+                initialStage = OsdStage.CONTROLS, onStage = { osdStage = it },
             )
         }
         }

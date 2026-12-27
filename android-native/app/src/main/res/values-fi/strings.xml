@@ -1526,8 +1526,6 @@
     <string name="osd_no_previous">Ei edellistä kanavaa</string>
     <string name="osd_drawer_hint">OK vaihda · ▲▼ selaa · ◀ luokat · ▶ kanavat · ‹ sulje</string>
     <string name="osd_recents_short">VIIMEISIMMÄT</string>
-    <string name="osd_now">NYT</string>
-    <string name="osd_on_air">NYT MENOSSA</string>
     <string name="osd_fav_pill">Suosikki</string>
     <string name="osd_selection">Valinta</string>
     <string name="cor_move">Siirrä</string>

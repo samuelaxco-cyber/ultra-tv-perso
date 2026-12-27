@@ -13,20 +13,20 @@ enum class VoiceBoost { OFF, LIGHT, STRONG }
 
 /**
  * Décalage du son (synchro des lèvres), logique pure. Valeur POSITIVE : le son arrive plus tard ;
- * négative : plus tôt. Films et séries : ±500 ms. Direct : de −5 s à +8 s, car certains fournisseurs sont décalés de
+ * négative : plus tôt. Films et séries : ±500 ms. Direct : de −5 s à +15 s, car certains fournisseurs sont décalés de
  * plusieurs secondes. Pas de 50 ms jusqu'à 500 ms, de 100 ms jusqu'à 2 s, de 500 ms au-delà.
  *
  * Limites du direct : le lecteur doit tenir en mémoire tampon autant de secondes que le décalage.
- *  - son plus tard : un seul chargement d'à peu près cette durée ; au-delà d'environ 9 s il atteindrait le délai de
- *    reconnexion d'un chargement bloqué (12 s) ;
- *  - son plus tôt : l'image reste fixe cette durée au départ ; à 10 s elle serait prise pour un gel (reconnexion en
- *    boucle), et l'image en attente ne tiendrait pas dans le tampon d'une petite box.
+ *  - son plus tard : un seul chargement d'à peu près cette durée (le délai de reconnexion en tient compte) ;
+ *  - son plus tôt : l'image reste fixe cette durée au départ ; à 10 s elle serait prise pour un gel, et l'image en
+ *    attente ne tiendrait pas dans le tampon d'une petite box.
+ * La réserve à télécharger suit le décalage : voir DelayLoadControl.
  */
 object AudioDelay {
     const val STEP_MS = 50
     const val MAX_MS = 500
     const val LIVE_MIN_MS = -5_000
-    const val LIVE_MAX_MS = 8_000
+    const val LIVE_MAX_MS = 15_000
 
     fun clamp(ms: Int, live: Boolean = false): Int = if (live) ms.coerceIn(LIVE_MIN_MS, LIVE_MAX_MS) else ms.coerceIn(-MAX_MS, MAX_MS)
 
@@ -47,7 +47,12 @@ object AudioDelay {
         return v
     }
 
-    fun label(ms: Int): String = (if (ms > 0) "+" else if (ms < 0) "−" else "") + "${kotlin.math.abs(ms)} ms"
+    /** Au-delà d'une seconde, en secondes : « +2.5 s » se lit mieux que « +2500 ms ». */
+    fun label(ms: Int): String {
+        val a = kotlin.math.abs(ms)
+        val n = if (a < 1_000) "$a ms" else "${a / 1_000}${if (a % 1_000 == 0) "" else ".${a % 1_000 / 100}"} s"
+        return (if (ms > 0) "+" else if (ms < 0) "−" else "") + n
+    }
 }
 
 /**
@@ -71,7 +76,8 @@ class AudioTuning @Inject constructor(@ApplicationContext ctx: Context) {
     )
 
     /** La clé de chaîne peut contenir une adresse ou un identifiant : seule son empreinte est écrite. */
-    private fun channelPref(channelKey: String): String = "live_delay_" +
+    // « live_delay_ » (1.5.80) abandonné : ces valeurs ont été choisies pendant que le réglage figeait l'image.
+    private fun channelPref(channelKey: String): String = "live_delay2_" +
         java.security.MessageDigest.getInstance("SHA-256").digest(channelKey.toByteArray())
             .take(16).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
 

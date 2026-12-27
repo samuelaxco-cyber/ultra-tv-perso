@@ -1550,8 +1550,6 @@
     <string name="osd_no_previous">Δεν υπάρχει προηγούμενο κανάλι</string>
     <string name="osd_drawer_hint">OK αλλαγή · ▲▼ περιήγηση · ◀ κατηγορίες · ▶ κανάλια · ‹ κλείσιμο</string>
     <string name="osd_recents_short">ΠΡΟΣΦΑΤΑ</string>
-    <string name="osd_now">ΤΩΡΑ</string>
-    <string name="osd_on_air">ΤΩΡΑ ΣΤΟΝ ΑΕΡΑ</string>
     <string name="osd_fav_pill">Αγαπημένο</string>
     <string name="osd_selection">Επιλογή</string>
     <!-- ui/live/ChannelOrderStrings.kt -->

@@ -173,6 +173,7 @@ fun HomeScreen(
             heroClock.touch(android.os.SystemClock.uptimeMillis())
         }
     }
+    LaunchedEffect(vm) { androidx.compose.runtime.snapshotFlow { heroIdx }.collect { vm.setHeroShown(it) } }
     val heroCountNow = heroes.size
     val touchHero: () -> Unit = remember { { heroClock.touch(android.os.SystemClock.uptimeMillis()) } }
     val stepHero: (Int) -> Unit = remember(heroCountNow) { { d -> if (heroCountNow > 1) { heroIdx = heroStep(heroIdx, heroCountNow, d); touchHero() } } }
@@ -857,7 +858,9 @@ private fun HeroBody(
             horizontalArrangement = Arrangement.spacedBy(10.design), verticalAlignment = Alignment.CenterVertically,
         ) {
             HeroPageButton(D.heroPrevPage, next = false, onClick = { onStep(-1) }, modifier = Modifier.focusRequester(prevReq).neighbours(infoReq, nextReq))
-            repeat(count) { i ->
+            if (count > HERO_DOTS_MAX) Text("${index + 1} / $count", color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.spx, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 14.design, vertical = 8.design))
+            else repeat(count) { i ->
                 Box(Modifier.height(8.design).width(if (i == index) 28.design else 8.design).clip(RoundedCornerShape(4.design)).background(if (i == index) Color.White else Color.White.copy(alpha = 0.4f)))
             }
             HeroPageButton(D.heroNextPage, next = true, onClick = { onStep(1) }, modifier = Modifier.focusRequester(nextReq).neighbours(prevReq, null))

@@ -1391,7 +1391,11 @@ interface EpgDao {
     suspend fun deletePast(cutoffMs: Long, nowMs: Long): Int
 
     @Query("SELECT * FROM epg WHERE channelId IN (:channelIds) AND endMs >= :nowMs AND startMs <= :windowEndMs ORDER BY startMs")
-    suspend fun rangeForChannels(channelIds: List<Long>, nowMs: Long, windowEndMs: Long): List<EpgEntity>
+    suspend fun rangeForChannelsRaw(channelIds: List<Long>, nowMs: Long, windowEndMs: Long): List<EpgEntity>
+
+    /** Guide AFFICHÉ (listes, lecteur, Guide) : sans les faux programmes du fournisseur, voir [com.ultratv.tv.nativeapp.data.repo.EpgPlaceholder]. */
+    suspend fun rangeForChannels(channelIds: List<Long>, nowMs: Long, windowEndMs: Long): List<EpgEntity> =
+        rangeForChannelsRaw(channelIds, nowMs, windowEndMs).filterNot { com.ultratv.tv.nativeapp.data.repo.EpgPlaceholder.isPlaceholder(it.title) }
 
     /**
      * Rubrique Sport : comme [rangeForChannels] mais SANS la description (souvent longue : des milliers de lignes en

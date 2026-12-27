@@ -32,24 +32,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,7 +50,6 @@ import androidx.compose.ui.unit.sp
 import com.ultratv.tv.nativeapp.ui.design.Text
 import com.ultratv.tv.nativeapp.ui.common.LocalLowRam
 import com.ultratv.tv.nativeapp.ui.common.design
-import com.ultratv.tv.nativeapp.ui.design.DIcon
 import com.ultratv.tv.nativeapp.ui.design.DarkPalette
 import com.ultratv.tv.nativeapp.ui.design.FocusSurface
 import com.ultratv.tv.nativeapp.ui.design.LocalAnimations
@@ -68,8 +60,8 @@ import com.ultratv.tv.nativeapp.ui.design.Ux
 import com.ultratv.tv.nativeapp.ui.design.spx
 
 /**
- * OSD du Direct, disposition TV de la nouvelle interface (maquette « Main ») : identité de la chaîne en haut à gauche,
- * horloge en haut à droite ; en bas, rangée des récentes, programme, ruban de la soirée, dock de commandes.
+ * OSD du Direct, disposition TV : en bas, UNE rangée (boutons nommés, ou chaînes récentes) puis la carte compacte
+ * (chaîne, programme, « Ensuite », heure).
  * La surcouche est posée sur la vidéo : elle utilise TOUJOURS la palette sombre, quel que soit le thème choisi.
  * Mêmes touches et même logique que l'ancienne disposition ([LiveOsdLogic] inchangée) ; seul le rendu change.
  */
@@ -77,73 +69,55 @@ private val P = DarkPalette
 
 /** Fonds translucides de la maquette (posés sur la vidéo). */
 private val CHIP_BG = Color(0xE61C2029)
-private val DOCK_BG = Color(0x1FF4F5F7)
 private val PILL_EDGE = Color(0x59F4F5F7)
-private val RIBBON_PAST = Color(0x0FF4F5F7)
-private val RIBBON_NEXT = Color(0x1AF4F5F7)
-private val RIBBON_FILL = Color(0x47FF3B47)
-private val RIBBON_NOW_LABEL = Color(0xFFFFB3B8)
 
 private fun letter(px: Float) = (px / 2f).sp
 
 @Composable
 internal fun TvOsd(
     state: LiveOsdState, focus: LiveOsdFocus, onAction: (OsdActionId) -> Unit, onRecent: (String) -> Unit, onStage: (OsdStage) -> Unit,
-    onNextAction: (OsdNextAction) -> Unit = {}, moreLabel: String = "",
 ) {
-    // OSD allégé (retour utilisateurs) : une carte compacte en bas (chaîne, programme, heure) ; au-dessus, les chaînes
-    // récentes et « Plus ». Les commandes (pistes, sous-titres, guide, enregistrer…), la soirée et « Ensuite » sont
-    // derrière « Plus ». Retour ferme d'abord ce panneau.
-    var more by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    val moreButton = androidx.compose.runtime.remember { FocusRequester() }
-    androidx.compose.runtime.LaunchedEffect(more) {
-        if (!more) return@LaunchedEffect
-        repeat(30) { if (runCatching { focus.bar.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; androidx.compose.runtime.withFrameNanos { } }
+    // Une seule rangée au-dessus de la carte : les boutons, ou les chaînes récentes à leur place (bouton « Récentes »).
+    val recentsOpen = focus.recentsOpen && state.recents.isNotEmpty()
+    val recentsButton = androidx.compose.runtime.remember { FocusRequester() }
+    val dockList = androidx.compose.foundation.lazy.rememberLazyListState()
+    var wasOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(recentsOpen) }
+    androidx.compose.runtime.LaunchedEffect(state.expanded) { if (!state.expanded) { focus.recentsOpen = false; wasOpen = false } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { focus.recentsOpen = false } }
+    // Le focus suit la rangée affichée : première récente à l'ouverture, bouton « Récentes » au retour.
+    androidx.compose.runtime.LaunchedEffect(recentsOpen) {
+        if (recentsOpen == wasOpen || !state.expanded) return@LaunchedEffect
+        wasOpen = recentsOpen
+        val target = if (recentsOpen) focus.recents else recentsButton
+        repeat(30) { if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; androidx.compose.runtime.withFrameNanos { } }
+        runCatching { focus.bar.requestFocus() }
     }
     Box(Modifier.fillMaxSize()) {
         // Voile du bas : juste assez pour lire la carte sur n'importe quelle image.
         Box(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (more) 620.design else 420.design)
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().height(480.design)
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0x990A0C10), 1f to Color(0xCC0A0C10))),
         )
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 72.design, end = 72.design, bottom = 48.design)
                 .onPreviewKeyEvent { ev ->
-                    if (more && (ev.key == androidx.compose.ui.input.key.Key.Back || ev.key == androidx.compose.ui.input.key.Key.Escape)) {
-                        if (ev.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) { more = false; runCatching { moreButton.requestFocus() } }
+                    if (recentsOpen && (ev.key == androidx.compose.ui.input.key.Key.Back || ev.key == androidx.compose.ui.input.key.Key.Escape)) {
+                        if (ev.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) focus.recentsOpen = false
                         true
                     } else false
                 },
             verticalArrangement = Arrangement.spacedBy(20.design),
         ) {
-            if (state.expanded && more) {
-                if (state.next != null) state.next.let { NextCard(state, it, onNextAction, onStage) }
-                if (state.ribbon.isNotEmpty()) TvRibbon(state.ribbon)
-                TvDock(state, focus, onAction, onStage)
-            }
-            // Aligné en bas : « Plus » sur la même ligne que les puces des récentes (le titre « RÉCENTES » est au-dessus).
-            if (state.expanded) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.design)) {
-                Box(Modifier.weight(1f)) { if (state.recents.isNotEmpty()) TvRecents(state, focus, onRecent, onStage) }
-                MoreButton(moreLabel, more, Modifier.focusRequester(moreButton).then(if (more) Modifier else Modifier.focusRequester(focus.bar))) { more = !more }
+            if (state.expanded) {
+                if (recentsOpen) TvRecents(state, focus, onRecent, onStage)
+                else TvDock(state, focus, recentsButton, dockList, onStage) { id ->
+                    if (id == OsdActionId.HISTORY) focus.recentsOpen = true else onAction(id)
+                }
             }
             CompactCard(state)
             if (!state.expanded) state.hint?.let {
                 Text(it, color = P.text3, fontFamily = Manrope, fontSize = 18.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
-        }
-    }
-}
-
-/** Bouton « Plus » : ouvre / ferme le panneau des commandes. */
-@Composable
-private fun MoreButton(label: String, open: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    FocusSurface(
-        onClick = onClick, shape = RoundedCornerShape(18.design), bg = if (open) P.button else CHIP_BG, focusedBg = Ux.Accent, focusedScale = 1f, ringWidth = 0.dp,
-        modifier = modifier.height(72.design),
-    ) { f ->
-        Row(Modifier.height(72.design).padding(horizontal = 28.design), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.design)) {
-            DIcon(if (open) "M6 6l12 12M18 6L6 18" else "M5 12h.01M12 12h.01M19 12h.01", 22.design, if (f) Color.White else P.text, strokeWidth = if (open) 2f else 3.5f)
-            Text(label.ifBlank { "+" }, color = if (f) Color.White else P.text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.spx, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -175,7 +149,7 @@ private fun CompactCard(state: LiveOsdState) {
         }
         Box(Modifier.width(1.design).height(110.design).background(P.line))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.design)) {
-            Text(prog?.title ?: ch.name, color = P.text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 30.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (prog != null) Text(prog.title, color = P.text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 30.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
                 if (state.badge.timeshift) OutlinePill(state.badge.text) else LivePill(state.badge.text)
                 prog?.timeRange?.let { Text(it, color = P.text2, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 20.spx, maxLines = 1, softWrap = false) }
@@ -207,35 +181,6 @@ private fun CompactCard(state: LiveOsdState) {
             if (date.isNotBlank()) Text(date, color = P.text3, fontFamily = Manrope, fontSize = 18.spx, maxLines = 1, softWrap = false)
             val tech = listOfNotNull(ch.quality, OsdText.hdrLabel(ch.hdr))
             if (tech.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.design)) { tech.forEach { OutlinePill(it) } }
-        }
-    }
-}
-
-// ───────────────────────── Identité (haut gauche) ─────────────────────────
-
-@Composable
-private fun TvIdentity(state: LiveOsdState, modifier: Modifier) {
-    val ch = state.channel
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.design)) {
-        ch.number?.takeIf { it > 0 }?.let {
-            Text(it.toString(), color = P.text, fontFamily = Sora, fontWeight = FontWeight.ExtraBold, fontSize = 64.spx, lineHeight = 64.spx, letterSpacing = letter(-2f), maxLines = 1)
-        }
-        if (!ch.logo.isNullOrBlank()) LogoBox(ch.logo, ch.name, Modifier.size(84.design), radius = 22, pad = 10, bg = P.text)
-        else Box(Modifier.size(84.design).clip(RoundedCornerShape(22.design)).background(P.text), contentAlignment = Alignment.Center) {
-            Text(OsdText.initials(ch.name), color = P.focusText, fontFamily = Sora, fontWeight = FontWeight.ExtraBold, fontSize = 26.spx, maxLines = 1)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.design)) {
-            Text(ch.name, color = P.text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 34.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 900.design))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.design), verticalAlignment = Alignment.CenterVertically) {
-                if (state.badge.timeshift) Text(
-                    state.badge.text, color = P.text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 17.spx, letterSpacing = letter(1.5f), maxLines = 1,
-                    modifier = Modifier.clip(CircleShape).background(P.button).padding(horizontal = 14.design, vertical = 5.design),
-                ) else LivePill(state.badge.text)
-                ch.quality?.let { OutlinePill(it) }
-                OsdText.hdrLabel(ch.hdr)?.let { OutlinePill(it) }
-                ch.badge?.let { OutlinePill(it) }
-                if (state.favorite && state.favoriteWord.isNotBlank()) OutlinePill(state.favoriteWord)
-            }
         }
     }
 }
@@ -323,97 +268,17 @@ private fun RowScope.RecentChip(r: OsdRecent, modifier: Modifier, onClick: () ->
     }
 }
 
-// ───────────────────────── Programme ─────────────────────────
-
-@Composable
-private fun TvProgramme(state: LiveOsdState, prog: OsdProgrammeInfo) {
-    Column(Modifier.widthIn(max = 1100.design), verticalArrangement = Arrangement.spacedBy(10.design)) {
-        Text(
-            OsdText.nowLine(state.nowWord, prog.timeRange, prog.progress?.remainingLabel), color = P.accentText, fontFamily = Manrope,
-            fontWeight = FontWeight.Bold, fontSize = 20.spx, letterSpacing = letter(1.5f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        Text(prog.title, color = P.text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 56.spx, lineHeight = 59.spx, letterSpacing = letter(-1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        prog.description?.takeIf { it.isNotBlank() }?.let {
-            Text(it, color = P.text2, fontFamily = Manrope, fontSize = 24.spx, lineHeight = 35.spx, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-/** Carte « ENSUITE · hh:mm – hh:mm » : programme suivant + « Me rappeler » / « Enregistrer ». */
-@Composable
-private fun NextCard(state: LiveOsdState, next: OsdNextInfo, onNextAction: (OsdNextAction) -> Unit, onStage: (OsdStage) -> Unit) {
-    Column(
-        // Retour depuis ces boutons : retour à la barre (même effet que depuis les récentes).
-        Modifier.width(560.design).clip(RoundedCornerShape(24.design)).background(CHIP_BG).padding(horizontal = 26.design, vertical = 22.design)
-            .onFocusChanged { if (it.hasFocus) onStage(OsdStage.RECENTS) },
-        verticalArrangement = Arrangement.spacedBy(8.design),
-    ) {
-        Text(
-            listOf(state.nextWord, next.range).filter { it.isNotBlank() }.joinToString(" · ").uppercase(), color = P.text3, fontFamily = Manrope,
-            fontWeight = FontWeight.ExtraBold, fontSize = 16.spx, letterSpacing = letter(1.5f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        Text(next.title, color = P.text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        next.summary?.takeIf { it.isNotBlank() }?.let {
-            Text(it, color = P.text2, fontFamily = Manrope, fontSize = 18.spx, lineHeight = 26.spx, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Row(Modifier.padding(top = 6.design), horizontalArrangement = Arrangement.spacedBy(10.design)) {
-            NextButton(state.remindWord) { onNextAction(OsdNextAction.REMIND) }
-            NextButton(state.recordWord) { onNextAction(OsdNextAction.RECORD) }
-        }
-    }
-}
-
-@Composable
-private fun NextButton(label: String, onClick: () -> Unit) {
-    FocusSurface(
-        onClick = onClick, shape = RoundedCornerShape(23.design), bg = DOCK_BG, focusedBg = P.focusFill, focusedScale = 1f, ringWidth = 0.dp,
-        modifier = Modifier.height(46.design),
-    ) { f ->
-        Box(Modifier.height(46.design).padding(horizontal = 20.design), contentAlignment = Alignment.Center) {
-            Text(label, color = if (f) P.focusText else P.text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 17.spx, maxLines = 1, softWrap = false)
-        }
-    }
-}
-
-// ───────────────────────── Ruban de la soirée ─────────────────────────
-
-@Composable
-private fun TvRibbon(slots: List<OsdRibbonSlot>) {
-    Row(Modifier.fillMaxWidth().height(64.design), horizontalArrangement = Arrangement.spacedBy(6.design)) {
-        for (s in slots) RibbonCell(s, Modifier.weight(s.weight).fillMaxHeight())
-    }
-}
-
-@Composable
-private fun RibbonCell(s: OsdRibbonSlot, modifier: Modifier) {
-    val shape = RoundedCornerShape(14.design)
-    val now = s.kind == RibbonKind.NOW
-    val bg = when (s.kind) { RibbonKind.PAST -> RIBBON_PAST; RibbonKind.NOW -> P.nowTint; RibbonKind.NEXT -> RIBBON_NEXT }
-    Box(modifier.clip(shape).background(bg).then(if (now) Modifier.border(2.design, Ux.Accent, shape) else Modifier)) {
-        if (now && s.fraction > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(s.fraction).background(RIBBON_FILL))
-        Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 16.design, vertical = 10.design), verticalArrangement = Arrangement.spacedBy(2.design)) {
-            Text(
-                s.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = Manrope, fontSize = 15.spx,
-                fontWeight = if (now) FontWeight.ExtraBold else FontWeight.Bold,
-                color = when (s.kind) { RibbonKind.PAST -> P.muted; RibbonKind.NOW -> RIBBON_NOW_LABEL; RibbonKind.NEXT -> P.text3 },
-            )
-            Text(
-                s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = Manrope, fontSize = 18.spx,
-                fontWeight = if (s.kind == RibbonKind.NEXT || s.kind == RibbonKind.PAST) FontWeight.SemiBold else FontWeight.Bold,
-                color = if (s.kind == RibbonKind.PAST) P.muted else P.text,
-            )
-        }
-    }
-}
-
 // ───────────────────────── Dock de commandes ─────────────────────────
 
 @Composable
-private fun TvDock(state: LiveOsdState, focus: LiveOsdFocus, onAction: (OsdActionId) -> Unit, onStage: (OsdStage) -> Unit) {
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    // 1.5.38 : seuls les boutons essentiels, chacun avec son NOM écrit dessous (le reste est dans le menu Réglages).
-    val actions = androidx.compose.runtime.remember(state.actions) { OsdActions.dock(state.actions) }
-    val favoriteLabel = com.ultratv.tv.nativeapp.i18n.LocalDs.current.favoritesShort   // « Ajouter aux favoris » ne tient pas sous l'icône
+private fun TvDock(
+    state: LiveOsdState, focus: LiveOsdFocus, recentsButton: FocusRequester, listState: androidx.compose.foundation.lazy.LazyListState,
+    onStage: (OsdStage) -> Unit, onAction: (OsdActionId) -> Unit,
+) {
+    // Chaque bouton a son NOM écrit dessous, en entier : la tuile s'élargit au besoin.
+    val actions = androidx.compose.runtime.remember(state.actions, state.recents.isEmpty()) { OsdActions.dock(state.actions, state.recents.isNotEmpty()) }
+    val ds = com.ultratv.tv.nativeapp.i18n.LocalDs.current
+    val recentsLabel = state.recentsShort.ifBlank { state.recentsTitle }.lowercase(ds.locale).replaceFirstChar { it.titlecase(ds.locale) }
     androidx.compose.foundation.lazy.LazyRow(
         Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onStage(OsdStage.CONTROLS) },
         state = listState,
@@ -421,10 +286,18 @@ private fun TvDock(state: LiveOsdState, focus: LiveOsdFocus, onAction: (OsdActio
     ) {
         items(actions.size, key = { actions[it].id.name }) { i ->
             val a = actions[i]
-            val mod = if (i == 0) Modifier.focusRequester(focus.bar) else Modifier
+            val label = when (a.id) {
+                OsdActionId.AUDIO -> state.soundWord.ifBlank { a.label }
+                OsdActionId.HISTORY -> recentsLabel
+                OsdActionId.FAVORITE -> ds.favoritesShort   // « Ajouter aux favoris » est trop long pour un bouton
+                else -> a.label
+            }
+            var mod: Modifier = Modifier
+            if (i == 0) mod = mod.focusRequester(focus.bar)
+            if (a.id == OsdActionId.HISTORY) mod = mod.focusRequester(recentsButton)
             com.ultratv.tv.nativeapp.ui.player.PlayerTile(
-                a.icon, if (a.id == OsdActionId.FAVORITE) favoriteLabel else a.label, mod, active = a.active, fillIcon = a.fillIcon,
-                description = a.detail?.let { "${a.label}, $it" } ?: a.label,
+                a.icon, label, mod, active = a.active, fillIcon = a.fillIcon, grow = true,
+                description = when (a.id) { OsdActionId.AUDIO, OsdActionId.HISTORY -> label; else -> a.detail?.let { "${a.label}, $it" } ?: a.label },
             ) { onAction(a.id) }
         }
     }

@@ -972,7 +972,7 @@ class PlaybackSession(
                     com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live health engine=${combo.engine} decoder=${combo.decoder} preview=$previewMode shown=$shown playing=${e.isPlaying} displayed=${e.displayedFrames()} out=${e.renderedFrames()} ${runCatching { e.colorDebug() }.getOrNull() ?: ""}")
                 }
                 val checkFrames = e.hasVideo && e.view.isShown
-                if (detector.feed(now, firstFrame && e.isPlaying, e.positionMs, e.displayedFrames(), checkFrames, e.bytesReceived(), e.timestampJumps())) {
+                if (detector.feed(now, firstFrame && e.isPlaying && !e.audioDelaySettling(), e.positionMs, e.displayedFrames(), checkFrames, e.bytesReceived(), e.timestampJumps())) {
                     val stats = runCatching { e.stats() }.getOrNull()
                     val line = "live frozen (${detector.reason(now)}) engine=${combo.engine} decoder=${combo.decoder} played=${if (playedSinceMs == 0L) 0 else (now - playedSinceMs) / 1000}s res=${stats?.resolution ?: "unknown"} fps=${stats?.frameRate ?: "unknown"} hw=${stats?.hardwareDecoding ?: "unknown"} dropped=${stats?.droppedFrames ?: -1} buffer=${stats?.bufferedSeconds ?: -1} ${runCatching { e.colorDebug() }.getOrNull() ?: ""}"
                     android.util.Log.i("UltraPlay", line); com.ultratv.tv.nativeapp.RemoteLog.warn("play", line); com.ultratv.tv.nativeapp.RemoteLog.flushNow()
@@ -1003,7 +1003,7 @@ class PlaybackSession(
     }
 
     private fun armStall() {
-        if (reconnectAllowed && stallJob?.isActive != true) stallJob = scope.launch { delay(STALL_MS); reconnectLive(LiveRecoveryPolicy.Cause.STALL) }
+        if (reconnectAllowed && stallJob?.isActive != true) stallJob = scope.launch { delay(STALL_MS + kotlin.math.abs(audioTuning(tuningKey).delayMs)); reconnectLive(LiveRecoveryPolicy.Cause.STALL) }
     }
 
     /** Relevé de progression réelle du moteur en place (null sans moteur). */

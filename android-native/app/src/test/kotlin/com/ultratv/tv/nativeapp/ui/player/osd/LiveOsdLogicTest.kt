@@ -167,6 +167,17 @@ class LiveOsdLogicTest {
         assertFalse(OsdActions.more(all).any { it.id == OsdActionId.FAVORITE })
     }
 
+    @Test fun rangeeTv_ordre_etRecentesSeulementSIlYEnA() {
+        val all = OsdActions.build(inputs(), labels)
+        val expected = listOf(
+            OsdActionId.PLAY_PAUSE, OsdActionId.AUDIO, OsdActionId.SUBS, OsdActionId.CHANNELS, OsdActionId.HISTORY,
+            OsdActionId.FAVORITE, OsdActionId.ASPECT, OsdActionId.PLAYER,
+        )
+        assertEquals(expected, OsdActions.dock(all).map { it.id })
+        assertEquals(expected - OsdActionId.HISTORY, OsdActions.dock(all, hasRecents = false).map { it.id })
+        assertFalse(OsdActions.more(all).any { it.id == OsdActionId.HISTORY })   // pas de doublon dans le menu Réglages
+    }
+
     @Test fun barre_separateurAvantLesRaccourcisSeulement() {
         val a = OsdActions.build(inputs(), labels)
         assertEquals(listOf(OsdActionId.MY_LIST), a.filter { it.separatorBefore }.map { it.id })

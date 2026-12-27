@@ -217,16 +217,24 @@ object OsdActions {
     }
 
     /**
-     * Boutons gardés dans la barre (1.5.38) : lecture, sauts du différé / du replay, Audio, Sous-titres, Format, Chaînes, Favoris
-     * (revenu en 1.5.78 : introuvable dans le menu) et Réglages. Les autres (historique, enregistrer, image dans l'image, replay, veille, raccourcis) sont dans le menu
-     * Réglages : 16 icônes sans nom étaient illisibles.
+     * Boutons de la rangée TV (1.5.38, ordre simplifié en 1.5.81) : lecture, sauts du différé / du replay, Son, Sous-titres,
+     * Chaînes, Récentes, Favoris, Format, Réglages. Les autres (enregistrer, image dans l'image, replay, veille, raccourcis)
+     * sont dans le menu Réglages : 16 icônes sans nom étaient illisibles.
      */
-    val DOCK: Set<OsdActionId> = setOf(
+    private val DOCK_ORDER: List<OsdActionId> = listOf(
+        OsdActionId.AUDIO, OsdActionId.SUBS, OsdActionId.CHANNELS, OsdActionId.HISTORY, OsdActionId.FAVORITE, OsdActionId.ASPECT,
+        OsdActionId.PLAYER,
+    )
+    /** Transport : en tête, dans l'ordre où [build] les pose. */
+    private val DOCK_TRANSPORT: Set<OsdActionId> = setOf(
         OsdActionId.PLAY_PAUSE, OsdActionId.JUMP_BACK, OsdActionId.JUMP_FORWARD, OsdActionId.JUMP_BACK_MIN, OsdActionId.JUMP_FORWARD_MIN,
         OsdActionId.PREV_PROGRAMME, OsdActionId.NEXT_PROGRAMME, OsdActionId.LIVE_REWIND,
-        OsdActionId.AUDIO, OsdActionId.SUBS, OsdActionId.ASPECT, OsdActionId.CHANNELS, OsdActionId.FAVORITE, OsdActionId.PLAYER,
     )
-    fun dock(all: List<OsdAction>): List<OsdAction> = all.filter { it.id in DOCK }
+    val DOCK: Set<OsdActionId> = DOCK_TRANSPORT + DOCK_ORDER
+    /** [hasRecents] faux : pas de bouton « Récentes » (il n'aurait rien à montrer). */
+    fun dock(all: List<OsdAction>, hasRecents: Boolean = true): List<OsdAction> =
+        all.filter { it.id in DOCK_TRANSPORT } +
+            DOCK_ORDER.mapNotNull { id -> all.firstOrNull { it.id == id }?.takeIf { hasRecents || id != OsdActionId.HISTORY } }
     fun more(all: List<OsdAction>): List<OsdAction> = all.filterNot { it.id in DOCK }
 
     /** Route de navigation des raccourcis ; null pour les autres boutons. */

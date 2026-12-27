@@ -22,6 +22,7 @@ import com.ultratv.tv.nativeapp.i18n.LocalStrings
 import com.ultratv.tv.nativeapp.i18n.designStringsFor
 import com.ultratv.tv.nativeapp.i18n.stringsFor
 import com.ultratv.tv.nativeapp.ui.mobile.LocalTouch
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,70 +30,77 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Parcours D-pad de l'OSD du Direct : le focus atteint chaque bouton de la barre, monte aux récents, redescend. */
+/** Parcours D-pad de l'OSD du Direct : le focus atteint chaque bouton de la rangée, ouvre les récentes, en revient. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-xhdpi")
 class LiveOsdFocusTest {
     @get:Rule val rule = createComposeRule()
 
-    /** #85 : ouvert depuis le bandeau (OK / Bas), l'OSD pose le focus sur « Plus » APRÈS sa composition. */
-    @Test fun ouvertureDepuisLeBandeau_poseLeFocusSurPlus() {
-        I18n.init(ApplicationProvider.getApplicationContext())
-        val lang = AppLang.English
-        val full = LiveOsdRenderTest.state(lang)
-        val expanded = androidx.compose.runtime.mutableStateOf(false)
-        val focus = LiveOsdFocus()
+    private fun show(state: () -> LiveOsdState, focus: LiveOsdFocus, onAction: (OsdActionId) -> Unit = {}, onStage: (OsdStage) -> Unit = {}) {
         rule.setContent {
-            CompositionLocalProvider(LocalDs provides designStringsFor(lang), LocalStrings provides stringsFor(lang), LocalTouch provides false) {
-                Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    LiveOsd(full.copy(expanded = expanded.value), focus, onAction = {}, onRecent = {}, moreLabel = "More")
-                }
+            CompositionLocalProvider(LocalDs provides designStringsFor(AppLang.English), LocalStrings provides stringsFor(AppLang.English), LocalTouch provides false) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) { LiveOsd(state(), focus, onAction = onAction, onRecent = {}, onStage = onStage) }
             }
         }
         rule.waitForIdle()
-        rule.onNodeWithText("More").assertDoesNotExist()       // bandeau seul : ni « Plus » ni commandes
-        rule.onNodeWithText("Pause").assertDoesNotExist()
-        rule.runOnIdle { expanded.value = true }
-        rule.waitForIdle()
-        rule.onNodeWithText("More").assertIsFocused()
-        rule.onNodeWithText("Pause").assertDoesNotExist()      // commandes derrière « Plus »
     }
 
-    /** OSD allégé : « Plus » ouvre les commandes (toutes atteignables), Retour les referme, Gauche mène aux récentes. */
-    @Test fun plus_ouvreLesCommandes_puisRetourEtRecentes() {
+    private fun press(k: Key) { rule.onRoot().performKeyInput { pressKey(k) }; rule.waitForIdle() }
+
+    /** #85 : ouvert depuis le bandeau (OK / Bas), l'OSD pose le focus sur le premier bouton APRÈS sa composition. */
+    @Test fun ouvertureDepuisLeBandeau_poseLeFocusSurPause() {
         I18n.init(ApplicationProvider.getApplicationContext())
-        val lang = AppLang.English
-        val st = LiveOsdRenderTest.state(lang)
-        val focus = LiveOsdFocus()
-        rule.setContent {
-            CompositionLocalProvider(LocalDs provides designStringsFor(lang), LocalStrings provides stringsFor(lang), LocalTouch provides false) {
-                Box(Modifier.fillMaxSize().background(Color.Black)) { LiveOsd(st, focus, onAction = {}, onRecent = {}, moreLabel = "More") }
-            }
-        }
+        val full = LiveOsdRenderTest.state(AppLang.English)
+        val expanded = androidx.compose.runtime.mutableStateOf(false)
+        show({ full.copy(expanded = expanded.value) }, LiveOsdFocus())
+        rule.onNodeWithText("Pause").assertDoesNotExist()       // bandeau seul : aucune commande
+        rule.runOnIdle { expanded.value = true }
         rule.waitForIdle()
-        rule.onNodeWithText("More").assertIsFocused()
-        rule.onRoot().performKeyInput { pressKey(Key.Enter) }
-        rule.waitForIdle()
-        // Bouton de taille fixe, nom (« Pause ») écrit dessous ; le bouton porte la description.
         rule.onNodeWithContentDescription("Pause").assertIsFocused()
-        rule.onNodeWithText("Pause").assertExists()
-        // 1.5.38 : seuls les boutons de la barre (les autres sont dans le menu Réglages), nom écrit sous chacun.
-        for (a in OsdActions.dock(st.actions).drop(1)) {
-            rule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-            rule.waitForIdle()
-            rule.onNodeWithContentDescription(a.detail?.let { "${a.label}, $it" } ?: a.label).assertIsFocused()
-            rule.onNodeWithText(if (a.id == OsdActionId.FAVORITE) "Favorites" else a.label).assertExists()   // nom écrit sous le bouton (favori : nom court)
+        rule.onNodeWithText("More").assertDoesNotExist()
+        rule.onNodeWithText(full.recents.first().name).assertDoesNotExist()   // récentes derrière leur bouton
+    }
+
+    /** Une seule rangée : tous les boutons atteignables ; « Récentes » la remplace ; Retour revient sur « Récentes ». */
+    @Test fun rangee_puisRecentes_puisRetour() {
+        I18n.init(ApplicationProvider.getApplicationContext())
+        val st = LiveOsdRenderTest.state(AppLang.English)
+        val focus = LiveOsdFocus()
+        val done = mutableListOf<OsdActionId>()
+        var stage = OsdStage.CONTROLS
+        show({ st }, focus, onAction = { done += it }, onStage = { stage = it })
+        val dock = OsdActions.dock(st.actions)
+        fun description(a: OsdAction) = when (a.id) {
+            OsdActionId.AUDIO -> "Sound"
+            OsdActionId.HISTORY -> "Recent"
+            else -> a.detail?.let { "${a.label}, $it" } ?: a.label
         }
-        // Retour : le panneau se ferme, le focus revient sur « Plus ».
-        rule.onRoot().performKeyInput { pressKey(Key.Back) }
+        for (a in dock.drop(1)) {
+            press(Key.DirectionRight)
+            rule.onNodeWithContentDescription(description(a)).assertIsFocused()
+        }
+        repeat(dock.size - 1 - dock.indexOfFirst { it.id == OsdActionId.HISTORY }) { press(Key.DirectionLeft) }
+        press(Key.Enter)
+        rule.onNodeWithText(st.recents.first().name).assertIsFocused()
+        rule.onNodeWithContentDescription("Pause").assertDoesNotExist()   // jamais les deux rangées
+        assertEquals(OsdStage.RECENTS, stage)
+        assertTrue("« Récentes » ne sort pas de l'OSD", done.isEmpty())
+        press(Key.Back)
+        rule.onNodeWithContentDescription("Recent").assertIsFocused()
+        rule.onNodeWithText(st.recents.first().name).assertDoesNotExist()
+        assertEquals(OsdStage.CONTROLS, stage)
+        // Retour venant du lecteur (BackHandler) : même effet.
+        press(Key.Enter)
+        rule.runOnIdle { focus.backToControls() }
         rule.waitForIdle()
-        rule.onNodeWithText("Pause").assertDoesNotExist()
-        rule.onNodeWithText("More").assertIsFocused()
-        // Gauche : dernière chaîne récente (même rangée).
-        rule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        rule.waitForIdle()
-        var onRecent = false
-        for (r in st.recents) if (runCatching { rule.onNodeWithText(r.name).assertIsFocused() }.isSuccess) onRecent = true
-        assertTrue("Gauche depuis « Plus » doit mener aux récentes", onRecent)
+        rule.onNodeWithContentDescription("Recent").assertIsFocused()
+    }
+
+    @Test fun sansRecentes_pasDeBoutonRecentes() {
+        I18n.init(ApplicationProvider.getApplicationContext())
+        val st = LiveOsdRenderTest.state(AppLang.English).copy(recents = emptyList())
+        show({ st }, LiveOsdFocus())
+        rule.onNodeWithContentDescription("Recent").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Sound").assertExists()
     }
 }

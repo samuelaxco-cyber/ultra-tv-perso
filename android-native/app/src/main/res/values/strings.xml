@@ -1617,8 +1617,6 @@
     <string name="osd_no_previous">No previous channel</string>
     <string name="osd_drawer_hint">OK zap · ▲▼ browse · ◀ categories · ▶ channels · ‹ close</string>
     <string name="osd_recents_short">RECENT</string>
-    <string name="osd_now">NOW</string>
-    <string name="osd_on_air">ON NOW</string>
     <string name="osd_fav_pill">Favorite</string>
     <string name="osd_selection">Selection</string>
     <!-- ui/live/ChannelOrderStrings.kt -->

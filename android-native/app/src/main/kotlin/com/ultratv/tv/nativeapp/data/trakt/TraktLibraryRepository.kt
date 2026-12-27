@@ -411,7 +411,7 @@ class TraktCatalogMatcher(
         /** Listes personnelles visibles (réglages) : masquées retirées, au plus [TraktPrefs.MAX_LIST_ROWS]. */
         fun visibleLists(r: TraktRows, p: TraktPrefs): TraktRows {
             val shown = r.lists.filter { it.id !in p.hiddenLists && it.cards.isNotEmpty() }.take(TraktPrefs.MAX_LIST_ROWS)
-            return if (shown == r.lists) r else r.copy(lists = shown)
+            return r.copy(lists = shown, weekly = r.lists.firstOrNull { it.id == TraktRows.WEEKLY_MOVIES }?.cards.orEmpty())
         }
     }
 }

@@ -20,6 +20,7 @@ class AudioTuningTest {
         assertEquals("+100 ms", AudioDelay.label(100))
         assertEquals("−50 ms", AudioDelay.label(-50))
         assertEquals("0 ms", AudioDelay.label(0))
+        assertEquals("+2.5 s", AudioDelay.label(2_500)); assertEquals("−5 s", AudioDelay.label(-5_000))
     }
 
     @Test fun reglages_gardesDUneLectureALAutre() {
@@ -38,7 +39,7 @@ class AudioTuningTest {
         assertEquals(-600, AudioDelay.step(-500, -1, live = true))
         assertEquals(-450, AudioDelay.step(-500, 1, live = true))
         assertEquals(-2_500, AudioDelay.step(-2_000, -1, live = true))
-        assertEquals(8_000, AudioDelay.step(8_000, 1, live = true))
+        assertEquals(15_000, AudioDelay.step(15_000, 1, live = true))
         assertEquals(-5_000, AudioDelay.step(-5_000, -1, live = true))
         // Aller puis retour : on retombe sur les mêmes crans.
         var v = 0
@@ -57,7 +58,7 @@ class AudioTuningTest {
         assertEquals(200, t.values(null).delayMs)
         t.setDelayMs(0, "1:a")
         assertEquals(0, t.values("1:a").delayMs)
-        t.setDelayMs(99_000, "1:a"); assertEquals(8_000, t.values("1:a").delayMs)
+        t.setDelayMs(99_000, "1:a"); assertEquals(15_000, t.values("1:a").delayMs)
         t.setDelayMs(-99_000, "1:a"); assertEquals(-5_000, t.values("1:a").delayMs)
         t.setVoice(VoiceBoost.LIGHT)
         assertEquals(VoiceBoost.LIGHT, t.values("1:a").voice)

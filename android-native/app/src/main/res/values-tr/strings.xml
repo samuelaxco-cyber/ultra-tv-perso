@@ -1530,8 +1530,6 @@
 <string name="osd_no_previous">Önceki kanal yok</string>
 <string name="osd_drawer_hint">Tamam: geç · ▲▼ gez · ◀ kategoriler · ▶ kanallar · ‹ kapat</string>
 <string name="osd_recents_short">SON</string>
-<string name="osd_now">ŞİMDİ</string>
-<string name="osd_on_air">ŞİMDİ</string>
 <string name="osd_fav_pill">Favori</string>
 <string name="osd_selection">Seçim</string>
 <string name="cor_move">Taşı</string>

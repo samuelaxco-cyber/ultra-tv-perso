@@ -331,7 +331,11 @@ private fun MobileHero(h: HeroItem, D: DesignStrings, wide: Boolean, onOpen: (He
             Text(h.title, color = Color(0xFFF5F5F7), fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         // Pastilles touchables (cible de 32 dp chacune) : toucher une pastille affiche sa page.
-        if (count > 1) Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+        if (count > com.ultratv.tv.nativeapp.ui.home.HERO_DOTS_MAX) Text(
+            "${index + 1} / $count", color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1,
+            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+        else if (count > 1) Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
             repeat(count) { i ->
                 val label = D.heroPageOf(i + 1, count)
                 Box(

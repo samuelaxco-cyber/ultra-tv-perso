@@ -354,6 +354,7 @@ class LiveViewModel @Inject constructor(
             set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
         }
         return epgDao.forChannelInRange(channelId, cal.timeInMillis, cal.timeInMillis + 48 * 3_600_000L)
+            .filterNot { com.ultratv.tv.nativeapp.data.repo.EpgPlaceholder.isPlaceholder(it.title) }
     }
 
     private val _resolving = MutableStateFlow(false)

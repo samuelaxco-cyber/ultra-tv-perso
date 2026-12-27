@@ -209,7 +209,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(
             ctx, androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(TrackPolicy.MIN_INCREASE_BUFFER_MS, 25_000, 25_000, 0.7f),
         )
-        player = ExoPlayer.Builder(ctx, renderers).setLoadControl(loadControl).setMediaSourceFactory(mediaSources)
+        player = ExoPlayer.Builder(ctx, renderers).setLoadControl(DelayLoadControl(loadControl, b.maxBytes) { renderers.delayUs }).setMediaSourceFactory(mediaSources)
             .setBandwidthMeter(bandwidth).setTrackSelector(trackSelector)
             // Libération : le fil principal n'attend plus (500 ms par défaut) que le fil de lecture d'ExoPlayer ait détruit
             // les décodeurs — voir [release].
@@ -410,9 +410,16 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
 
     override fun setAudioDelay(ms: Int): Boolean {
         if (released || tunneled) return false
-        renderers.delayUs = com.ultratv.tv.nativeapp.data.player.AudioDelay.clamp(ms, config.isLive) * 1_000L
+        val v = com.ultratv.tv.nativeapp.data.player.AudioDelay.clamp(ms, config.isLive)
+        val old = (renderers.delayUs / 1_000L).toInt()
+        if (v == old) return true
+        delaySettle.changed(android.os.SystemClock.elapsedRealtime(), old, v)
+        renderers.delayUs = v * 1_000L
         return true
     }
+
+    private val delaySettle = DelaySettle()
+    override fun audioDelaySettling(): Boolean = delaySettle.settling(android.os.SystemClock.elapsedRealtime())
 
     override fun setVoiceBoost(v: com.ultratv.tv.nativeapp.data.player.VoiceBoost): Boolean {
         if (released) return false
@@ -555,6 +562,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             (player.audioFormat?.let { a -> " acodecs=${a.codecs} ach=${a.channelCount} arate=${a.sampleRate} abr=${a.bitrate} apcm=${a.pcmEncoding} alang=${a.language}" } ?: "") +
             " atracks=${runCatching { tracks(C.TRACK_TYPE_AUDIO).size }.getOrDefault(-1)} vol=${player.volume} speed=${player.playbackParameters.speed} pos=${player.currentPosition}" +
             (player.audioDecoderCounters?.also { it.ensureUpdated() }?.let { " arendered=${it.renderedOutputBufferCount} askipped=${it.skippedOutputBufferCount} aq=${it.queuedInputBufferCount}" } ?: "") +
+            " adelay=${renderers.delayUs / 1_000L}" +
             " state=${player.playbackState} loading=${player.isLoading} buf=${player.totalBufferedDuration}"
     }.getOrNull()
 

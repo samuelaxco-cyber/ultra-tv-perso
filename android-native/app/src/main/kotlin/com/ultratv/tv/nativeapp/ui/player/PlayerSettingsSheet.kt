@@ -70,8 +70,8 @@ import com.ultratv.tv.nativeapp.ui.design.spx
  * qui était choisi. Maintenant : un menu à deux niveaux, comme les grands services de vidéo.
  *  1. Une ligne par réglage, avec sa valeur actuelle (« Audio — Français », « Lecteur — Automatique · ExoPlayer »).
  *  2. OK ouvre ses choix dans le même volet (focus sur le choix coché) ; un choix ou Retour revient à la ligne.
- * Ouvert directement sur un réglage (bouton « Audio » de la barre, pastille « Format » ou « Vitesse ») : un choix ou
- * Retour ferme le menu, comme avant.
+ * Ouvert directement sur un réglage (pastille « Format » ou « Vitesse ») : un choix ou Retour ferme le menu, comme avant.
+ * Page « Son » (bouton « Son » de la barre) : pistes audio, décalage et voix sur une seule page, qui reste ouverte.
  */
 
 internal enum class SettingsPage { MAIN, AUDIO, SOUND, ASPECT, SPEED, PLAYER, STATS }
@@ -176,8 +176,11 @@ internal fun PlayerSettingsSheet(
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.design)) {
                 when (page) {
                     SettingsPage.MAIN -> MainPage(model, lastPage, ::open, actions)
-                    SettingsPage.AUDIO -> ChoicePage(model.audio, model.audioSelected) { actions.onAudio(it); done() }
-                    SettingsPage.SOUND -> model.sound?.let { SoundPage(it, actions) }
+                    // Avec la page « Son », pistes, décalage et voix sont ensemble (AUDIO et SOUND y mènent toutes les deux).
+                    SettingsPage.AUDIO, SettingsPage.SOUND -> model.sound.let { sound ->
+                        if (sound != null) SoundPage(sound, model.audio, model.audioSelected, actions)
+                        else ChoicePage(model.audio, model.audioSelected) { actions.onAudio(it); done() }
+                    }
                     SettingsPage.ASPECT -> ChoicePage(model.aspects, model.aspect) { actions.onAspect(it); done() }
                     SettingsPage.SPEED -> ChoicePage(model.speeds, model.speed) { actions.onSpeed(it); done() }
                     SettingsPage.PLAYER -> PlayerPage(model, actions)
@@ -192,7 +195,7 @@ internal fun PlayerSettingsSheet(
 }
 
 private fun pageTitle(p: SettingsPage, m: PlayerSettingsModel) = m.labels.let { L -> when (p) {
-    SettingsPage.MAIN -> ""; SettingsPage.AUDIO -> L.audio; SettingsPage.SOUND -> m.sound?.label.orEmpty(); SettingsPage.ASPECT -> L.format; SettingsPage.SPEED -> L.speed
+    SettingsPage.MAIN -> ""; SettingsPage.AUDIO -> m.sound?.label ?: L.audio; SettingsPage.SOUND -> m.sound?.label.orEmpty(); SettingsPage.ASPECT -> L.format; SettingsPage.SPEED -> L.speed
     SettingsPage.PLAYER -> L.player; SettingsPage.STATS -> L.stats
 } }
 
@@ -217,8 +220,14 @@ private fun MainPage(m: PlayerSettingsModel, focusOn: SettingsPage, open: (Setti
     val L = m.labels
     val audio = m.audio.firstOrNull { it.value == m.audioSelected }?.label ?: "—"
     val aspect = m.aspects.firstOrNull { it.value == m.aspect }?.label ?: "—"
-    SettingRow(I_AUDIO, L.audio, audio, focusOn == SettingsPage.AUDIO) { open(SettingsPage.AUDIO) }
-    m.sound?.let { SettingRow(I_SOUND, it.label, it.summary, focusOn == SettingsPage.SOUND) { open(SettingsPage.SOUND) } }
+    // Une seule entrée « Son » : langue (s'il y en a plusieurs) et réglages.
+    val sound = m.sound
+    if (sound == null) SettingRow(I_AUDIO, L.audio, audio, focusOn == SettingsPage.AUDIO) { open(SettingsPage.AUDIO) }
+    else {
+        val tuned = sound.delayMs != 0 || sound.voice != VoiceBoost.OFF
+        val value = listOfNotNull(audio.takeIf { m.audio.size > 1 }, sound.summary.takeIf { tuned }).joinToString(" · ").ifEmpty { sound.summary }
+        SettingRow(I_SOUND, sound.label, value, focusOn == SettingsPage.SOUND || focusOn == SettingsPage.AUDIO) { open(SettingsPage.SOUND) }
+    }
     SettingRow(I_SUBS, L.subtitles, m.subtitleValue, false, a.onSubtitles)
     SettingRow(I_FORMAT, L.format, aspect, focusOn == SettingsPage.ASPECT) { open(SettingsPage.ASPECT) }
     m.speed?.let { SettingRow(I_SPEED, L.speed, speedLabel(it), focusOn == SettingsPage.SPEED) { open(SettingsPage.SPEED) } }
@@ -280,13 +289,25 @@ private fun <T> ChoicePage(options: List<SettingsChoice<T>>, selected: T?, onPic
     }
 }
 
-/** « Son » : le menu reste ouvert pendant les réglages, l'effet s'entend tout de suite. */
+/**
+ * « Son » : le menu reste ouvert pendant les réglages, l'effet s'entend tout de suite. Les pistes ne sont listées que s'il
+ * y a un choix ; sinon on arrive directement sur le décalage.
+ */
 @Composable
-private fun SoundPage(s: SoundModel, a: PlayerSettingsActions) {
+private fun SoundPage(s: SoundModel, tracks: List<SettingsChoice<String>>, selected: String?, a: PlayerSettingsActions) {
+    // Décidé à l'ouverture : des pistes découvertes ensuite ne reprennent pas le focus au décalage.
+    val focusTracks = remember { tracks.size > 1 }
     Column(verticalArrangement = Arrangement.spacedBy(26.design)) {
+        if (tracks.size > 1) Column(verticalArrangement = Arrangement.spacedBy(12.design)) {
+            val sel = tracks.indexOfFirst { it.value == selected }.coerceAtLeast(0)
+            tracks.forEachIndexed { i, o ->
+                ChoiceRow(o.label, o.value == selected, { a.onAudio(o.value) }, heightPx = 72, fontPx = 24, bg = Ux.Surface, selectedBg = Ux.Surface2,
+                    modifier = if (focusTracks && i == sel) Modifier.firstFocus() else Modifier)
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(10.design)) {
             GroupTitle(s.delayTitle)
-            DelayStepper(s, a)
+            DelayStepper(s, a, first = !focusTracks)
             Text(s.delayHint, color = Ux.Text3, fontFamily = Manrope, fontSize = 19.spx, maxLines = 3)
         }
         SegGroup(s.voiceTitle, s.voices, s.voice, null, first = false, a.onVoice)
@@ -298,12 +319,12 @@ private fun SoundPage(s: SoundModel, a: PlayerSettingsActions) {
  * se touchent, et la valeur remet à zéro. En arabe la rangée est en miroir : les flèches suivent ce qu'on voit.
  */
 @Composable
-private fun DelayStepper(s: SoundModel, a: PlayerSettingsActions) {
+private fun DelayStepper(s: SoundModel, a: PlayerSettingsActions, first: Boolean) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     fun step(n: Int) { if (s.delaySupported) a.onDelay(AudioDelay.step(s.delayMs, n, s.live)) }
     FocusSurface(
         onClick = { if (s.delaySupported) a.onDelay(0) }, shape = RoundedCornerShape(20.design), bg = Ux.Surface, focusedScale = 1f, ringWidth = 0.dp,
-        modifier = Modifier.fillMaxWidth().height(92.design).firstFocus().onPreviewKeyEvent { ev ->
+        modifier = Modifier.fillMaxWidth().height(92.design).then(if (first) Modifier.firstFocus() else Modifier).onPreviewKeyEvent { ev ->
             if (ev.key != Key.DirectionLeft && ev.key != Key.DirectionRight) false
             else {
                 if (ev.type == KeyEventType.KeyDown) step(if ((ev.key == Key.DirectionRight) != rtl) 1 else -1)

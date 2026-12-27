@@ -1534,8 +1534,6 @@
     <string name="osd_no_previous">ไม่มีช่องก่อนหน้า</string>
     <string name="osd_drawer_hint">OK เปลี่ยนช่อง · ▲▼ เลื่อนดู · ◀ หมวดหมู่ · ▶ ช่อง · ‹ ปิด</string>
     <string name="osd_recents_short">ล่าสุด</string>
-    <string name="osd_now">ตอนนี้</string>
-    <string name="osd_on_air">กำลังออกอากาศ</string>
     <string name="osd_fav_pill">รายการโปรด</string>
     <string name="osd_selection">การเลือก</string>
     <!-- ui/live/ChannelOrderStrings.kt -->

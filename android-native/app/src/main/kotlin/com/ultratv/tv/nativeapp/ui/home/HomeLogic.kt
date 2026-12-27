@@ -465,8 +465,12 @@ fun pivotScrollDistance(
 
 /** Nombre de titres « à la une » qui défilent. */
 const val HERO_POOL = 6
-/** Titres populaires Trakt du bandeau : toujours plusieurs, même animations réduites (c'est un carrousel qu'on fait défiler). */
-const val TRAKT_HERO_POOL = 8
+/** Au-delà de ce nombre de titres, le carrousel affiche « 3 / 42 » au lieu d'un point par titre. */
+const val HERO_DOTS_MAX = 10
+/** Films du carrousel Trakt dont l'image paysage est cherchée AVANT le premier affichage ; les autres suivent en arrière-plan. */
+const val TRAKT_HERO_FIRST = 2
+/** Images trouvées en arrière-plan : remises à l'écran par lots (pas une recomposition de l'accueil par image). */
+const val TRAKT_HERO_BATCH = 8
 /** Films candidats lus pour « À la une » : seuls ceux qui ont (ou obtiennent) une image paysage sont retenus. */
 const val HERO_CANDIDATES = 20
 /** Au plus ce nombre de films sans image paysage voient leur fiche TMDB résolue en arrière-plan pour en trouver une. */
@@ -487,6 +491,10 @@ internal class HeroClock(private val stayMs: Long = HERO_ROTATE_MS) {
  * désactivées : les autres ne seraient jamais affichés, mais leurs fonds, notes et logos seraient quand même chargés).
  */
 fun heroPoolSize(rotating: Boolean): Int = if (rotating) HERO_POOL else 1
+
+/** Titres dont les notes, le synopsis et le logo sont préparés : celui affiché et le suivant (la liste Trakt peut en compter 100). */
+internal fun <T> heroesNear(list: List<T>, index: Int): List<T> =
+    if (list.isEmpty()) emptyList() else listOf(index, index + 1).map { list[Math.floorMod(it, list.size)] }.distinct()
 
 /** Page « À la une » après un pas [delta] (−1 = précédente, +1 = suivante), en boucle ; 0 si aucun titre. */
 internal fun heroStep(index: Int, count: Int, delta: Int): Int = if (count <= 0) 0 else Math.floorMod(index + delta, count)

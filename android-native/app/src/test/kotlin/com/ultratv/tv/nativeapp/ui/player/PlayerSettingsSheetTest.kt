@@ -44,9 +44,9 @@ import java.io.File
 class PlayerSettingsSheetTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
-    internal fun sample(live: Boolean, sound: SoundModel? = null) = PlayerSettingsModel(
+    internal fun sample(live: Boolean, sound: SoundModel? = null, tracks: Int = 3) = PlayerSettingsModel(
         title = if (live) "RDS" else "Sonnet",
-        audio = listOf(SettingsChoice("a1", "Français · AAC 5.1"), SettingsChoice("a2", "English · AAC 5.1"), SettingsChoice("a3", "English · AAC stéréo")),
+        audio = listOf(SettingsChoice("a1", "Français · AAC 5.1"), SettingsChoice("a2", "English · AAC 5.1"), SettingsChoice("a3", "English · AAC stéréo")).take(tracks),
         audioSelected = "a1", subtitleValue = "Désactivés",
         aspect = AspectMode.FIT,
         aspects = listOf(SettingsChoice(AspectMode.FIT, "Ajusté"), SettingsChoice(AspectMode.FILL, "Remplir"), SettingsChoice(AspectMode.ZOOM, "Zoom"), SettingsChoice(AspectMode.R16_9, "16:9"), SettingsChoice(AspectMode.R4_3, "4:3")),
@@ -77,7 +77,7 @@ class PlayerSettingsSheetTest {
         onBackToAuto = { picked += "auto" }, onExternal = { picked += "ext" }, onHandoff = {}, onStatsOnVideo = {}, onClose = { closed++ },
     )
 
-    private fun show(live: Boolean, start: SettingsPage, sound: SoundModel? = null, rtl: Boolean = false, a: PlayerSettingsActions = actions) {
+    private fun show(live: Boolean, start: SettingsPage, sound: SoundModel? = null, rtl: Boolean = false, tracks: Int = 3, a: PlayerSettingsActions = actions) {
         I18n.init(ApplicationProvider.getApplicationContext())
         rule.setContent {
             CompositionLocalProvider(LocalDs provides designStringsFor(AppLang.French), LocalStrings provides stringsFor(AppLang.French), LocalTouch provides false) {
@@ -87,7 +87,7 @@ class PlayerSettingsSheetTest {
                     androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
                 ) {
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF3A5A7A), Color(0xFF1B2735), Color(0xFF6B4A3A))))) {
-                        PlayerSettingsSheet(sample(live, sound), a, start)
+                        PlayerSettingsSheet(sample(live, sound, tracks), a, start)
                         com.ultratv.tv.nativeapp.ui.common.OverlayLayer(overlays)
                     }
                 }
@@ -132,7 +132,7 @@ class PlayerSettingsSheetTest {
     private val soundActions = PlayerSettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, onDelay = { picked += "delay:$it" }, onVoice = { picked += "voice:$it" })
 
     @Test fun son_reglagesAuDPad_leMenuResteOuvert_retourSurSon() {
-        show(live = false, start = SettingsPage.MAIN, sound = sound(), a = soundActions)
+        show(live = false, start = SettingsPage.MAIN, sound = sound(), a = soundActions, tracks = 1)
         rule.onNodeWithText("Son").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
         key(Key.Enter)
         key(Key.DirectionRight)
@@ -149,7 +149,7 @@ class PlayerSettingsSheetTest {
     }
 
     @Test fun son_enArabe_lesFlechesSuiventLeMiroir() {
-        show(live = false, start = SettingsPage.SOUND, sound = sound(), rtl = true, a = soundActions)
+        show(live = false, start = SettingsPage.SOUND, sound = sound(), rtl = true, a = soundActions, tracks = 1)
         key(Key.DirectionRight)
         assertEquals("delay:50", picked.last())
     }
@@ -159,6 +159,33 @@ class PlayerSettingsSheetTest {
         rule.onNodeWithText("Français · AAC 5.1").assertIsFocused()
         key(Key.DirectionDown); key(Key.Enter)
         assertEquals("audio:a2", picked.last())
+        assertEquals(1, closed)
+    }
+
+    /** Bouton « Son » de la barre, sans choix de piste : pas de liste, on arrive sur le décalage. */
+    private fun sansChoixDePiste(tracks: Int) {
+        show(live = true, start = SettingsPage.AUDIO, sound = sound(), a = soundActions, tracks = tracks)
+        rule.onNodeWithText("Français · AAC 5.1").assertDoesNotExist()
+        rule.onNodeWithText("—").assertDoesNotExist()
+        key(Key.DirectionRight)
+        assertEquals("delay:150", picked.last())
+    }
+
+    @Test fun pageSon_aucunePiste() = sansChoixDePiste(0)
+    @Test fun pageSon_uneSeulePiste() = sansChoixDePiste(1)
+
+    @Test fun pageSon_plusieursPistes_unChoixLaisseAtteindreLeDecalage() {
+        show(live = true, start = SettingsPage.AUDIO, sound = sound(), a = PlayerSettingsActions(
+            onAudio = { picked += "audio:$it" }, onSubtitles = {}, onAspect = {}, onSpeed = {}, onEngine = {}, onDecoder = {}, onBuffer = {},
+            onBackToAuto = {}, onExternal = {}, onHandoff = {}, onStatsOnVideo = {}, onClose = { closed++ }, onDelay = { picked += "delay:$it" },
+        ))
+        rule.onNodeWithText("Français · AAC 5.1").assertIsFocused()
+        key(Key.DirectionDown); key(Key.Enter)
+        assertEquals("audio:a2", picked.last())
+        assertEquals(0, closed)
+        key(Key.DirectionDown); key(Key.DirectionDown); key(Key.DirectionRight)
+        assertEquals("delay:150", picked.last())
+        key(Key.Back)
         assertEquals(1, closed)
     }
 
@@ -198,4 +225,5 @@ class PlayerSettingsSheetRenderTest {
     @Test fun lecteur() = render("player-settings-player", live = false, start = SettingsPage.PLAYER, focus = "VLC")
     @Test fun son() = render("player-settings-sound", live = false, start = SettingsPage.SOUND, focus = "+100 ms", sound = PlayerSettingsSheetTest().sound())
     @Test fun audio() = render("player-settings-audio", live = true, start = SettingsPage.AUDIO, focus = "English · AAC 5.1")
+    @Test fun pageSon() = render("player-settings-son-pistes", live = true, start = SettingsPage.AUDIO, focus = "Français · AAC 5.1", sound = PlayerSettingsSheetTest().sound())
 }

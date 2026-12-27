@@ -128,6 +128,22 @@ describe("bibliothèque Trakt", () => {
     expect(asked).toHaveLength(TMDB_PER_REFRESH);
     expect(asked.slice(0, 10)).toEqual([200, 201, 202, 203, 204, 100, 101, 102, 103, 104]);
   });
+  it("films les plus regardés de la semaine : 100 titres, dans l'ordre, et leurs titres français avant les tendances", async () => {
+    const asked = [];
+    const f = async (u) => {
+      const url = new URL(u); asked.push(url.pathname + url.search);
+      return res(200, url.pathname === "/movies/watched/weekly" ? Array.from({ length: 100 }, (_, i) => ({ watcher_count: 100 - i, movie: { title: `W${i}`, year: 2026, ids: { tmdb: i + 1 } } })) : []);
+    };
+    const lib = await fetchTraktLibrary("C", "T", f);
+    expect(asked).toContain("/movies/watched/weekly?limit=100");
+    const items = lib.lists.find((l) => l.id === "chart-watched-movies").items;
+    expect([items.length, items[0].title, items[99].title]).toEqual([100, "W0", "W99"]);
+    lib.trending = [{ type: "movie", tmdb: 999, title: "Tendance" }];
+    const tmdb = [];
+    await enrichTitles({ TMDB_READ_TOKEN: "t" }, lib, {}, "fr", async (u) => { tmdb.push(Number(new URL(u).pathname.split("/").pop())); return res(200, { title: "x" }); });
+    expect(tmdb[0]).toBe(1);
+    expect(tmdb.includes(999)).toBe(false);
+  });
   it("route appareil : compte non relié → linked:false ; sans jeton → 401", async () => {
     const acct = await newAccount();
     const dev = await pairDevice(acct, "Salon");

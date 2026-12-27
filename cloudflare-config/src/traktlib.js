@@ -18,6 +18,7 @@ export const LIB_TTL_S = 15 * 60;
 const MAX_WATCHLIST = 200;
 const MAX_RECS = 20; // par type
 const MAX_PUBLIC = 40; // tendances / populaires, par type
+const MAX_WEEKLY_MOVIES = 100; // films les plus regardés de la semaine : carrousel de l'accueil
 const MAX_WATCHED_MOVIES = 1500;
 const MAX_WATCHED_SHOWS = 400;
 const MAX_RATINGS = 1000; // par type
@@ -135,7 +136,7 @@ export async function fetchTraktLibrary(clientId, access, fetchFn = timedFetch) 
     "/sync/ratings/movies", "/sync/ratings/shows",
     `/sync/playback?extended=full&limit=${MAX_PLAYBACK}`,
     "/users/me/lists",
-    `/movies/watched/weekly?limit=${MAX_PUBLIC}`, `/shows/watched/weekly?limit=${MAX_PUBLIC}`,
+    `/movies/watched/weekly?limit=${MAX_WEEKLY_MOVIES}`, `/shows/watched/weekly?limit=${MAX_PUBLIC}`,
     `/movies/anticipated?limit=${MAX_PUBLIC}`, `/shows/anticipated?limit=${MAX_PUBLIC}`,
     `/calendars/my/shows/${new Date(Date.now() - CALENDAR_DAYS * 864e5).toISOString().slice(0, 10)}/${CALENDAR_DAYS + 1}`,
     "/sync/history/movies?limit=40&extended=full",
@@ -264,6 +265,8 @@ export async function enrichTitles(env, lib, known, lang, fetchFn = timedFetch) 
   // Budget TMDB partagé : ce que l'utilisateur a choisi d'abord (watchlist, reprises, listes), le public ensuite.
   const order = [
     ...lib.watchlist, ...(lib.playback || []), ...(lib.lists || []).filter((l) => !isChart(l)).flatMap((l) => l.items), ...lib.recommendations,
+    // Le carrousel de l'accueil d'abord : sans leur titre français, ces films ne sont pas retrouvés dans la playlist.
+    ...(lib.lists || []).filter((l) => l.id === "chart-watched-movies").flatMap((l) => l.items),
     ...(lib.trending || []), ...(lib.popular || []), ...(lib.lists || []).filter(isChart).flatMap((l) => l.items), ...lib.watched.shows, ...lib.watched.movies,
     ...(lib.ratings?.movies || []), ...(lib.ratings?.shows || []),
   ];

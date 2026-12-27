@@ -1550,8 +1550,6 @@
     <string name="osd_no_previous">Ingen forrige kanal</string>
     <string name="osd_drawer_hint">OK bytt · ▲▼ bla · ◀ kategorier · ▶ kanaler · ‹ lukk</string>
     <string name="osd_recents_short">NYLIG</string>
-    <string name="osd_now">NÅ</string>
-    <string name="osd_on_air">PÅ NÅ</string>
     <string name="osd_fav_pill">Favoritt</string>
     <string name="osd_selection">Utvalg</string>
     <!-- ui/live/ChannelOrderStrings.kt -->
