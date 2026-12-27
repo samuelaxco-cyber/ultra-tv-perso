@@ -220,6 +220,9 @@ private fun MinimalTouchOsd(
                 Text(minimalTitle(state), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 minimalSubtitle(state)?.let { Text(it, color = Ux.Text2, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
+            state.actions.firstOrNull { it.id == OsdActionId.FAVORITE }?.let { a ->
+                MinimalRoundButton(a.icon, a.label, 48.dp, 22.dp, fill = a.active) { onAction(OsdActionId.FAVORITE) }
+            }
             topEnd?.invoke()
         }
         // Centre : chaîne précédente, lecture / pause, chaîne suivante.

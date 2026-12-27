@@ -217,14 +217,14 @@ object OsdActions {
     }
 
     /**
-     * Boutons gardés dans la barre (1.5.38) : lecture, sauts du différé / du replay, Audio, Sous-titres, Format, Chaînes et
-     * Réglages. Les autres (historique, favori, enregistrer, image dans l'image, replay, veille, raccourcis) sont dans le menu
+     * Boutons gardés dans la barre (1.5.38) : lecture, sauts du différé / du replay, Audio, Sous-titres, Format, Chaînes, Favoris
+     * (revenu en 1.5.78 : introuvable dans le menu) et Réglages. Les autres (historique, enregistrer, image dans l'image, replay, veille, raccourcis) sont dans le menu
      * Réglages : 16 icônes sans nom étaient illisibles.
      */
     val DOCK: Set<OsdActionId> = setOf(
         OsdActionId.PLAY_PAUSE, OsdActionId.JUMP_BACK, OsdActionId.JUMP_FORWARD, OsdActionId.JUMP_BACK_MIN, OsdActionId.JUMP_FORWARD_MIN,
         OsdActionId.PREV_PROGRAMME, OsdActionId.NEXT_PROGRAMME, OsdActionId.LIVE_REWIND,
-        OsdActionId.AUDIO, OsdActionId.SUBS, OsdActionId.ASPECT, OsdActionId.CHANNELS, OsdActionId.PLAYER,
+        OsdActionId.AUDIO, OsdActionId.SUBS, OsdActionId.ASPECT, OsdActionId.CHANNELS, OsdActionId.FAVORITE, OsdActionId.PLAYER,
     )
     fun dock(all: List<OsdAction>): List<OsdAction> = all.filter { it.id in DOCK }
     fun more(all: List<OsdAction>): List<OsdAction> = all.filterNot { it.id in DOCK }

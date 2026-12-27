@@ -4,6 +4,17 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.78] — 2026-12-27 (Android) — Son décalé recalé automatiquement
+
+- Direct : quand le fournisseur envoie le son de 5 secondes à 2 minutes trop tôt par rapport à l'image, l'appli mesure l'écart à l'ouverture et recale le son toute seule, sans réglage. Un petit écart peut rester ; le réglage du décalage du son permet de l'affiner.
+- Une chaîne au son mal daté ne finit plus en image sans son.
+- Direct : le bouton Favoris est de retour dans la barre du lecteur, sur la TV et sur le téléphone.
+
+### In English
+- Live TV: when the provider's sound is 5 seconds to 2 minutes ahead of the picture, the app measures the gap at start and realigns the sound by itself. A small gap may remain; the audio delay setting can fine-tune it.
+- A channel with badly timed sound no longer ends up muted.
+- Live TV: the Favorites button is back in the player bar, on TV and phone.
+
 ## [1.5.77] — 2026-12-27 (Android) — Son décalé : autre source automatique
 
 - Direct : quand le son et l'image d'une chaîne arrivent décalés de plusieurs secondes dans le signal du fournisseur, l'appli passe toute seule à une autre source de la même chaîne. S'il n'y en a pas, la lecture continue et un message le dit.

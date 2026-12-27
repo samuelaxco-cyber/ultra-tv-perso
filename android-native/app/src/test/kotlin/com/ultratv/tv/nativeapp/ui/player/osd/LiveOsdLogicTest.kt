@@ -161,6 +161,12 @@ class LiveOsdLogicTest {
         )
     }
 
+    @Test fun favori_visibleDansLaBarre_pasSeulementDansLeMenu() {
+        val all = OsdActions.build(inputs(fav = true), labels)
+        assertTrue(OsdActions.dock(all).single { it.id == OsdActionId.FAVORITE }.active)
+        assertFalse(OsdActions.more(all).any { it.id == OsdActionId.FAVORITE })
+    }
+
     @Test fun barre_separateurAvantLesRaccourcisSeulement() {
         val a = OsdActions.build(inputs(), labels)
         assertEquals(listOf(OsdActionId.MY_LIST), a.filter { it.separatorBefore }.map { it.id })

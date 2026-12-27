@@ -40,9 +40,12 @@ object LiveCaptions {
         Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_CEA608).setAccessibilityChannel(1).build(),
     )
 
-    /** Fabrique d'extracteurs : celle de Media3, avec la déclaration ci-dessus pour le MPEG-TS (direct comme VOD). */
-    fun extractorsFactory(probe: CcProbe = CcProbe(), tsFlags: Int = TS_FLAGS): ExtractorsFactory = ProbingFactory(
-        DefaultExtractorsFactory().setTsExtractorFlags(tsFlags).setTsSubtitleFormats(CLOSED_CAPTION_FORMATS), probe,
+    /**
+     * Fabrique d'extracteurs : celle de Media3, avec la déclaration ci-dessus pour le MPEG-TS (direct comme VOD).
+     * [onAudioShift] non nul (direct seulement) : son daté trop tôt recalé sur l'image, voir [AudioRealign].
+     */
+    fun extractorsFactory(probe: CcProbe = CcProbe(), tsFlags: Int = TS_FLAGS, onAudioShift: ((Long) -> Unit)? = null): ExtractorsFactory = ProbingFactory(
+        DefaultExtractorsFactory().setTsExtractorFlags(tsFlags).setTsSubtitleFormats(CLOSED_CAPTION_FORMATS), probe, onAudioShift,
     )
 
     /**
@@ -70,7 +73,7 @@ object LiveCaptions {
         fun isVisible(mime: String?, channel: Int) = !isCc(mime) || hasData(mime, channel)
     }
 
-    private class ProbingFactory(private val inner: ExtractorsFactory, private val probe: CcProbe) : ForwardingExtractorsFactory(inner) {
+    private class ProbingFactory(private val inner: ExtractorsFactory, private val probe: CcProbe, private val onAudioShift: ((Long) -> Unit)?) : ForwardingExtractorsFactory(inner) {
         override fun createExtractors(): Array<Extractor> = wrap(inner.createExtractors())
         override fun createExtractors(uri: android.net.Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> =
             wrap(inner.createExtractors(uri, responseHeaders))
@@ -79,7 +82,10 @@ object LiveCaptions {
         override fun setSubtitleParserFactory(subtitleParserFactory: androidx.media3.extractor.text.SubtitleParser.Factory): ExtractorsFactory { super.setSubtitleParserFactory(subtitleParserFactory); return this }
         override fun experimentalSetCodecsToParseWithinGopSampleDependencies(codecsToParseWithinGopSampleDependencies: Int): ExtractorsFactory { super.experimentalSetCodecsToParseWithinGopSampleDependencies(codecsToParseWithinGopSampleDependencies); return this }
         override fun setParseHagcMetadata(parseHagcMetadata: Boolean): ExtractorsFactory { super.setParseHagcMetadata(parseHagcMetadata); return this }
-        private fun wrap(list: Array<Extractor>): Array<Extractor> = Array(list.size) { ProbingExtractor(list[it], probe) }
+        private fun wrap(list: Array<Extractor>): Array<Extractor> = Array(list.size) {
+            val e = list[it]
+            ProbingExtractor(if (onAudioShift != null && e is androidx.media3.extractor.ts.TsExtractor) RealigningExtractor(e, onAudioShift) else e, probe)
+        }
     }
 
     private class ProbingExtractor(delegate: Extractor, private val probe: CcProbe) : ForwardingExtractor(delegate) {

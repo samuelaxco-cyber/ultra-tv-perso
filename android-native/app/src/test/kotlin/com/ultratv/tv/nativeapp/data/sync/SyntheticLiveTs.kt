@@ -15,7 +15,8 @@ object SyntheticLiveTs {
     const val PID_DVBSUB = 0x102
     const val PID_TELETEXT = 0x103
 
-    fun bytes(frames: Int = 6, withCea608: Boolean = true): ByteArray {
+    /** [audioLagMs] : son AAC joint à chaque image, daté d'autant AVANT elle (null = aucun son, comme avant). */
+    fun bytes(frames: Int = 6, withCea608: Boolean = true, audioLagMs: Long? = null): ByteArray {
         val out = ByteArrayOutputStream()
         val cc = IntArray(0x2000)
         fun emit(pid: Int, pusi: Boolean, payload: ByteArray) {
@@ -56,13 +57,19 @@ object SyntheticLiveTs {
         }.toByteArray()
         psi(PID_PMT, section(0x02, 1, pmt))
 
-        val startPts = 90_000L
+        val startPts = 90_000L * (if (audioLagMs == null) 1 else 200)
         for (i in 0 until frames) {
             val nal = ByteArrayOutputStream()
             nal.write(startCode()); nal.write(byteArrayOf(0x09, 0xF0.toByte()))                    // délimiteur d'unité d'accès
             if (withCea608) { nal.write(startCode()); nal.write(seiCea608(i)) }
+            // Paramètres d'image (SPS + PPS minimaux) : sans eux, l'extracteur ne sort aucune image.
+            if (audioLagMs != null) {
+                nal.write(startCode()); nal.write(byteArrayOf(0x67, 0x42, 0x00, 0x0A, 0xF8.toByte(), 0x41, 0xA2.toByte()))
+                nal.write(startCode()); nal.write(byteArrayOf(0x68, 0xCE.toByte(), 0x38, 0x80.toByte()))
+            }
             nal.write(startCode()); nal.write(byteArrayOf(0x65, 0x88.toByte(), 0x84.toByte(), 0x21, 0x7F, 0x55, 0x33))   // « image » factice
             emit(PID_VIDEO, true, pes(0xE0, startPts + i * 3_600L, nal.toByteArray()))
+            if (audioLagMs != null) emit(PID_AUDIO, true, pes(0xC0, startPts + i * 3_600L - audioLagMs * 90L, adts() + adts()))
         }
         // Dernier délimiteur : ferme la dernière unité d'accès.
         emit(PID_VIDEO, true, pes(0xE0, startPts + frames * 3_600L, startCode() + byteArrayOf(0x09, 0xF0.toByte())))
@@ -72,6 +79,14 @@ object SyntheticLiveTs {
     private fun ByteArrayOutputStream.es(type: Int, pid: Int, descriptors: ByteArray) {
         write(type); write(0xE0 or (pid shr 8)); write(pid)
         write(0xF0 or (descriptors.size shr 8)); write(descriptors.size); write(descriptors)
+    }
+
+    /** Bloc AAC-LC 48 kHz stéréo factice : en-tête ADTS juste, contenu vide. */
+    private fun adts(): ByteArray {
+        val len = 7 + 32
+        return byteArrayOf(
+            0xFF.toByte(), 0xF1.toByte(), 0x4C, (0x80 or (len shr 11)).toByte(), ((len shr 3) and 0xFF).toByte(), (((len and 7) shl 5) or 0x1F).toByte(), 0xFC.toByte(),
+        ) + ByteArray(32)
     }
 
     private fun startCode() = byteArrayOf(0, 0, 0, 1)

@@ -81,7 +81,7 @@ class LiveOsdFocusTest {
             rule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
             rule.waitForIdle()
             rule.onNodeWithContentDescription(a.detail?.let { "${a.label}, $it" } ?: a.label).assertIsFocused()
-            rule.onNodeWithText(a.label).assertExists()   // nom écrit sous le bouton
+            rule.onNodeWithText(if (a.id == OsdActionId.FAVORITE) "Favorites" else a.label).assertExists()   // nom écrit sous le bouton (favori : nom court)
         }
         // Retour : le panneau se ferme, le focus revient sur « Plus ».
         rule.onRoot().performKeyInput { pressKey(Key.Back) }

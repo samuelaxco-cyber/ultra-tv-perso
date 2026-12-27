@@ -1,5 +1,6 @@
 package com.ultratv.tv.nativeapp.ui.player.osd
 
+import com.ultratv.tv.nativeapp.i18n.favoritesShort
 import com.ultratv.tv.nativeapp.i18n.locale
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -412,6 +413,7 @@ private fun TvDock(state: LiveOsdState, focus: LiveOsdFocus, onAction: (OsdActio
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     // 1.5.38 : seuls les boutons essentiels, chacun avec son NOM écrit dessous (le reste est dans le menu Réglages).
     val actions = androidx.compose.runtime.remember(state.actions) { OsdActions.dock(state.actions) }
+    val favoriteLabel = com.ultratv.tv.nativeapp.i18n.LocalDs.current.favoritesShort   // « Ajouter aux favoris » ne tient pas sous l'icône
     androidx.compose.foundation.lazy.LazyRow(
         Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onStage(OsdStage.CONTROLS) },
         state = listState,
@@ -421,7 +423,7 @@ private fun TvDock(state: LiveOsdState, focus: LiveOsdFocus, onAction: (OsdActio
             val a = actions[i]
             val mod = if (i == 0) Modifier.focusRequester(focus.bar) else Modifier
             com.ultratv.tv.nativeapp.ui.player.PlayerTile(
-                a.icon, a.label, mod, active = a.active, fillIcon = a.fillIcon,
+                a.icon, if (a.id == OsdActionId.FAVORITE) favoriteLabel else a.label, mod, active = a.active, fillIcon = a.fillIcon,
                 description = a.detail?.let { "${a.label}, $it" } ?: a.label,
             ) { onAction(a.id) }
         }

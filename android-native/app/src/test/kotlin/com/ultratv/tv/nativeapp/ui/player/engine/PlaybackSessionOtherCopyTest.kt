@@ -121,6 +121,16 @@ class PlaybackSessionOtherCopyTest {
     }
 
     @Test
+    fun sonDecale_puisLecteurBloque_jamaisImageSeule() {
+        val s = session().withCopy(false); s.start("http://a/1", "1:a"); scope.runCurrent()
+        memo.preferPlatformAudio("1:a")
+        created.last().offsetMs = 30_000; created.last().silent = true
+        emit(EngineEvent.FirstFrame); scope.advanceTimeBy(5_000); scope.runCurrent()
+        s.fail(LiveRecoveryPolicy.Cause.ERROR)
+        assertEquals(false, memo.prefersVideoOnly("1:a"))
+    }
+
+    @Test
     fun sonDecaleEnApercu_autreCopieSeulementEnPleinEcran() {
         val s = session().withCopy(true); s.previewMode = true; s.start("http://a/1", "1:a"); scope.runCurrent()
         created.last().offsetMs = 25_000

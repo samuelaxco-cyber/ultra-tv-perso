@@ -1249,6 +1249,8 @@ class PlaybackSession(
         if (liveEngineMemo.prefersPlatformAudio(k) && !liveEngineMemo.prefersVideoOnly(k) && toOtherCopy(PlayErrorKind.UNKNOWN, "no sound")) return true
         val step = when {
             !liveEngineMemo.prefersPlatformAudio(k) -> { liveEngineMemo.preferPlatformAudio(k); "platform audio first" }
+            // Son présent mais mal daté dans le signal : l'image seule n'arrangerait rien et rendrait la chaîne muette.
+            offsetUrl == url -> return false
             !liveEngineMemo.prefersVideoOnly(k) -> { liveEngineMemo.preferVideoOnly(k); "video only (no audio track)" }
             else -> return false
         }
@@ -1265,6 +1267,7 @@ class PlaybackSession(
     private suspend fun leaveOffsetSource(e: PlayerEngine): Boolean {
         val ms = e.audioOffsetMs()
         if (ms <= 0L) return false
+        offsetUrl = url
         com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live audio offset in stream skipped=${ms}ms engine=${combo.engine.name}")
         while (engine === e && (previewMode || waitForSurface)) delay(2_000)   // jamais depuis un aperçu
         if (engine !== e) return true
@@ -1322,6 +1325,8 @@ class PlaybackSession(
     /** Dernière erreur « inconnue » (ExoPlayer bloqué sans erreur réseau) : déclenche l'essai de l'audio du système. */
     private var stuckError = false
     private var silentAudioJob: Job? = null
+    /** Dernière source dont le son est mal daté (voir [leaveOffsetSource]) : jamais mise en image seule. */
+    private var offsetUrl: String? = null
 
     private fun reconnectLive(cause: LiveRecoveryPolicy.Cause) {
         val stuck = stuckError; stuckError = false

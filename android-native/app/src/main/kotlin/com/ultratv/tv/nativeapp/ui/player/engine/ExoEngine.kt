@@ -171,8 +171,11 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             androidx.media3.datasource.DefaultDataSource.Factory(ctx, http),
         ) { spec -> val h = streamHeaders; if (h.isEmpty()) spec else spec.withAdditionalHeaders(h) }
         val defaultDrm = androidx.media3.exoplayer.drm.DefaultDrmSessionManagerProvider()
+        val onAudioShift: ((Long) -> Unit)? = if (!config.isLive) null else { ms ->
+            com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live audio realigned shift=${ms}ms")
+        }
         // Extracteurs : MPEG-TS avec sous-titres codés (CEA-608) déclarés et sondés — voir [LiveCaptions].
-        val mediaSources = DefaultMediaSourceFactory(ctx, LiveCaptions.extractorsFactory(ccProbe, tsFlags)).setDataSourceFactory(dataSources)
+        val mediaSources = DefaultMediaSourceFactory(ctx, LiveCaptions.extractorsFactory(ccProbe, tsFlags, onAudioShift)).setDataSourceFactory(dataSources)
             .setDrmSessionManagerProvider { item ->
                 // ClearKey à clés locales : réponse de licence construite sur l'appareil, aucune requête réseau de licence.
                 val local = item.localConfiguration?.tag as? LocalClearKey
