@@ -4,6 +4,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.86] — 2026-12-27 (Android) — Films : son légèrement décalé selon les fois
+
+- Films sur la télé : le son attend que la télé ait fini de changer de fréquence avant de s'ouvrir, puis part calé sur l'image. Il pouvait auparavant perdre une fraction de seconde pendant ce changement et rester décalé.
+- Changement de fréquence en pleine lecture : le son est recalé automatiquement (petit saut possible, d'une fraction de seconde).
+
+### In English
+- Movies on TV: audio now waits until the TV has finished changing its refresh rate before opening, then starts in line with the picture. It could previously lose a fraction of a second during the change and stay out of sync.
+- Refresh rate change during playback: audio is realigned automatically (a very short skip is possible).
+
 ## [1.5.85] — 2026-12-27 (Android) — Hockey : les bonnes chaînes ; Guide : retour à la même place
 
 - Hockey (LNH) : les chaînes proposées pour un match sont trouvées en cherchant les deux équipes dans le nom des chaînes, le titre et la description des programmes à l'heure du match. Une chaîne n'est plus proposée seulement parce qu'elle diffuse du hockey. Si rien ne correspond, l'application le dit.
