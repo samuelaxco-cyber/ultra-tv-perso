@@ -5,9 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ultratv.tv.nativeapp.data.profile.ProfileRepository
 import com.ultratv.tv.nativeapp.data.sport.League
+import com.ultratv.tv.nativeapp.data.sport.LeagueCatalog
+import com.ultratv.tv.nativeapp.data.sport.SportFocus
 import com.ultratv.tv.nativeapp.data.sport.LeagueLogic
 import com.ultratv.tv.nativeapp.data.sport.LeagueMatch
-import com.ultratv.tv.nativeapp.data.sport.LeaguePrefs
 import com.ultratv.tv.nativeapp.data.sport.LeagueRepository
 import com.ultratv.tv.nativeapp.data.sport.LeagueResult
 import com.ultratv.tv.nativeapp.data.sport.MatchSheet
@@ -53,7 +54,6 @@ data class SheetState(
 
 @Immutable
 data class LeaguesState(
-    val prefs: LeaguePrefs = LeaguePrefs.DEFAULT,
     val noSpoiler: Boolean = false,
     val selected: String? = null,
     val status: LeagueStatus = LeagueStatus.LOADING,
@@ -62,15 +62,18 @@ data class LeaguesState(
     val table: List<StandingRow>? = null,
     val revealed: Set<String> = emptySet(),
     val revealedTables: Set<String> = emptySet(),
-    /** Matchs en direct de TOUTES les ligues visibles (cartes « En direct » du filtre « Tout »), par clé de ligue. */
+    /** Matchs en direct de la LNH et de l'UFC (cartes « En direct » du filtre « Tout »), par clé de ligue. */
     val liveAll: Map<String, List<LeagueMatch>> = emptyMap(),
+    /** Matchs de la LNH et de l'UFC réunis (« À venir » du filtre « Tout »). */
+    val allMatches: List<LeagueMatch> = emptyList(),
 ) {
-    val visible: List<League> get() = prefs.visible()
+    /** L'onglet Sport ne montre que la LNH et l'UFC. */
+    val visible: List<League> get() = LeagueCatalog.shown
 }
 
 /**
- * Espace « Compétitions » : une ligue à la fois (donc quelques appels seulement, tous mémorisés par le dépôt). Le direct
- * n'est relu qu'à la minute, seulement tant que l'écran est affiché ET qu'un match de la ligue est (ou va être) en cours.
+ * Espace « Compétitions » : la LNH et l'UFC (quelques appels seulement, tous mémorisés par le dépôt). Le direct n'est
+ * relu qu'à la minute, seulement tant que l'écran est affiché ET qu'un match est (ou va être) en cours.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -82,76 +85,72 @@ class LeaguesViewModel @Inject constructor(
     private val revealed = MutableStateFlow(emptySet<String>())
     private val revealedTables = MutableStateFlow(emptySet<String>())
 
-    private val prefs = profiles.currentSportLeagues.map { LeaguePrefs.decode(it) }.distinctUntilChanged()
     private val noSpoiler = profiles.currentSportNoSpoiler
 
-    /** Ligue réellement affichée : le choix s'il est visible, sinon la première visible. */
-    private val effective = combine(prefs, selected) { p, s -> p to (s?.takeIf { k -> p.visible().any { it.key == k } } ?: p.visible().firstOrNull()?.key) }
-        .distinctUntilChanged()
+    /** Ligue affichée : le choix, sinon la LNH. */
+    private val effective = selected.map { s -> s?.takeIf { it in SportFocus.KEYS } ?: SportFocus.NHL }.distinctUntilChanged()
 
-    private data class Data(val status: LeagueStatus, val stale: Boolean, val matches: List<LeagueMatch>)
+    private data class Data(val status: LeagueStatus = LeagueStatus.LOADING, val stale: Boolean = false, val matches: List<LeagueMatch> = emptyList())
 
-    private val data: StateFlow<Pair<String?, Data>> = effective.flatMapLatest { (_, key) ->
-        if (key == null) kotlinx.coroutines.flow.flowOf<Pair<String?, Data>>(null to Data(LeagueStatus.OK, false, emptyList()))
-        else flow<Pair<String?, Data>> {
-            emit(key to Data(LeagueStatus.LOADING, false, emptyList()))
-            var schedule: List<LeagueMatch> = emptyList()
-            var live: List<LeagueMatch> = emptyList()
-            var status = LeagueStatus.OK
-            var stale = false
-            while (true) {
-                val now = System.currentTimeMillis()
-                when (val s = repo.schedule(key, now)) {
-                    is LeagueResult.Ok -> { schedule = s.value; stale = s.stale; status = LeagueStatus.OK }
-                    LeagueResult.NotPaired -> status = LeagueStatus.NOT_PAIRED
-                    LeagueResult.Unavailable -> status = if (schedule.isEmpty()) LeagueStatus.UNAVAILABLE else status
-                }
-                if (status == LeagueStatus.OK && LeagueLogic.mayBeLive(schedule + live, now)) {
-                    (repo.live(key, now) as? LeagueResult.Ok)?.let { live = it.value }
-                } else if (status == LeagueStatus.OK) live = emptyList()
-                emit(key to Data(status, stale, LeagueLogic.merge(schedule, live)))
-                if (status != LeagueStatus.OK) { delay(Tuning.RETRY_MS); continue }
-                delay(if (LeagueLogic.mayBeLive(schedule + live, System.currentTimeMillis())) LeagueRepository.LIVE_MS else Tuning.IDLE_MS)
-            }
+    private class Loaded {
+        var schedule: List<LeagueMatch> = emptyList()
+        var live: List<LeagueMatch> = emptyList()
+        var data = Data()
+    }
+
+    private suspend fun refresh(key: String, l: Loaded) {
+        val now = System.currentTimeMillis()
+        var status = l.data.status
+        var stale = l.data.stale
+        when (val s = repo.schedule(key, now)) {
+            is LeagueResult.Ok -> { l.schedule = s.value; stale = s.stale; status = LeagueStatus.OK }
+            LeagueResult.NotPaired -> status = LeagueStatus.NOT_PAIRED
+            LeagueResult.Unavailable -> status = if (l.schedule.isEmpty()) LeagueStatus.UNAVAILABLE else status
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null to Data(LeagueStatus.LOADING, false, emptyList()))
+        if (status == LeagueStatus.OK && LeagueLogic.mayBeLive(l.schedule + l.live, now)) {
+            (repo.live(key, now) as? LeagueResult.Ok)?.let { l.live = it.value }
+        } else if (status == LeagueStatus.OK) l.live = emptyList()
+        l.data = Data(status, stale, LeagueLogic.merge(l.schedule, l.live))
+    }
 
-    /**
-     * Directs de toutes les ligues visibles, relus toutes les 3 min hors du thread principal : le guide
-     * du filtre « Tout » mélange les compétitions, leurs scores ne se trouvent pas dans la seule ligue affichée.
-     */
-    private val liveAll: StateFlow<Map<String, List<LeagueMatch>>> = prefs.flatMapLatest { p ->
-        flow {
-            val keys = p.visible().map { it.key }
-            while (true) {
-                val now = System.currentTimeMillis()
-                val res = coroutineScope {
-                    keys.map { k -> this@coroutineScope.async { k to ((repo.live(k, now) as? LeagueResult.Ok)?.value?.let(LeagueLogic::live).orEmpty()) } }
-                        .map { it.await() }
-                }.filter { it.second.isNotEmpty() }.toMap()
-                // Puis tout le football du jour (ESPN) : scores des directs du guide qu'aucune ligue suivie ne couvre.
-                val day = (repo.day(now) as? LeagueResult.Ok)?.value?.let(LeagueLogic::live).orEmpty()
-                emit(if (day.isEmpty()) res else res + (DAY_KEY to day))
-                // Une requête par ligue visible : toutes les 3 min pour rester sous la limite du Worker (120 / 10 min / appareil).
-                delay(Tuning.ALL_LIVE_MS)
+    private val data: StateFlow<Map<String, Data>> = flow {
+        val loaded = SportFocus.KEYS.associateWith { Loaded() }
+        while (true) {
+            // Une ligue lente ou en échec ne retient pas l'autre : chacune publie dès qu'elle répond.
+            coroutineScope {
+                val jobs = loaded.map { (k, l) -> async { refresh(k, l) } }
+                jobs.forEach { it.await(); emit(loaded.mapValues { e -> e.value.data }) }
             }
+            val now = System.currentTimeMillis()
+            delay(
+                when {
+                    loaded.values.any { it.data.status != LeagueStatus.OK } -> Tuning.RETRY_MS
+                    loaded.values.any { LeagueLogic.mayBeLive(it.schedule + it.live, now) } -> LeagueRepository.LIVE_MS
+                    else -> Tuning.IDLE_MS
+                },
+            )
         }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** Classement de la ligue affichée : lu (mémorisé 6 h) sauf, en mode sans spoiler, tant qu'on ne l'a pas affiché. */
-    private val table = combine(effective, noSpoiler, revealedTables) { e, ns, rt -> Triple(e.second, ns, rt) }
+    private val table = combine(effective, noSpoiler, revealedTables) { key, ns, rt -> Triple(key, ns, rt) }
         .distinctUntilChanged()
         .flatMapLatest { (key, ns, rt) ->
             flow {
-                if (key == null || (ns && key !in rt)) { emit(key to null); return@flow }
+                if (key == SportFocus.UFC || (ns && key !in rt)) { emit(key to null); return@flow }
                 emit(key to null)
                 emit(key to (repo.table(key) as? LeagueResult.Ok)?.value)
             }
         }
 
-    val state: StateFlow<LeaguesState> = combine(prefs, noSpoiler, data, table, liveAll) { p, ns, d, tb, la ->
-        LeaguesState(p, ns, d.first, d.second.status, d.second.stale, d.second.matches, tb.second.takeIf { tb.first == d.first }, liveAll = la)
+    val state: StateFlow<LeaguesState> = combine(effective, noSpoiler, data, table) { key, ns, all, tb ->
+        val d = all[key] ?: Data()
+        LeaguesState(
+            ns, key, d.status, d.stale, d.matches, tb.second.takeIf { tb.first == key },
+            liveAll = all.mapValues { LeagueLogic.live(it.value.matches) }.filterValues { it.isNotEmpty() },
+            allMatches = all.values.flatMap { it.matches }.sortedBy { it.startMs ?: Long.MAX_VALUE },
+        )
     }.combine(revealed) { s, r -> s.copy(revealed = r) }
         .combine(revealedTables) { s, r -> s.copy(revealedTables = r) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LeaguesState())
@@ -171,9 +170,6 @@ class LeaguesViewModel @Inject constructor(
         if (on) { revealed.value = emptySet(); revealedTables.value = emptySet() }
     }
 
-    fun move(key: String, delta: Int) { viewModelScope.launch { profiles.setSportLeagues(state.value.prefs.moved(key, delta).encode()) } }
-    fun setHidden(key: String, hide: Boolean) { viewModelScope.launch { profiles.setSportLeagues(state.value.prefs.withHidden(key, hide).encode()) } }
-
     /** OK sur une carte « En direct » : feuille du match relié, sinon feuille du programme avec le choix de la chaîne. */
     fun openCard(c: LiveCardModel) {
         val m = c.match
@@ -190,14 +186,8 @@ class LeaguesViewModel @Inject constructor(
     }
     fun closeMatch() { _sheet.value = null }
 
-    companion object {
-        /** Clé de [LeaguesState.liveAll] pour le football du jour hors ligues suivies. */
-        const val DAY_KEY = "*day"
-    }
-
     private object Tuning {
         const val IDLE_MS = 10 * 60_000L
         const val RETRY_MS = 60_000L
-        const val ALL_LIVE_MS = 3 * 60_000L
     }
 }

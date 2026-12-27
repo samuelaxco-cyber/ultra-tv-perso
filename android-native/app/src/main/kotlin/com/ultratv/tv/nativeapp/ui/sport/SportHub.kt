@@ -48,9 +48,11 @@ import com.ultratv.tv.nativeapp.data.db.ChannelEntity
 import com.ultratv.tv.nativeapp.data.sport.FormLogic
 import com.ultratv.tv.nativeapp.data.sport.LeagueCatalog
 import com.ultratv.tv.nativeapp.data.sport.LeagueMatch
+import com.ultratv.tv.nativeapp.data.sport.SportKind
 import com.ultratv.tv.nativeapp.data.sport.SportLogic
 import com.ultratv.tv.nativeapp.data.sport.LiveCardModel
 import com.ultratv.tv.nativeapp.data.sport.SportEntry
+import com.ultratv.tv.nativeapp.data.sport.SportFocus
 import com.ultratv.tv.nativeapp.data.sport.SportHubLogic
 import com.ultratv.tv.nativeapp.data.sport.SportMatching
 import com.ultratv.tv.nativeapp.data.sport.SpoilerLogic
@@ -66,7 +68,6 @@ import com.ultratv.tv.nativeapp.i18n.sportAlsoOnChan
 import com.ultratv.tv.nativeapp.i18n.sportEmptyLive
 import com.ultratv.tv.nativeapp.i18n.sportEmptyUpcoming
 import com.ultratv.tv.nativeapp.i18n.sportFullTable
-import com.ultratv.tv.nativeapp.i18n.sportMyLeagues
 import com.ultratv.tv.nativeapp.i18n.sportTableEmpty
 import com.ultratv.tv.nativeapp.i18n.sportLgLive
 import com.ultratv.tv.nativeapp.i18n.sportLgNotPaired
@@ -126,7 +127,6 @@ internal data class HubState(
     val onNoSpoiler: (Boolean) -> Unit = {},
     val onRevealTable: (String) -> Unit = {},
     val onFullTable: () -> Unit = {},
-    val onCustomize: () -> Unit = {},
     /** Équipe préférée du profil (pastille « Mon équipe ») et ouverture du sélecteur. */
     val myTeam: com.ultratv.tv.nativeapp.data.sport.FavoriteTeam? = null,
     val onMyTeam: (() -> Unit)? = null,
@@ -208,7 +208,7 @@ private fun LeaguePill(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Rangée de pastilles : « Tout », ligues visibles du profil, « Mes ligues » (ordre et masquage). */
+/** Rangée de pastilles : « Tout », NHL, UFC. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun LeaguePills(D: DesignStrings, hub: HubState, modifier: Modifier = Modifier) {
@@ -217,8 +217,6 @@ private fun LeaguePills(D: DesignStrings, hub: HubState, modifier: Modifier = Mo
             item(key = "all") { LeaguePill(D.catAll, hub.all, hub.onAll) }
             uniqueItems(hub.lg.visible, key = { it.key }) { l -> LeaguePill(l.name, !hub.all && l.key == hub.lg.selected) { hub.onSelect(l.key) } }
         }
-        // « Mes ligues » reste visible au bout de la rangée, même quand les pastilles défilent.
-        LeaguePill(D.sportMyLeagues, false, hub.onCustomize)
     }
 }
 
@@ -259,7 +257,7 @@ internal fun HubLiveCard(m: LiveCardModel, D: DesignStrings, noSpoiler: Boolean,
                 Spacer(Modifier.width(10.design))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.design)) {
                     Box(Modifier.size(9.design).clip(CircleShape).background(Ux.Err))
-                    Text(m.minute ?: D.homeLiveNow, color = Ux.Err, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.spx, maxLines = 1)
+                    Text(m.minute?.let { D.sportClock(it) } ?: D.homeLiveNow, color = Ux.Err, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.spx, maxLines = 1)
                 }
             }
             if (m.home != null && m.away != null) {
@@ -279,6 +277,8 @@ internal fun HubLiveCard(m: LiveCardModel, D: DesignStrings, noSpoiler: Boolean,
                 Text(D.sportAlsoOnChan(m.channels.size), color = c2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.spx, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             }
             if (m.channels.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.design)) { ChanChips(m.channels, max = 2, fontSp = 16, focused = f) }
+            // Match en direct sans chaîne trouvée : la carte ouvre tout de même sa feuille.
+            else Text(D.sportMatchNoChannel, color = c2, fontFamily = Manrope, fontSize = 17.spx, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -287,7 +287,7 @@ internal fun HubLiveCard(m: LiveCardModel, D: DesignStrings, noSpoiler: Boolean,
 private fun LiveTeamRow(name: String, badge: String?, score: Int?, hasScore: Boolean, color: Color) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
         TeamCrest(name, badge, 46.design)
-        Text(name, color = color, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 22.spx, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(name, color = color, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 22.spx, lineHeight = 26.spx, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(score?.toString() ?: if (hasScore) "•" else "–", color = color, fontFamily = Sora, fontWeight = FontWeight.ExtraBold, fontSize = 38.spx, maxLines = 1, softWrap = false)
     }
 }
@@ -303,12 +303,13 @@ private fun HubUpcomingRow(
     val e = u.entry ?: return
     val line = remember(e.prog.title) { matchLineOf(e.prog.title) }
     val kind = remember(e.prog.title, e.prog.description) { kindOf(e) }
-    val sub = line.competition ?: kind?.let { kindLabel(D, it) } ?: D.sportProgramme
+    val focusLeague = remember(e.prog.id) { SportFocus.leagueOf(e)?.let { LeagueCatalog.of(it)?.name } }
+    val sub = focusLeague ?: line.competition ?: kind?.let { kindLabel(D, it) } ?: D.sportProgramme
     val title = if (line.home != null) "${line.home} – ${line.away}" else line.title
     val channels = remember(e, st.alsoOn) { SportMatching.orderChannels(listOf(e) + st.alsoOn[SportMatching.entryKey(e)].orEmpty()) }
     val timeBlock: @Composable () -> Unit = {
         Column {
-            Text(EpgClock.hm(e.prog.startMs), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.spx, maxLines = 1)
+            Text(EpgClock.hm(e.prog.startMs), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.spx, maxLines = 1, softWrap = false)
             Text(shortDay(D, u.dayStartMs, nowMs, locale), color = Ux.Text2, fontFamily = Manrope, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -325,7 +326,7 @@ private fun HubUpcomingRow(
     if (stacked) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.design)).background(Ux.Card).padding(horizontal = 22.design, vertical = 16.design), verticalArrangement = Arrangement.spacedBy(12.design)) {
             Row(horizontalArrangement = Arrangement.spacedBy(18.design), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(96.design)) { timeBlock() }
+                Box(Modifier.width(128.design)) { timeBlock() }
                 titleBlock(Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.design)) { ChanChips(channels, max = 2, fontSp = 16) }
@@ -336,7 +337,7 @@ private fun HubUpcomingRow(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.design)).background(Ux.Card).padding(horizontal = 26.design, vertical = 18.design),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.design),
         ) {
-            Box(Modifier.width(120.design)) { timeBlock() }
+            Box(Modifier.width(144.design)) { timeBlock() }
             titleBlock(Modifier.weight(1f))
             Row(Modifier.widthIn(max = 300.design), horizontalArrangement = Arrangement.spacedBy(8.design)) { ChanChips(channels, max = 2, fontSp = 17) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.design)) { actions() }
@@ -350,12 +351,12 @@ private fun HubUpcomingRow(
  */
 @Composable
 private fun HubMatchRow(u: UpcomingItem, m: LeagueMatch, D: DesignStrings, locale: Locale, nowMs: Long, hub: HubState, stacked: Boolean) {
-    val league = remember(hub.lg.selected) { hub.lg.selected?.let { LeagueCatalog.of(it)?.name } }
+    val league = remember(m.id) { SportFocus.leagueOf(m)?.let { LeagueCatalog.of(it)?.name } }
     val title = if (m.home != null && m.away != null) "${m.home} – ${m.away}" else m.title
-    val sub = listOfNotNull(league, D.sportMatchNoChannel).joinToString(" · ")
+    val sub = listOfNotNull(league, D.sportMatchNoChannel.takeIf { (m.startMs ?: 0L) - nowMs < 3 * 86_400_000L }).joinToString(" · ")
     val timeBlock: @Composable () -> Unit = {
         Column {
-            Text(EpgClock.hm(m.startMs ?: u.dayStartMs), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.spx, maxLines = 1)
+            Text(EpgClock.hm(m.startMs ?: u.dayStartMs), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.spx, maxLines = 1, softWrap = false)
             Text(shortDay(D, u.dayStartMs, nowMs, locale), color = Ux.Text2, fontFamily = Manrope, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -369,7 +370,7 @@ private fun HubMatchRow(u: UpcomingItem, m: LeagueMatch, D: DesignStrings, local
     if (stacked) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.design)).background(Ux.Card).padding(horizontal = 22.design, vertical = 16.design), verticalArrangement = Arrangement.spacedBy(12.design)) {
             Row(horizontalArrangement = Arrangement.spacedBy(18.design), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(96.design)) { timeBlock() }
+                Box(Modifier.width(128.design)) { timeBlock() }
                 titleBlock(Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.design)) { SportPill(D.sportMatchWatch, open) }
@@ -379,7 +380,7 @@ private fun HubMatchRow(u: UpcomingItem, m: LeagueMatch, D: DesignStrings, local
             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.design)).background(Ux.Card).padding(horizontal = 26.design, vertical = 18.design),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.design),
         ) {
-            Box(Modifier.width(120.design)) { timeBlock() }
+            Box(Modifier.width(144.design)) { timeBlock() }
             titleBlock(Modifier.weight(1f))
             SportPill(D.sportMatchWatch, open)
         }
@@ -402,8 +403,9 @@ private fun MiniTable(D: DesignStrings, hub: HubState, modifier: Modifier = Modi
     val league = key?.let { LeagueCatalog.of(it) }
     Column(modifier.clip(RoundedCornerShape(28.design)).background(Ux.Card).padding(28.design), verticalArrangement = Arrangement.spacedBy(18.design)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(D.sportLgTable, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.spx, maxLines = 1)
-            val round = lg.table?.let { SportHubLogic.roundOf(it) }
+            Text(D.sportLgTable, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.spx, maxLines = 1, softWrap = false)
+            // Pas de « journée » au hockey : chaque équipe a joué un nombre de matchs différent.
+            val round = lg.table?.takeIf { league?.kind != SportKind.HOCKEY }?.let { SportHubLogic.roundOf(it) }
             if (league != null) Text(listOfNotNull(league.name, round?.let { D.sportMatchRound(it) }).joinToString(" · "), color = Ux.Text2, fontFamily = Manrope, fontSize = 19.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(start = 10.design))
         }
         val hidden = key != null && !SpoilerLogic.showTable(lg.noSpoiler, key, lg.revealedTables)
@@ -424,7 +426,13 @@ private fun MiniTable(D: DesignStrings, hub: HubState, modifier: Modifier = Modi
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Ux.Line))
                 val grouped = rows.any { it.group != null }
-                for (r in rows.take(MINI_ROWS)) MiniRow(r, StandingZones.of(key, r.rank, rows.size, grouped))
+                if (key == SportFocus.NHL && grouped) {
+                    // LNH : les premiers de chaque conférence (les 8 premières lignes ne montraient que l'Est).
+                    for ((group, teams) in rows.groupBy { it.group }) {
+                        Text(D.sportConference(group.orEmpty()), color = Ux.Accent, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.design, top = 10.design))
+                        for (r in teams.take(MINI_ROWS / 2)) MiniRow(r, Zone.NONE)
+                    }
+                } else for (r in rows.take(MINI_ROWS)) MiniRow(r, StandingZones.of(key, r.rank, rows.size, grouped))
             }
         }
         Spacer(Modifier.weight(1f, fill = false))
@@ -461,7 +469,7 @@ private fun MiniRow(r: StandingRow, zone: Zone) {
 }
 
 /** Hauteur commune des cartes « En direct » : match (deux équipes) + progression + « Aussi sur » + chaînes. */
-private val LIVE_CARD_H get() = 340.design
+private val LIVE_CARD_H get() = 368.design
 
 internal fun gdText(v: Int?): String = when { v == null -> ""; v > 0 -> "+$v"; v < 0 -> "−${-v}"; else -> "0" }
 
@@ -476,7 +484,8 @@ private fun rememberHubLists(st: SportState, D: DesignStrings, hub: HubState, cl
     val minute = clock.value / 60_000L
     val leagueKey = if (hub.all) null else hub.lg.selected
     val league = hub.lg.selected?.let { LeagueCatalog.of(it) }
-    val matches = if (hub.lg.status == LeagueStatus.OK) hub.lg.matches else emptyList()
+    // « Tout » : les matchs de la LNH et de l'UFC, quel que soit l'état de la ligue affichée.
+    val matches = if (hub.all) hub.lg.allMatches else if (hub.lg.status == LeagueStatus.OK) hub.lg.matches else emptyList()
     val programme = D.sportProgramme
     val liveAll = hub.lg.liveAll
     return remember(st, hub.lg.selected, hub.all, matches, liveAll, minute, programme) {
@@ -547,7 +556,7 @@ internal fun SportTvContent(
                         }
                         // ── À venir ──
                         Spacer(Modifier.height(0.design))
-                        SectionHead(D.sportUpcomingShort, D.sportUpcomingSub)
+                        SectionHead(D.sportUpcomingShort, if (hub.all || hub.lg.selected == SportFocus.UFC) null else D.sportUpcomingSub)
                         when {
                             !st.hasGuide -> StateCard(D.sportNoGuideTitle, D.sportNoGuideBody, SportIcons.Trophy, D.sportOpenSync, onGoSettings, Modifier.fillMaxWidth())
                             lists.upcoming.isEmpty() -> Text(D.sportEmptyUpcoming, color = Ux.Text2, fontFamily = Manrope, fontSize = 24.spx)
@@ -561,7 +570,8 @@ internal fun SportTvContent(
                             }
                         }
                     }
-                    MiniTable(D, hub, Modifier.width(520.design).fillMaxHeight())
+                    // L'UFC n'a pas de classement.
+                    if (hub.lg.selected != SportFocus.UFC) MiniTable(D, hub, Modifier.width(520.design).fillMaxHeight())
                 }
             }
         }
@@ -615,7 +625,7 @@ internal fun SportTouchContent(
                 item(key = "live-h") { SectionHead(D.sportLgLive, if (lists.live.isNotEmpty()) D.sportLiveCount(lists.live.size) else null, dot = true) }
                 if (lists.live.isEmpty()) item(key = "live-empty") { Text(D.sportEmptyLive, color = Ux.Text2, fontFamily = Manrope, fontSize = 26.spx) }
                 else uniqueItems(lists.live, key = { it.key }, contentType = { "live" }) { m -> HubLiveCard(m, D, hub.lg.noSpoiler, hub.lg.revealed, Modifier.fillMaxWidth()) { open(m) } }
-                item(key = "up-h") { SectionHead(D.sportUpcomingShort, D.sportUpcomingSub) }
+                item(key = "up-h") { SectionHead(D.sportUpcomingShort, if (hub.all || hub.lg.selected == SportFocus.UFC) null else D.sportUpcomingSub) }
                 when {
                     !st.hasGuide -> item(key = "noguide") { StateCard(D.sportNoGuideTitle, D.sportNoGuideBody, SportIcons.Trophy, D.sportOpenSync, onGoSettings, Modifier.fillMaxWidth()) }
                     lists.upcoming.isEmpty() -> item(key = "up-empty") { Text(D.sportEmptyUpcoming, color = Ux.Text2, fontFamily = Manrope, fontSize = 26.spx) }
@@ -625,7 +635,7 @@ internal fun SportTouchContent(
                         else u.match?.let { m -> HubMatchRow(u, m, D, locale, clock.value, hub, stacked = true) }
                     } }
                 }
-                item(key = "table") { MiniTable(D, hub, Modifier.fillMaxWidth()) }
+                if (hub.lg.selected != SportFocus.UFC) item(key = "table") { MiniTable(D, hub, Modifier.fillMaxWidth()) }
             }
         }
     }

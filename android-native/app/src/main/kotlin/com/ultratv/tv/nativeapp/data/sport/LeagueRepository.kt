@@ -1,6 +1,9 @@
 package com.ultratv.tv.nativeapp.data.sport
 
 import com.ultratv.tv.nativeapp.data.extmeta.ExtMetaApi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
@@ -43,14 +46,25 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
      * [ttlMs], recul après un échec. Null = échec ou recul en cours : l'appelant se replie sur le Worker.
      */
     private suspend fun <T : Any> viaEspn(key: String, path: String, ttlMs: Long, now: Long, parse: (String?) -> T?): LeagueResult<T>? {
-        @Suppress("UNCHECKED_CAST")
-        fresh[key]?.let { if (now - it.at in 0 until ttlMs) return LeagueResult.Ok(it.value as T) }
-        espnFailedAt[key]?.let { if (now - it in 0 until espnBackoffMs(key)) return null }
+        cached<T>(key, ttlMs, now)?.let { return LeagueResult.Ok(it) }
+        if (backingOff(key, now)) return null
+        return record(key, now, fetch(key, path, parse))
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> cached(key: String, ttlMs: Long, now: Long): T? = fresh[key]?.takeIf { now - it.at in 0 until ttlMs }?.value as T?
+
+    private fun backingOff(key: String, now: Long) = espnFailedAt[key]?.let { now - it in 0 until espnBackoffMs(key) } == true
+
+    /** [asked] faux : accès direct indisponible, ce n'est pas un échec d'ESPN. */
+    private class Answer<T>(val value: T?, val asked: Boolean = true)
+
+    /** La requête seule : aucune écriture dans les caches, plusieurs peuvent donc partir en même temps. */
+    private suspend fun <T : Any> fetch(key: String, path: String, parse: (String?) -> T?): Answer<T> {
         val t0 = System.nanoTime()
         var code = -1
         val v = try {
-            val r = espn.get(path)
-            if (r == null) return null // accès direct indisponible : pas un échec d'ESPN
+            val r = espn.get(path) ?: return Answer(null, asked = false)
             code = r.code
             if (r.code == 200) parse(r.body) else null
         } catch (e: java.io.IOException) {
@@ -58,6 +72,12 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
             null
         }
         com.ultratv.tv.nativeapp.UtvLog.i(com.ultratv.tv.nativeapp.UtvLog.SPORT, "$key ESPN direct: HTTP $code ${com.ultratv.tv.nativeapp.UtvLog.ms(t0)} ms éléments=${(v as? Collection<*>)?.size ?: if (v != null) 1 else 0}")
+        return Answer(v)
+    }
+
+    private fun <T : Any> record(key: String, now: Long, answer: Answer<T>): LeagueResult<T>? {
+        if (!answer.asked) return null
+        val v = answer.value
         if (v == null) {
             espnFailedAt[key] = now
             espnFails[key] = (espnFails[key] ?: 0) + 1
@@ -69,6 +89,41 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
         failedAt.remove(key)
         if (fresh.size > MAX_ENTRIES) { fresh.clear(); lastGood.clear() }
         return LeagueResult.Ok(v)
+    }
+
+    /**
+     * Calendrier léger de la LNH : un appel par jour (hier à après-demain, date de l'Est américain, comme ESPN range les
+     * matchs), en parallèle. Une journée en échec n'efface pas les autres ; toutes en échec : null (repli sur le Worker).
+     */
+    private suspend fun nhlDays(path: String, now: Long): LeagueResult<List<LeagueMatch>>? = mutex.withLock {
+        val days = daysOf(now, -1, 2)
+        val answers = coroutineScope {
+            days.map { d ->
+                val key = "s/nhl/d/$d"
+                val hit = cached<List<LeagueMatch>>(key, SCHEDULE_MS, now)
+                key to when {
+                    hit != null -> CompletableDeferred(Answer(hit, asked = false))
+                    backingOff(key, now) -> CompletableDeferred(Answer(null, asked = false))
+                    else -> async { fetch(key, "$path/scoreboard?dates=$d") { EspnParser.events(it, "nhl") } }
+                }
+            }.map { (k, d) -> k to d.await() }
+        }
+        val got = answers.mapNotNull { (key, a) -> if (a.asked) (record(key, now, a) as? LeagueResult.Ok)?.value else a.value }
+        if (got.isEmpty()) null else LeagueResult.Ok(windowed(got.flatten(), now), stale = got.size < days.size)
+    }
+
+    /** UFC : lu chez ESPN seulement (le Worker ne la connaît pas) ; en échec, la dernière valeur connue. */
+    private suspend fun <T : Any> ufc(key: String, path: String, ttlMs: Long, now: Long, parse: (String?) -> T?): LeagueResult<T> = mutex.withLock {
+        viaEspn(key, path, ttlMs, now, parse) ?: run {
+            @Suppress("UNCHECKED_CAST")
+            val old = lastGood[key] as T?
+            if (old != null) LeagueResult.Ok(old, true) else LeagueResult.Unavailable
+        }
+    }
+
+    private fun ufcPath(now: Long, back: Int, ahead: Int): String {
+        val d = daysOf(now, -back, ahead)
+        return "$UFC_PATH/scoreboard?dates=${d.first()}-${d.last()}"
     }
 
     private suspend fun <T : Any> loadLocked(key: String, path: String, ttlMs: Long, now: Long, parse: (String?) -> T?): LeagueResult<T> {
@@ -95,10 +150,16 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
     }
 
     /**
-     * Calendrier : NBA, NHL, NFL et MLB d'abord chez ESPN depuis l'appareil (un appel par mois touché par la fenêtre
+     * Calendrier : la LNH jour par jour ([nhlDays]), l'UFC par plage de dates ; NBA, NFL et MLB chez ESPN (un appel par mois touché par la fenêtre
      * [WINDOW_BACK_MS] en arrière, [WINDOW_AHEAD_MS] en avant, comme `windowed` du Worker), le Worker en secours.
      */
     suspend fun schedule(league: String, now: Long = System.currentTimeMillis()): LeagueResult<List<LeagueMatch>> {
+        if (league == "ufc") return ufc("s/ufc", ufcPath(now, 7, 45), SCHEDULE_MS, now) { body ->
+            EspnParser.ufcEvents(body)?.sortedBy { it.startMs ?: Long.MAX_VALUE }
+        }
+        if (league == "nhl") ESPN_SPORT.getValue("nhl").let { nhl ->
+            return nhlDays(nhl, now) ?: load("s/$league", "sports/league?id=$league&view=schedule", SCHEDULE_MS, now, LeagueParser::events)
+        }
         val path = ESPN_SPORT[league] ?: return load("s/$league", "sports/league?id=$league&view=schedule", SCHEDULE_MS, now, LeagueParser::events)
         return mutex.withLock {
             val months = monthsOf(now - WINDOW_BACK_MS, now + WINDOW_AHEAD_MS)
@@ -128,6 +189,7 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
 
     /** Direct : le tableau des scores du jour chez ESPN pour NBA, NHL, NFL et MLB, le Worker en secours. */
     suspend fun live(league: String, now: Long = System.currentTimeMillis()): LeagueResult<List<LeagueMatch>> {
+        if (league == "ufc") return ufc("l/ufc", ufcPath(now, 2, 1), LIVE_MS, now, EspnParser::ufcEvents)
         val path = ESPN_SPORT[league] ?: return load("l/$league", "sports/league?id=$league&view=live", LIVE_MS, now, LeagueParser::events)
         return mutex.withLock {
             viaEspn("l/$league", "$path/scoreboard?limit=$ESPN_LIMIT", LIVE_MS, now) { EspnParser.events(it, league) }
@@ -144,6 +206,7 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
 
     /** Classement : ESPN (« /apis/v2/… /standings ») pour NBA, NHL, NFL et MLB, le Worker en secours. */
     suspend fun table(league: String, now: Long = System.currentTimeMillis()): LeagueResult<List<StandingRow>> {
+        if (league == "ufc") return LeagueResult.Ok(emptyList()) // pas de classement
         val sport = ESPN_SPORT[league] ?: return load("t/$league", "sports/league?id=$league&view=table", TABLE_MS, now, LeagueParser::table)
         return mutex.withLock {
             // Le classement n'a pas la même racine que le calendrier : /apis/v2 et non /apis/site/v2.
@@ -152,7 +215,12 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
         }
     }
 
-    suspend fun sheet(matchId: String, finished: Boolean, now: Long = System.currentTimeMillis()): LeagueResult<MatchSheet> = mutex.withLock {
+    suspend fun sheet(matchId: String, finished: Boolean, now: Long = System.currentTimeMillis()): LeagueResult<MatchSheet> {
+        val event = ESPN_UFC_ID.matchEntire(matchId)?.groupValues?.get(1) ?: return teamSheet(matchId, finished, now)
+        return ufc("m/$matchId", ufcPath(now, 7, 45), if (finished) SHEET_DONE_MS else SHEET_LIVE_MS, now) { EspnParser.ufcSheet(it, event) }
+    }
+
+    private suspend fun teamSheet(matchId: String, finished: Boolean, now: Long): LeagueResult<MatchSheet> = mutex.withLock {
         // L'identifiant est opaque (« 123 », « fd-123 », « jo-2026-12 »…) : jamais validé comme un nombre, seulement encodé.
         val ttl = if (finished) SHEET_DONE_MS else SHEET_LIVE_MS
         val workerPath = "sports/match?id=${java.net.URLEncoder.encode(matchId, "UTF-8")}"
@@ -176,6 +244,15 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
         const val COOLDOWN_MS = 30_000L
         const val MAX_ENTRIES = 200
         const val ESPN_BACKOFF_MAX_MS = 5 * 60_000L
+        private val ESPN_UFC_ID = Regex("^es-ufc-([1-9][0-9]{0,11})$")
+        private const val UFC_PATH = "/apis/site/v2/sports/mma/ufc"
+
+        /** Jours « AAAAMMJJ » de l'Est américain, de [from] à [to] jours autour de [now]. */
+        internal fun daysOf(now: Long, from: Int, to: Int): List<String> {
+            val today = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("America/New_York")).toLocalDate()
+            return (from..to).map { today.plusDays(it.toLong()) }.map { "%04d%02d%02d".format(java.util.Locale.ROOT, it.year, it.monthValue, it.dayOfMonth) }
+        }
+
         private val ESPN_ID = Regex("^es-([1-9][0-9]{0,9})$")
         private val ESPN_NA_ID = Regex("^es-(nba|nhl|nfl|mlb)-([1-9][0-9]{0,9})$")
         const val WINDOW_BACK_MS = 7 * 86_400_000L

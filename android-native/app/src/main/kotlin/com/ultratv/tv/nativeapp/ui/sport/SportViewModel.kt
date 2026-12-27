@@ -101,7 +101,9 @@ class SportViewModel @Inject constructor(
             }.mapLatest { _ ->
                 val now = System.currentTimeMillis()
                 runCatching {
-                    val d = repo.load(id, now)
+                    val loaded = repo.load(id, now)
+                    // L'onglet et l'accueil ne montrent que la LNH et l'UFC (les alertes de l'équipe favorite gardent tout).
+                    val d = loaded.copy(entries = com.ultratv.tv.nativeapp.data.sport.SportFocus.filter(loaded.entries))
                     withContext(Dispatchers.Default) {
                         SportState(
                             loading = false, hasSource = true, hasGuide = d.hasGuide,

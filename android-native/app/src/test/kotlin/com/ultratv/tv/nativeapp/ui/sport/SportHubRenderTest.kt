@@ -23,7 +23,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.ultratv.tv.nativeapp.data.db.ChannelEntity
 import com.ultratv.tv.nativeapp.data.db.EpgEntity
 import com.ultratv.tv.nativeapp.data.sport.LeagueMatch
-import com.ultratv.tv.nativeapp.data.sport.LeaguePrefs
+import com.ultratv.tv.nativeapp.data.sport.Bout
+import com.ultratv.tv.nativeapp.data.sport.PeriodScore
+import com.ultratv.tv.nativeapp.data.sport.StatKeys
 import com.ultratv.tv.nativeapp.data.sport.MatchSheet
 import com.ultratv.tv.nativeapp.data.sport.MatchState
 import com.ultratv.tv.nativeapp.data.sport.SportEntry
@@ -74,30 +76,35 @@ class SportHubRenderTest {
         SportEntry(ch, EpgEntity(id = start + ch.id, channelId = ch.id, title = title, description = null, startMs = start, endMs = end), sportChannel = true, strict = true)
 
     private val all = listOf(
-        entry(c1, "Ligue 1 : Paris SG – Marseille", now - min(67), now + min(53)),
-        entry(c2, "Ligue 1 : Paris SG – Marseille", now - min(67), now + min(53)),
-        entry(c3, "Ligue 1 : Paris SG – Marseille", now - min(67), now + min(53)),
-        entry(c4, "NBA : Celtics – Lakers", now - min(40), now + min(60)),
-        entry(c2, "Liga : Real Madrid – FC Barcelone", now + min(37), now + min(130)),
-        entry(c4, "Serie A : Inter – Milan", now + min(52), now + min(150)),
-        entry(c4, "Canal Football Club", now + min(112), now + min(200)),
+        entry(c1, "NHL : Montreal Canadiens - Columbus Blue Jackets", now - min(67), now + min(83)),
+        entry(c2, "NHL : Montreal Canadiens - Columbus Blue Jackets", now - min(67), now + min(83)),
+        entry(c3, "NHL : Montreal Canadiens - Columbus Blue Jackets", now - min(67), now + min(83)),
+        entry(c4, "UFC 323 : préliminaires", now - min(40), now + min(60)),
+        entry(c2, "LNH : Toronto Maple Leafs - Ottawa Senators", now + min(37), now + min(180)),
+        entry(c4, "UFC 323 : carte principale", now + min(62), now + min(240)),
     )
     private fun st() = SportState(
         loading = false, hasSource = true, hasGuide = true, live = SportLogic.liveNow(all, now), upcoming = SportLogic.upcoming(all, now),
         channels = listOf(c1, c4), alsoOn = com.ultratv.tv.nativeapp.data.sport.SportMatching.alsoOnMap(all), entries = all,
     )
 
-    private val psgOm = LeagueMatch("fd-123", now - min(67), null, "Paris SG", "Marseille", null, null, 2, 1, MatchState.LIVE, "67", 14)
+    private val game = LeagueMatch("es-nhl-1", now - min(67), null, "Montreal Canadiens", "Columbus Blue Jackets", null, null, 2, 1, MatchState.LIVE, "hk|p|3|5:23", null)
+    private val lonely = LeagueMatch("es-nhl-2", now - min(30), null, "Seattle Kraken", "Vancouver Canucks", null, null, 0, 0, MatchState.LIVE, "hk|end|p|1", null)
+    private val later = LeagueMatch("es-nhl-3", now + min(130), null, "Edmonton Oilers", "Calgary Flames", null, null, null, null, MatchState.PRE, null, null)
+    private val card = LeagueMatch("es-ufc-9", now - min(40), "UFC 323: Rodriguez vs. Garcia", null, null, null, null, null, null, MatchState.LIVE, null, null)
+    private val gala = card.copy(id = "es-ufc-10", startMs = now + min(20 * 1440), name = "UFC Fight Night: Rodriguez vs. Garcia", state = MatchState.PRE)
+
     private fun rows(): List<StandingRow> {
-        val d = listOf(
-            Triple("Paris SG", 11, 1), Triple("Marseille", 9, 2), Triple("Monaco", 8, 3), Triple("Lille", 7, 4), Triple("Lens", 7, 3), Triple("Nice", 6, 4),
-            Triple("Lyon", 6, 3), Triple("Rennes", 5, 4), Triple("Strasbourg", 5, 3), Triple("Nantes", 4, 4), Triple("Le Havre", 3, 3), Triple("Angers", 2, 4),
-        )
-        return d.mapIndexed { i, (t, w, n) -> StandingRow(i + 1, t, null, null, w + n + 2, w, n, 2, 21 - i * 2, w * 3 + n, "WWDLW".drop(i % 2)) }
+        val east = listOf("Carolina Hurricanes", "Montreal Canadiens", "Tampa Bay Lightning", "Washington Capitals", "Toronto Maple Leafs", "New Jersey Devils")
+        val west = listOf("Colorado Avalanche", "Dallas Stars", "Minnesota Wild", "Vegas Golden Knights", "Winnipeg Jets", "Edmonton Oilers")
+        return listOf("Eastern Conference" to east, "Western Conference" to west).flatMap { (g, teams) ->
+            teams.mapIndexed { i, t -> StandingRow(i + 1, t, null, g, 36, 24 - i * 2, 4, 8 + i * 2, 40 - i * 9, 52 - i * 4, null) }
+        }
     }
-    private fun lgState(noSpoiler: Boolean = false) = LeaguesState(
-        prefs = LeaguePrefs.DEFAULT, noSpoiler = noSpoiler, selected = "ligue1", status = LeagueStatus.OK,
-        matches = listOf(psgOm), table = rows(),
+    private fun lgState(noSpoiler: Boolean = false, selected: String = "nhl") = LeaguesState(
+        noSpoiler = noSpoiler, selected = selected, status = LeagueStatus.OK,
+        matches = if (selected == "ufc") listOf(card, gala) else listOf(game, lonely, later), table = if (selected == "ufc") null else rows(),
+        liveAll = mapOf("nhl" to listOf(game, lonely), "ufc" to listOf(card)), allMatches = listOf(game, card, lonely, later),
     )
 
     private fun capture(file: String, light: Boolean = false, touch: Boolean = false, content: @Composable () -> Unit) {
@@ -125,46 +132,81 @@ class SportHubRenderTest {
         else SportTvContent(st(), D, clock, emptySet(), {}, {}, {}, {}, hub = hub)
     }
 
+    private fun shown(text: String, substring: Boolean = false) = rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
+
     @Test fun accueil_tv_ligueChoisie_scoreEtClassement() {
         capture("sport-hub-tv.png") { home(HubState(lg = lgState(), all = false), false) }
-        assertTrue(rule.onAllNodesWithText("Marseille").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodesWithText("Classement complet").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(shown("Montreal Canadiens"))
+        assertTrue(shown("Classement complet"))
+        assertTrue(shown("3e · 5:23"))
+        assertTrue(shown("Association de l'Ouest"))
+        assertTrue(!shown("Mes ligues"))
         assertEquals(1920, rule.onRoot().captureToImage().width)
     }
 
     @Test fun accueil_tv_tout_sansSpoiler_scoreMasque() {
         capture("sport-hub-tv-all-nospoiler.png") { home(HubState(lg = lgState(noSpoiler = true), all = true), false) }
-        assertTrue(rule.onAllNodesWithText("Canal Football Club").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodesWithText("Afficher les résultats").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(shown("UFC 323", substring = true))
+        assertTrue(shown("Afficher les résultats"))
+    }
+
+    @Test fun accueil_tv_ufc_sansClassement() {
+        capture("sport-hub-tv-ufc.png") { home(HubState(lg = lgState(selected = "ufc"), all = false), false) }
+        assertTrue(shown("UFC 323", substring = true))
+        assertTrue(!shown("Classement complet"))
     }
 
     @Test fun accueil_tv_clair() { capture("sport-hub-tv-light.png", light = true) { home(HubState(lg = lgState(), all = false), false) } }
 
     @Test fun accueil_telephone_uneColonne() {
-        capture("sport-hub-phone.png", touch = true) { home(HubState(lg = lgState(), all = false), true) }
-        assertTrue(rule.onAllNodesWithText("Marseille").fetchSemanticsNodes().isNotEmpty())
+        capture("sport-hub-phone.png", touch = true) { home(HubState(lg = lgState(), all = true), true) }
+        assertTrue(shown("Montreal Canadiens"))
     }
 
+    private fun stat(key: String, h: Int, a: Int) = StatItem(key, h, a)
     private val sheet = MatchSheet(
-        psgOm, "Parc des Princes",
-        listOf(TimelineItem("goal", null, true, 12, "Dembélé", null), TimelineItem("card", "yellow", false, 29, "Rabiot", null), TimelineItem("goal", null, false, 44, "Greenwood", null), TimelineItem("goal", null, true, 58, "Barcola", null)),
-        listOf(StatItem("Possession", 61, 39), StatItem("Tirs", 14, 7), StatItem("Tirs cadrés", 6, 3), StatItem("Corners", 5, 2), StatItem("Fautes", 9, 12)),
+        game, "Centre Bell",
+        listOf(
+            TimelineItem("goal", null, false, null, "David Pastrnak", "Charlie McAvoy, Elias Lindholm", "hk|p|1", "6:12"),
+            TimelineItem("goal", null, true, null, "Cole Caufield", "Nick Suzuki", "hk|p|2", "3:40"),
+            TimelineItem("goal", null, true, null, "Juraj Slafkovsky", null, "hk|p|3", "11:05"),
+        ),
+        listOf(
+            stat(StatKeys.SHOTS, 31, 25), StatItem(StatKeys.POWER_PLAY, 1, 0, "1/3", "0/2"), stat(StatKeys.FACEOFFS, 28, 27), stat(StatKeys.HITS, 19, 22),
+            stat(StatKeys.BLOCKED, 14, 9), stat(StatKeys.PIM, 6, 8), stat(StatKeys.TAKEAWAYS, 7, 4), stat(StatKeys.GIVEAWAYS, 11, 5),
+        ),
+        periods = listOf(PeriodScore("hk|p|1", 0, 1), PeriodScore("hk|p|2", 1, 0), PeriodScore("hk|p|3", 1, 0)),
     )
 
     @Test fun feuilleDeMatch_scoreAffiche_troisColonnes() {
         capture("sport-hub-match.png") {
-            MatchSheetScreen(LocalDs.current, psgOm, sheet, false, noSpoiler = false, revealed = false, channels = all.take(3), onReveal = {}, onPlay = {}, onClose = {})
+            MatchSheetScreen(LocalDs.current, game, sheet, false, noSpoiler = false, revealed = false, channels = all.take(3), onReveal = {}, onPlay = {}, onClose = {}, league = "NHL")
         }
-        assertTrue(rule.onAllNodesWithText("Dembélé").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodesWithText("Stade 1").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(shown("Cole Caufield"))
+        assertTrue(shown("Stade 1", substring = true))
+        assertTrue(shown("1/3"))
+        assertTrue(shown("Revirements"))
     }
 
     @Test fun feuilleDeMatch_sansSpoiler_boutonAfficherLeScore() {
         capture("sport-hub-match-nospoiler.png") {
-            MatchSheetScreen(LocalDs.current, psgOm, sheet, false, noSpoiler = true, revealed = false, channels = all.take(3), onReveal = {}, onPlay = {}, onClose = {})
+            MatchSheetScreen(LocalDs.current, game, sheet, false, noSpoiler = true, revealed = false, channels = all.take(3), onReveal = {}, onPlay = {}, onClose = {}, league = "NHL")
         }
-        assertTrue(rule.onAllNodesWithText("Afficher le score").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodesWithText("Dembélé").fetchSemanticsNodes().isEmpty())
+        assertTrue(shown("Afficher le score"))
+        assertTrue(!shown("Cole Caufield"))
+    }
+
+    @Test fun feuilleUfc_carteDesCombats() {
+        val fights = MatchSheet(card, "T-Mobile Arena", emptyList(), emptyList(), bouts = listOf(
+            Bout("Yair Rodriguez", "Steve Garcia", "Featherweight", null), Bout("Kevin Holland", "Randy Brown", "Welterweight", 0),
+            Bout("Melquizael Costa", "Morgan Charriere", "Featherweight", 1),
+        ))
+        capture("sport-hub-ufc-feuille.png") {
+            MatchSheetScreen(LocalDs.current, card, fights, false, noSpoiler = false, revealed = false, channels = listOf(all[3]), onReveal = {}, onPlay = {}, onClose = {}, league = "UFC")
+        }
+        assertTrue(shown("Yair Rodriguez"))
+        assertTrue(shown("Carte des combats"))
+        assertTrue(!shown("Statistiques"))
     }
 
     @Test fun feuilleProgramme_sansScore_choixDeLaChaine() {
@@ -182,12 +224,13 @@ class SportHubRenderTest {
         assertTrue(rule.onAllNodesWithText("n° 312", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
 
-    @Test fun classementComplet_etMesLigues() {
+    @Test fun classementComplet_parConference() {
         capture("sport-hub-standings.png") {
-            StandingsScreen(LocalDs.current, lgState(), LeagueActions({}, { _, _ -> }, { _, _ -> }, {}), customize = false, onClose = {})
+            StandingsScreen(LocalDs.current, lgState(), LeagueActions {}, onClose = {})
         }
-        assertTrue(rule.onAllNodesWithText("Strasbourg").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodesWithText("Mes ligues").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(shown("Association de l'Est"))
+        assertTrue(shown("DP"))
+        assertTrue(!shown("Journée", substring = true))
     }
 
     @Test fun monEquipe_carteAccueil_et_selecteur() {
@@ -209,7 +252,7 @@ class SportHubRenderTest {
         val team = com.ultratv.tv.nativeapp.data.sport.FavoriteTeam("nhl", "Montreal Canadiens")
         val teams = listOf("Anaheim Ducks", "Boston Bruins", "Buffalo Sabres", "Calgary Flames", "Montreal Canadiens", "Ottawa Senators", "Toronto Maple Leafs", "Vancouver Canucks").map { it to null as String? }
         capture("sport-mon-equipe-selecteur.png") {
-            MyTeamPicker(LocalDs.current, LeaguePrefs.DEFAULT.visible(), team, "nhl" to teams, {}, {}, {})
+            MyTeamPicker(LocalDs.current, com.ultratv.tv.nativeapp.data.sport.LeagueCatalog.shown.filter { it.key != "ufc" }, team, "nhl" to teams, {}, {}, {})
         }
     }
 
@@ -217,7 +260,7 @@ class SportHubRenderTest {
         val team = com.ultratv.tv.nativeapp.data.sport.FavoriteTeam("nhl", "Montreal Canadiens")
         val teams = listOf("Boston Bruins", "Montreal Canadiens", "Ottawa Senators", "Toronto Maple Leafs").map { it to null as String? }
         capture("sport-mon-equipe-selecteur-alerte.png") {
-            MyTeamPicker(LocalDs.current, LeaguePrefs.DEFAULT.visible(), team, "nhl" to teams, {}, {}, {}, alertOn = false, onAlert = {})
+            MyTeamPicker(LocalDs.current, com.ultratv.tv.nativeapp.data.sport.LeagueCatalog.shown.filter { it.key != "ufc" }, team, "nhl" to teams, {}, {}, {}, alertOn = false, onAlert = {})
         }
     }
 }

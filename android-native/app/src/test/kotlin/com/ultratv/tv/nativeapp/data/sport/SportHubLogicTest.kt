@@ -154,8 +154,8 @@ class SportHubLogicTest {
         assertEquals(listOf(onTv), shown.flatMap { it.entries })
         // Celui du guide n'est pas doublé ; celui hors guide apparaît ; au-delà de l'horizon et terminé : non.
         assertEquals(listOf("es-nhl-2"), SportHubLogic.unlistedMatches("nhl", all, listOf(onTv), shown, NOW, NOW + 48 * 60 * M).map { it.id })
-        // « Tout » : le guide seul, comme avant.
-        assertEquals(emptyList<LeagueMatch>(), SportHubLogic.unlistedMatches(null, all, listOf(onTv), shown, NOW, NOW + 48 * 60 * M))
+        // « Tout » : les matchs LNH et UFC hors guide apparaissent aussi.
+        assertEquals(listOf("es-nhl-2"), SportHubLogic.unlistedMatches(null, all, listOf(onTv), shown, NOW, NOW + 48 * 60 * M).map { it.id })
     }
 
     @Test fun classement_derniereJournee() {

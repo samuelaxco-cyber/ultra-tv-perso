@@ -55,6 +55,7 @@ import com.ultratv.tv.nativeapp.data.sport.HockeyChannels
 import com.ultratv.tv.nativeapp.data.sport.LeagueChannels
 import com.ultratv.tv.nativeapp.data.sport.SportDay
 import com.ultratv.tv.nativeapp.data.sport.SportEntry
+import com.ultratv.tv.nativeapp.data.sport.SportFocus
 import com.ultratv.tv.nativeapp.data.sport.SportKind
 import com.ultratv.tv.nativeapp.data.sport.SportLogic
 import com.ultratv.tv.nativeapp.data.sport.SportMatching
@@ -178,7 +179,6 @@ fun SportScreen(
     // Accueil unifié : directs et programmes du guide, scores et classement de la ligue choisie (« Tout » = tout le guide).
     var all by rememberSaveable { mutableStateOf(true) }
     var fullTable by rememberSaveable { mutableStateOf(false) }
-    var customizing by rememberSaveable { mutableStateOf(false) }
     val lg by lvm.state.collectAsStateWithLifecycle()
     val sheet by lvm.sheet.collectAsStateWithLifecycle()
     val teamVm: MyTeamViewModel = hiltViewModel()
@@ -186,13 +186,13 @@ fun SportScreen(
     val hub = HubState(
         myTeam = myTeam,
         onMyTeam = {
-            val start = myTeam?.league ?: lg.selected?.takeIf { !all } ?: lg.visible.firstOrNull { it.key == "nhl" }?.key ?: lg.visible.firstOrNull()?.key
-            if (start != null) teamVm.showPicker(start)
+            // Une seule des deux ligues affichées a des équipes : la LNH. Une équipe déjà choisie ailleurs reste enregistrée.
+            teamVm.showPicker(SportFocus.NHL)
         },
         lg = lg, all = all,
         onAll = { all = true }, onSelect = { k -> all = false; lvm.select(k) },
         onOpenMatch = { m -> lvm.openMatch(m) }, onOpenCard = lvm::openCard, onNoSpoiler = lvm::setNoSpoiler, onRevealTable = lvm::revealTable,
-        onFullTable = { fullTable = true }, onCustomize = { customizing = true },
+        onFullTable = { fullTable = true },
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalTeamBadges provides badges) {
         Box(Modifier.fillMaxSize().background(Ux.Bg)) {
@@ -207,7 +207,7 @@ fun SportScreen(
                     (s.channels + LeagueChannels.channelsFor(live, st.entries)).distinctBy { it.channel.id },
                 )
             }
-            val isNhl = s.programme == null && (s.league.equals("nhl", true) || live.id.startsWith("es-nhl-") || (!all && lg.selected == "nhl") || lg.liveAll["nhl"].orEmpty().any { it.id == live.id })
+            val isNhl = s.programme == null && SportFocus.leagueOf(live) != SportFocus.UFC && (s.league.equals("nhl", true) || live.id.startsWith("es-nhl-") || (!all && lg.selected == "nhl") || lg.liveAll["nhl"].orEmpty().any { it.id == live.id })
             // Lecture de la base hors composition ; le résultat porte l'identifiant du match pour ne pas servir à un autre.
             val logged = remember(live.id) { booleanArrayOf(false) }
             val found by produceState<Pair<String, HockeyChannels>?>(null, live.id, live.startMs, live.state, isNhl, st.entries) {
@@ -236,8 +236,8 @@ fun SportScreen(
                 onReveal = { lvm.reveal(s.match.id) }, onPlay = { c -> lvm.closeMatch(); play(c) }, onClose = lvm::closeMatch,
             )
         }
-        MyTeamPickerHost(D, lg.visible, teamVm)
-        if (fullTable || customizing) StandingsScreen(D, lg, LeagueActions.of(lvm), customize = customizing, onClose = { fullTable = false; customizing = false })
+        MyTeamPickerHost(D, lg.visible.filter { it.key != SportFocus.UFC }, teamVm)
+        if (fullTable) StandingsScreen(D, lg, LeagueActions.of(lvm), onClose = { fullTable = false })
     }
 
     pinFor?.let { c -> PinPromptDialog(title = c.title, onUnlocked = { pinFor = null; com.ultratv.tv.nativeapp.data.parental.ParentalUnlocks.grant(c); vm.play(c) { onPlay(c.streamUrl, c.title) } }, onCancel = { pinFor = null }) }
@@ -288,7 +288,7 @@ internal data class UpcomingItem(val dayStartMs: Long, val entry: SportEntry?, v
 internal fun shortDay(D: DesignStrings, dayStartMs: Long, nowMs: Long, locale: Locale): String = when (SportLogic.dayOffset(dayStartMs, nowMs)) {
     0 -> D.sportToday
     1 -> D.sportTomorrow
-    else -> SimpleDateFormat("EEE d", com.ultratv.tv.nativeapp.i18n.DisplayLocale.latin(locale)).format(Date(dayStartMs)).replaceFirstChar { it.titlecase(locale) }
+    else -> SimpleDateFormat(if (dayStartMs - nowMs > 6 * 86_400_000L) "d MMM" else "EEE d", com.ultratv.tv.nativeapp.i18n.DisplayLocale.latin(locale)).format(Date(dayStartMs)).replaceFirstChar { it.titlecase(locale) }
 }
 
 /** Pastille d'action : repos = bouton, [active] (rappel posé) = teinte « en cours » ; focus = fond de focus. */

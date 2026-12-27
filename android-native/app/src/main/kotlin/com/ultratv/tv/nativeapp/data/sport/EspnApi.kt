@@ -81,7 +81,7 @@ object EspnParser {
     private fun name(t: org.json.JSONObject): String? = t.s("shortDisplayName") ?: t.s("displayName") ?: t.s("name")
 
     /** Un match ESPN (événement du tableau des scores, ou en-tête d'une feuille) ; null s'il manque l'identifiant ou une équipe. */
-    internal fun event(id: String?, date: String?, status: org.json.JSONObject?, c: org.json.JSONObject, league: String? = null): LeagueMatch? {
+    internal fun event(id: String?, date: String?, status: org.json.JSONObject?, c: org.json.JSONObject, league: String? = null, playoffs: Boolean = false): LeagueMatch? {
         if (id.isNullOrBlank()) return null
         val comps = c.optJSONArray("competitors") ?: return null
         val list = (0 until comps.length()).mapNotNull { comps.optJSONObject(it) }
@@ -91,7 +91,8 @@ object EspnParser {
         var state = when (type?.optString("state")) { "in" -> MatchState.LIVE; "post" -> MatchState.POST; else -> MatchState.PRE }
         if (OFF.containsMatchIn(type?.optString("name").orEmpty())) state = MatchState.OFF
         val scored = state == MatchState.LIVE || state == MatchState.POST
-        val progress = if (state != MatchState.LIVE) null
+        val progress = if (league == "nhl") hockeyProgress(state, status, playoffs)
+        else if (state != MatchState.LIVE) null
         else if (type?.optString("shortDetail") == "HT" || type?.optString("name") == "STATUS_HALFTIME") "HT"
         // Ligues nord-américaines : « 5:23 - 3rd », « Top 5th » (l'horloge seule ne dit pas la période).
         else if (league != null) type?.s("shortDetail", 12) ?: status?.opt("displayClock")?.toString().orEmpty().trim().take(12).ifEmpty { null }
@@ -108,6 +109,20 @@ object EspnParser {
         )
     }
 
+    /** Temps de jeu du hockey (code de [HockeyClock]) : période et horloge, ou prolongation / tirs pour un match terminé. */
+    private fun hockeyProgress(state: MatchState, status: org.json.JSONObject?, playoffs: Boolean): String? {
+        val type = status?.optJSONObject("type") ?: return null
+        val period = status.optInt("period")
+        val detail = type.s("shortDetail") ?: type.s("detail")
+        return when (state) {
+            MatchState.LIVE -> HockeyClock.live(period, status.s("displayClock", 8), type.s("name"), detail, playoffs)
+            MatchState.POST -> HockeyClock.final(period, detail, playoffs)
+            else -> null
+        }
+    }
+
+    private fun playoffs(o: org.json.JSONObject) = o.optJSONObject("season")?.optInt("type") == 3
+
     private fun fullName(t: org.json.JSONObject): String? = t.s("displayName") ?: name(t)
 
     /** Préfixe d'identifiant : « es-N » (football) ; « es-nba-N » pour retrouver le sport de la feuille de match. */
@@ -116,7 +131,7 @@ object EspnParser {
     internal fun scoreboardEvent(e: org.json.JSONObject, league: String? = null): LeagueMatch? {
         val c = e.optJSONArray("competitions")?.optJSONObject(0) ?: return null
         val id = if (e.isNull("id")) null else e.opt("id")?.toString()
-        return event(id, e.s("date") ?: c.s("date"), e.optJSONObject("status") ?: c.optJSONObject("status"), c, league)
+        return event(id, e.s("date") ?: c.s("date"), e.optJSONObject("status") ?: c.optJSONObject("status"), c, league, playoffs(e))
     }
 
     /**
@@ -205,13 +220,123 @@ object EspnParser {
         "Fouls" to "Fouls", "Offsides" to "Offsides", "Yellow Cards" to "Yellow cards", "Red Cards" to "Red cards", "Saves" to "Saves",
     )
 
+    private fun statValue(t: org.json.JSONObject, name: String): String? {
+        val a = t.optJSONArray("statistics") ?: return null
+        for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("name") == name) return o.s("displayValue", 10) }
+        return null
+    }
+
+    /** Statistiques de la LNH, lues par leur nom ; l'intitulé est une clé stable, traduite à l'écran. Absente = omise. */
+    private fun nhlStats(home: org.json.JSONObject, away: org.json.JSONObject): List<StatItem> {
+        val out = mutableListOf<StatItem>()
+        fun both(name: String): Pair<String, String>? = statValue(home, name)?.let { h -> statValue(away, name)?.let { a -> h to a } }
+        fun add(key: String, name: String): Boolean {
+            val (h, a) = both(name) ?: return false
+            out += StatItem(key, num(h) ?: return false, num(a) ?: return false)
+            return true
+        }
+        add(StatKeys.SHOTS, "shotsTotal")
+        val goals = both("powerPlayGoals")
+        val tries = both("powerPlayOpportunities")
+        if (goals != null && tries != null) {
+            val h = num(goals.first); val a = num(goals.second); val ho = num(tries.first); val ao = num(tries.second)
+            if (h != null && a != null && ho != null && ao != null) out += StatItem(StatKeys.POWER_PLAY, h, a, "$h/$ho", "$a/$ao")
+        }
+        if (!add(StatKeys.FACEOFFS, "faceoffsWon")) add(StatKeys.FACEOFF_PCT, "faceoffPercent")
+        add(StatKeys.HITS, "hits"); add(StatKeys.BLOCKED, "blockedShots"); add(StatKeys.PIM, "penaltyMinutes")
+        add(StatKeys.TAKEAWAYS, "takeaways"); add(StatKeys.GIVEAWAYS, "giveaways")
+        return out
+    }
+
+    /**
+     * Buts de la LNH (« plays » avec scoringPlay) : période, temps écoulé, marqueur et passeurs. Les tirs de barrage ne sont
+     * pas des buts : écartés d'après la période (la 5e en saison régulière) ou les libellés « shootout ».
+     */
+    private fun nhlGoals(sum: org.json.JSONObject, homeId: String?, playoffs: Boolean): List<TimelineItem> {
+        val plays = sum.optJSONArray("plays") ?: return emptyList()
+        return (0 until plays.length()).mapNotNull { n ->
+            val p = plays.optJSONObject(n) ?: return@mapNotNull null
+            if (!p.optBoolean("scoringPlay")) return@mapNotNull null
+            val period = p.optJSONObject("period")
+            val number = period?.optInt("number") ?: 0
+            val words = listOf(period?.s("displayValue"), period?.s("type"), p.optJSONObject("type")?.s("text")).joinToString(" ")
+            val token = if (number > 0) HockeyClock.periodToken(number, playoffs) else null
+            if (token == "hk|so" || words.contains("shootout", true) || Regex("(?<![A-Za-z])SO(?![A-Za-z])").containsMatchIn(words)) return@mapNotNull null
+            val ppl = p.optJSONArray("participants")
+            val people = (0 until (ppl?.length() ?: 0)).mapNotNull { ppl!!.optJSONObject(it) }
+            fun names(type: String) = people.filter { it.optString("type") == type }.mapNotNull { it.optJSONObject("athlete")?.s("displayName") }
+            TimelineItem(
+                "goal", null, p.optJSONObject("team")?.opt("id")?.toString() == homeId, null,
+                names("scorer").firstOrNull(), names("assister").joinToString(", ").ifEmpty { null },
+                period = token, clock = p.optJSONObject("clock")?.s("displayValue", 8),
+            )
+        }.take(60)
+    }
+
+    /** Marque par période (linescores de l'en-tête), domicile et visiteur selon « homeAway ». */
+    private fun periodScores(comps: org.json.JSONArray, playoffs: Boolean): List<PeriodScore> {
+        fun lines(side: String): List<Int?> {
+            val c = (0 until comps.length()).map { comps.getJSONObject(it) }.firstOrNull { it.optString("homeAway") == side }
+            val a = c?.optJSONArray("linescores") ?: return emptyList()
+            return (0 until a.length()).map { num(a.optJSONObject(it)?.opt("displayValue")) }
+        }
+        val h = lines("home"); val a = lines("away")
+        if (h.size != a.size) return emptyList()
+        return h.indices.mapNotNull { i -> PeriodScore(HockeyClock.periodToken(i + 1, playoffs), h[i] ?: return@mapNotNull null, a[i] ?: return@mapNotNull null) }
+    }
+
+    // ── UFC : tout vient du tableau des scores (la route « summary » répond 404) ──
+
+    private fun array(o: org.json.JSONObject?, k: String): List<org.json.JSONObject> {
+        val a = o?.optJSONArray(k) ?: return emptyList()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+    }
+
+    /** Un événement UFC : ni domicile ni visiteur ; en direct tant que tous les combats ne sont pas finis. */
+    private fun ufcEvent(e: org.json.JSONObject): LeagueMatch? {
+        val id = if (e.isNull("id")) null else e.opt("id")?.toString()
+        val name = e.s("name", 120) ?: e.s("shortName", 120)
+        if (id.isNullOrBlank() || name == null) return null
+        val type = e.optJSONObject("status")?.optJSONObject("type")
+        val bouts = array(e, "competitions").map { it.optJSONObject("status")?.optJSONObject("type")?.optString("state").orEmpty() }
+        val state = when {
+            OFF.containsMatchIn(type?.optString("name").orEmpty()) -> MatchState.OFF
+            type?.optString("state") == "post" && type.optBoolean("completed", true) -> MatchState.POST
+            bouts.isNotEmpty() && bouts.all { it == "post" } -> MatchState.POST
+            bouts.any { it == "in" || it == "post" } || type?.optString("state") == "in" -> MatchState.LIVE
+            else -> MatchState.PRE
+        }
+        return LeagueMatch("es-ufc-$id", ms(e.s("date")), name, null, null, null, null, null, null, state, null, null)
+    }
+
+    fun ufcEvents(json: String?): List<LeagueMatch>? = runCatching {
+        val a = org.json.JSONObject(json ?: return null).optJSONArray("events") ?: return null
+        (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::ufcEvent) }
+    }.getOrNull()
+
+    /** Carte d'un événement UFC : ESPN range les préliminaires d'abord, donc ordre inversé (combat principal en premier). */
+    fun ufcSheet(json: String?, eventId: String): MatchSheet? = runCatching {
+        val e = array(org.json.JSONObject(json ?: return null), "events").firstOrNull { it.opt("id")?.toString() == eventId } ?: return null
+        val match = ufcEvent(e) ?: return null
+        val bouts = array(e, "competitions").asReversed().mapNotNull { c ->
+            val f = array(c, "competitors").sortedBy { it.optInt("order") }
+            val names = f.map { it.optJSONObject("athlete")?.s("displayName") }
+            val a = names.getOrNull(0) ?: return@mapNotNull null
+            val b = names.getOrNull(1) ?: return@mapNotNull null
+            val winner = f.take(2).indexOfFirst { it.optBoolean("winner") }.takeIf { it >= 0 }
+            Bout(a, b, c.optJSONObject("type")?.s("abbreviation", 40), winner)
+        }
+        MatchSheet(match, array(e, "venues").firstOrNull()?.s("fullName"), emptyList(), emptyList(), bouts = bouts)
+    }.getOrNull()
+
     /** Feuille de match (réponse de /summary) : score, temps forts (60 au plus), statistiques, stade. Null si illisible. */
     fun sheet(json: String?, league: String? = null): MatchSheet? = runCatching {
         val sum = org.json.JSONObject(json ?: return null)
         val header = sum.optJSONObject("header") ?: return null
         val hc = header.optJSONArray("competitions")?.optJSONObject(0) ?: return null
         val id = if (header.isNull("id")) null else header.opt("id")?.toString()
-        val match = event(id, hc.s("date"), hc.optJSONObject("status"), hc, league) ?: return null
+        val playoffs = playoffs(header)
+        val match = event(id, hc.s("date"), hc.optJSONObject("status"), hc, league, playoffs) ?: return null
         val comps = hc.getJSONArray("competitors")
         val homeId = (0 until comps.length()).map { comps.getJSONObject(it) }.first { it.optString("homeAway") == "home" }
             .optJSONObject("team")?.opt("id")?.toString()
@@ -234,7 +359,10 @@ object EspnParser {
         val th = tl.firstOrNull { it.optString("homeAway") == "home" }
         val ta = tl.firstOrNull { it.optString("homeAway") == "away" }
         val stats = mutableListOf<StatItem>()
-        if (th != null && ta != null) {
+        if (league == "nhl") {
+            timeline += nhlGoals(sum, homeId, playoffs)
+            if (th != null && ta != null) stats += nhlStats(th, ta)
+        } else if (th != null && ta != null) {
             fun v(t: org.json.JSONObject, label: String): Int? {
                 val a = t.optJSONArray("statistics") ?: return null
                 for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("label") == label) return num(o.opt("displayValue")) }
@@ -242,6 +370,10 @@ object EspnParser {
             }
             for ((label, k) in STATS) { val h = v(th, label); val a = v(ta, label); if (h != null && a != null) stats += StatItem(k, h, a) }
         }
-        MatchSheet(match, sum.optJSONObject("gameInfo")?.optJSONObject("venue")?.s("fullName"), timeline.sortedBy { it.minute ?: 0 }.take(60), stats)
+        // Les buts du hockey sont déjà dans l'ordre du match (l'horloge repart à chaque période).
+        MatchSheet(
+            match, sum.optJSONObject("gameInfo")?.optJSONObject("venue")?.s("fullName"), timeline.sortedBy { it.minute ?: 0 }.take(60), stats,
+            periods = if (league == "nhl") periodScores(comps, playoffs) else emptyList(),
+        )
     }.getOrNull()
 }

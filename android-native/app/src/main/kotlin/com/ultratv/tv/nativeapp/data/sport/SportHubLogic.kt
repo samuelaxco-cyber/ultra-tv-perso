@@ -59,7 +59,7 @@ object SportHubLogic {
     /** Clé de compétition du guide (SportMatching.competitionOf) pour chaque ligue du catalogue. */
     private val COMPETITION = mapOf(
         "ligue1" to "ligue1", "premier" to "epl", "liga" to "laliga", "seriea" to "seriea", "bundesliga" to "bundesliga",
-        "ucl" to "ucl", "botola" to "botola", "nba" to "nba", "nfl" to "nfl", "nhl" to "nhl", "f1" to "f1",
+        "ucl" to "ucl", "botola" to "botola", "nba" to "nba", "nfl" to "nfl", "nhl" to "nhl", "f1" to "f1", "ufc" to "ufc",
     )
 
     fun entryKey(e: SportEntry) = "${e.channel.id}-${e.prog.startMs}"
@@ -76,8 +76,13 @@ object SportHubLogic {
     /** Qualité d'une chaîne pour les puces : « 4K », « HD » (HD et FHD), « SD », ou vide si inconnue. */
     fun qualityOf(c: ChannelEntity): String = when (c.quality) { 4 -> "4K"; 3, 2 -> "HD"; 1 -> "SD"; else -> "" }
 
-    /** Minute de jeu « 67' » d'un match en direct, ou null si la source n'en donne pas. */
-    fun minuteOf(m: LeagueMatch): String? = m.progress?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.last().isDigit()) "$it'" else it }
+    /**
+     * Temps de jeu d'un match : « 67' » (football), code de [HockeyClock] (traduit à l'écran) ou texte de la source tel
+     * quel ; null si elle n'en donne pas. Seul un nombre seul (ou « 45+2 ») est une minute.
+     */
+    fun minuteOf(m: LeagueMatch): String? = m.progress?.trim()?.takeIf { it.isNotEmpty() }?.let { if (FOOTBALL_MINUTE.matches(it)) "$it'" else it }
+
+    private val FOOTBALL_MINUTE = Regex("\\d{1,3}'?(\\+\\d{1,2})?")
 
     private fun minuteFraction(m: LeagueMatch, kind: SportKind?): Float? {
         if (kind != SportKind.FOOTBALL) return null
@@ -91,16 +96,20 @@ object SportHubLogic {
     }
 
     /**
-     * Cartes « En direct ». Une ligue choisie : ses matchs en direct (avec score), reliés aux chaînes du guide. « Tout » :
-     * les directs du guide, enrichis du score et de la minute quand ils correspondent à un match de la ligue chargée.
+     * Cartes « En direct ». LNH, UFC ou « Tout » : les directs du guide, enrichis du match en direct correspondant (une
+     * seule carte par match, avec toutes ses chaînes), puis les matchs LNH / UFC en direct sans programme reconnu.
+     * Une autre ligue choisie : ses matchs en direct reliés aux chaînes du guide.
      */
     fun liveCards(
         leagueKey: String?, leagueName: String?, kind: SportKind?, matches: List<LeagueMatch>,
         guideLive: List<SportEntry>, entries: List<SportEntry>, alsoOn: Map<Pair<Long, Long>, List<SportEntry>>,
         nowMs: Long, liveByLeague: Map<String, List<LeagueMatch>> = emptyMap(), programmeLabel: (SportEntry) -> String,
     ): List<LiveCardModel> {
+        // LNH et UFC se comportent comme « Tout », réduit à cette ligue.
+        val focus = leagueKey?.takeIf { it in SportFocus.KEYS }
         val liveMatches = LeagueLogic.live(matches).distinctBy { it.id } // l'identifiant sert de clé de liste
-        if (leagueKey != null) {
+            .filter { focus == null || SportFocus.leagueOf(it) == focus }
+        if (leagueKey != null && focus == null) {
             return liveMatches.map { m ->
                 val ch = LeagueChannels.channelsFor(m, entries)
                 LiveCardModel(
@@ -116,21 +125,41 @@ object SportHubLogic {
             if (m.state != MatchState.LIVE) return
             for (e in LeagueChannels.channelsFor(m, entries)) byEntry.putIfAbsent(entryKey(e), m to name)
         }
-        for (m in liveMatches) attach(m, leagueName.orEmpty())
-        for ((k, list) in liveByLeague) { val n = LeagueCatalog.of(k)?.name.orEmpty(); for (m in list) attach(m, n) }
-        return guideLive.map { e ->
+        fun nameOf(m: LeagueMatch) = SportFocus.leagueOf(m)?.let { LeagueCatalog.of(it)?.name } ?: leagueName.orEmpty()
+        for (m in liveMatches) attach(m, nameOf(m))
+        for ((k, list) in liveByLeague) {
+            if (focus != null && k != focus) continue
+            val n = LeagueCatalog.of(k)?.name.orEmpty(); for (m in list) attach(m, n)
+        }
+        val shown = HashSet<String>()
+        val cards = guideLive.filter { focus == null || SportFocus.leagueOf(it) == focus }.mapNotNull { e ->
             val hit = byEntry[entryKey(e)]
             val m = hit?.first
-            val lgName = hit?.second.orEmpty()
+            if (m != null && !shown.add(m.id)) return@mapNotNull null // ses chaînes sont déjà sur la première carte
+            val league = m?.let(SportFocus::leagueOf) ?: SportFocus.leagueOf(e)
+            val lgName = hit?.second?.ifEmpty { null } ?: league?.let { LeagueCatalog.of(it)?.name }
             val line = matchLineOf(e.prog.title)
             val others = alsoOn[SportMatching.entryKey(e)].orEmpty()
-            val ch = SportMatching.orderChannels(listOf(e) + others)
+            val same = m?.let { LeagueChannels.channelsFor(it, entries) }.orEmpty()
+            val ch = SportMatching.orderChannels((listOf(e) + others + same).distinctBy { it.channel.id })
+            // UFC : un événement, pas deux équipes (ni « vs » ni score vides).
+            val ufc = league == SportFocus.UFC
             LiveCardModel(
-                "g${entryKey(e)}", lgName.ifEmpty { line.competition ?: programmeLabel(e) },
-                m?.let(::minuteOf), m?.home ?: line.home, m?.away ?: line.away, line.title, m?.homeScore, m?.awayScore, m, ch,
+                "g${entryKey(e)}", lgName ?: line.competition ?: programmeLabel(e),
+                m?.let(::minuteOf), if (ufc) null else m?.home ?: line.home, if (ufc) null else m?.away ?: line.away,
+                if (ufc) m?.name ?: e.prog.title else line.title, m?.homeScore, m?.awayScore, m, ch,
                 SportLogic.progress(e.prog.startMs, e.prog.endMs, nowMs),
             )
         }
+        // Matchs LNH / UFC en direct qu'aucun programme du guide n'a rattachés : ils restent ouvrables (feuille du match).
+        val alone = (liveMatches + liveByLeague.filterKeys { focus == null || it == focus }.values.flatten().filter { it.state == MatchState.LIVE })
+            .filter { SportFocus.leagueOf(it) != null && it.id !in shown }
+            .distinctBy { it.id }
+            .map { m ->
+                val ch = LeagueChannels.channelsFor(m, entries)
+                LiveCardModel("m${m.id}", nameOf(m), minuteOf(m), m.home, m.away, m.title, m.homeScore, m.awayScore, m, ch, progressOf(m, ch, null, nowMs))
+            }
+        return cards + alone
     }
 
     /**
@@ -144,7 +173,8 @@ object SportHubLogic {
         val comp = COMPETITION[leagueKey]
         return days.map { d ->
             SportDay(d.dayStartMs, d.entries.filter { e ->
-                entryKey(e) in covered || (comp != null && SportMatching.parse(e.prog.title).competition == comp)
+                entryKey(e) in covered || if (leagueKey in SportFocus.KEYS) SportFocus.leagueOf(e) == leagueKey
+                else comp != null && SportMatching.parse(e.prog.title).competition == comp
             })
         }.filter { it.entries.isNotEmpty() }
     }
@@ -157,12 +187,12 @@ object SportHubLogic {
     fun unlistedMatches(
         leagueKey: String?, matches: List<LeagueMatch>, entries: List<SportEntry>, shown: List<SportDay>, nowMs: Long, untilMs: Long,
     ): List<LeagueMatch> {
-        if (leagueKey == null) return emptyList()
         val shownKeys = HashSet<String>()
         for (d in shown) for (e in d.entries) shownKeys.add(entryKey(e))
         return matches.asSequence()
-            .filter { it.state == MatchState.PRE }
-            .filter { val t = it.startMs; t != null && t < untilMs && t > nowMs - UNSTARTED_GRACE_MS }
+            // « Tout » (null) : les matchs des deux ligues affichées. Un gala UFC, plus rare, est annoncé des semaines d'avance.
+            .filter { it.state == MatchState.PRE && (leagueKey != null || SportFocus.leagueOf(it) != null) }
+            .filter { val t = it.startMs; t != null && (t < untilMs || SportFocus.leagueOf(it) == SportFocus.UFC) && t > nowMs - UNSTARTED_GRACE_MS }
             .filter { m -> LeagueChannels.channelsFor(m, entries).none { entryKey(it) in shownKeys } }
             .distinctBy { it.id }
             .sortedBy { it.startMs }

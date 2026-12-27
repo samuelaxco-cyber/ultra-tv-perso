@@ -175,3 +175,5 @@ fr|live_u_qc
 fr|live_u_sport_fr
 fr|live_u_sport_en
 fr|live_u_france
+fr|sport_hk_final
+es|sport_hk_final

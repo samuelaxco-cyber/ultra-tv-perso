@@ -23,9 +23,13 @@ object LeagueCatalog {
         League("top14", "Top 14", SportKind.RUGBY),
         League("premrugby", "Premiership Rugby", SportKind.RUGBY),
         League("f1", "Formula 1", SportKind.MOTOR),
+        League("ufc", "UFC", SportKind.COMBAT),
     )
     private val byKey = all.associateBy { it.key }
     fun of(key: String): League? = byKey[key]
+
+    /** Ligues affichées par l'onglet Sport : LNH puis UFC. Les autres restent connues (équipe favorite déjà choisie). */
+    val shown: List<League> get() = SportFocus.KEYS.mapNotNull(::of)
 }
 
 /**
@@ -95,11 +99,36 @@ data class StandingRow(
     val win: Int?, val draw: Int?, val loss: Int?, val goalDiff: Int?, val points: Int?, val form: String?,
 )
 
-data class TimelineItem(val kind: String, val detail: String?, val home: Boolean, val minute: Int?, val player: String?, val assist: String?)
-data class StatItem(val label: String, val home: Int, val away: Int)
+/** [period] : code de [HockeyClock] ; [clock] : temps écoulé dans la période (hockey). [minute] : football. */
+data class TimelineItem(
+    val kind: String, val detail: String?, val home: Boolean, val minute: Int?, val player: String?, val assist: String?,
+    val period: String? = null, val clock: String? = null,
+)
+
+/** [label] : intitulé affiché tel quel, ou clé de [StatKeys] ; [homeText] / [awayText] : valeur affichée (« 1/3 »). */
+data class StatItem(val label: String, val home: Int, val away: Int, val homeText: String? = null, val awayText: String? = null)
+
+/** Clés des statistiques du hockey, traduites à l'écran. */
+object StatKeys {
+    const val SHOTS = "nhl.shots"
+    const val POWER_PLAY = "nhl.pp"
+    const val FACEOFFS = "nhl.faceoffs"
+    const val FACEOFF_PCT = "nhl.faceoffpct"
+    const val HITS = "nhl.hits"
+    const val BLOCKED = "nhl.blocked"
+    const val PIM = "nhl.pim"
+    const val TAKEAWAYS = "nhl.takeaways"
+    const val GIVEAWAYS = "nhl.giveaways"
+}
+
+data class PeriodScore(val period: String, val home: Int, val away: Int)
+
+/** Un combat d'un événement UFC ; [winner] : 0 ([first]), 1 ([second]), null tant qu'il n'est pas connu. */
+data class Bout(val first: String, val second: String, val weight: String?, val winner: Int?)
 
 data class MatchSheet(
     val match: LeagueMatch, val venue: String?, val timeline: List<TimelineItem>, val stats: List<StatItem>,
+    val periods: List<PeriodScore> = emptyList(), val bouts: List<Bout> = emptyList(),
 )
 
 /** Lecture des réponses du Worker (/api/sports/league et /api/sports/match). Rend null si le corps est illisible. */
@@ -189,14 +218,36 @@ object LeagueChannels {
 
     /** Programmes du guide qui diffusent [m] : mêmes deux équipes (alias et accents ignorés), horaire proche. Meilleure chaîne d'abord. */
     fun channelsFor(m: LeagueMatch, entries: List<SportEntry>): List<SportEntry> {
+        if (SportFocus.leagueOf(m) == SportFocus.UFC) return ufcChannels(m, entries)
         val h = m.home?.let { SportMatching.canonTeam(it) }?.takeIf { it.isNotEmpty() } ?: return emptyList()
         val a = m.away?.let { SportMatching.canonTeam(it) }?.takeIf { it.isNotEmpty() } ?: return emptyList()
         val start = m.startMs ?: return emptyList()
         // Horaire d'abord (comparaison d'entiers) : l'analyse du titre (expressions régulières) ne porte que sur
         // les quelques programmes proches. Analyser tout le guide pour chaque match figeait l'écran Sport (ANR).
+        // LNH : les deux équipes citées dans le titre suffisent aussi (« Canadiens de Montréal contre Boston… »).
+        val home = NhlTeams.find(m.home)?.takeIf { SportFocus.leagueOf(m) == SportFocus.NHL }
+        val away = NhlTeams.find(m.away)?.takeIf { home != null }
         val hits = entries.filter { e ->
             kotlin.math.abs(e.prog.startMs - start) <= TOLERANCE_MS &&
-                SportMatching.parse(e.prog.title).let { p -> p.isMatch && sameTeams(p.key, h, a) }
+                (SportMatching.parse(e.prog.title).let { p -> p.isMatch && sameTeams(p.key, h, a) } ||
+                    (home != null && away != null && SportFocus.leagueOf(e) == SportFocus.NHL && NhlTeams.norm(e.prog.title).let { t ->
+                        listOf(home, away).all { team -> NhlTeams.keysOf(team).let { it.nickIn(t) || it.fullIn(t) } }
+                    }))
+        }
+        return SportMatching.orderChannels(hits)
+    }
+
+    /** Durée d'une soirée UFC, préliminaires compris. */
+    private const val UFC_NIGHT_MS = 7L * 3_600_000L
+    /** Autour d'un événement UFC : ces programmes n'en sont pas la diffusion. */
+    private val UFC_AROUND = Regex(" (?:countdown|weigh|pesee|embedded|replay|reprise|rediffusion|classic|classique|highlights|preview|unleashed) ")
+
+    /** Programmes du guide qui parlent d'« UFC » (mot entier) pendant l'événement. */
+    private fun ufcChannels(m: LeagueMatch, entries: List<SportEntry>): List<SportEntry> {
+        val start = m.startMs ?: return emptyList()
+        val hits = entries.filter { e ->
+            e.prog.startMs < start + UFC_NIGHT_MS && e.prog.endMs > start + TOLERANCE_MS &&
+                SportFocus.leagueOf(e) == SportFocus.UFC && !UFC_AROUND.containsMatchIn(NhlTeams.norm(e.prog.title))
         }
         return SportMatching.orderChannels(hits)
     }

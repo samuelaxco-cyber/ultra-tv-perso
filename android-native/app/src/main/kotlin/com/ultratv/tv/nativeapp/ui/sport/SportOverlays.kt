@@ -40,7 +40,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ultratv.tv.nativeapp.data.db.ChannelEntity
+import com.ultratv.tv.nativeapp.data.sport.HockeyClock
 import com.ultratv.tv.nativeapp.data.sport.LeagueCatalog
+import com.ultratv.tv.nativeapp.data.sport.SportFocus
+import com.ultratv.tv.nativeapp.data.sport.TimelineItem
 import com.ultratv.tv.nativeapp.data.sport.LeagueMatch
 import com.ultratv.tv.nativeapp.data.sport.MatchSheet
 import com.ultratv.tv.nativeapp.data.sport.MatchState
@@ -65,8 +68,6 @@ import com.ultratv.tv.nativeapp.i18n.sportMatchRound
 import com.ultratv.tv.nativeapp.i18n.sportMatchStats
 import com.ultratv.tv.nativeapp.i18n.sportMatchWatch
 import com.ultratv.tv.nativeapp.i18n.sportPossibleChannels
-import com.ultratv.tv.nativeapp.i18n.sportMyLeagues
-import com.ultratv.tv.nativeapp.i18n.sportMyLeaguesHint
 import com.ultratv.tv.nativeapp.i18n.sportNoEvents
 import com.ultratv.tv.nativeapp.i18n.sportNoSpoilerHint
 import com.ultratv.tv.nativeapp.i18n.sportNoSpoilerLabel
@@ -139,12 +140,12 @@ internal fun MatchSheetScreen(
                 Text(D.sportBack, color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.spx, maxLines = 1,
                     modifier = Modifier.border(1.dp, Ux.Line, RoundedCornerShape(10.design)).padding(horizontal = 12.design, vertical = 4.design))
                 Text(
-                    listOfNotNull(league, m.round?.let { D.sportMatchRound(it) }, sheet?.venue, m.startMs?.takeIf { m.state != MatchState.LIVE }?.let { com.ultratv.tv.nativeapp.i18n.DisplayFormats.sportStart(locale, it) }).joinToString(" · "),
+                    listOfNotNull(league, m.round?.takeIf { SportFocus.leagueOf(m) == null }?.let { D.sportMatchRound(it) }, sheet?.venue, m.startMs?.takeIf { m.state != MatchState.LIVE }?.let { com.ultratv.tv.nativeapp.i18n.DisplayFormats.sportStart(locale, it) }).joinToString(" · "),
                     color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
                 if (m.state == MatchState.LIVE) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.design)) {
                     Box(Modifier.size(12.design).clip(CircleShape).background(Ux.Err))
-                    Text(listOfNotNull(D.sportLgLive, m.progress?.takeIf { show }?.let { "$it'" }).joinToString(" · "), color = Ux.Err, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 22.spx, maxLines = 1)
+                    Text(listOfNotNull(D.sportLgLive, SportHubLogic.minuteOf(m)?.takeIf { show }?.let { D.sportClock(it) }).joinToString(" · "), color = Ux.Err, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 22.spx, maxLines = 1)
                 }
             }
             // ── Score ──
@@ -158,6 +159,15 @@ internal fun MatchSheetScreen(
                 } else Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.design)) {
                     ProgrammePanel(D, programme, Modifier.weight(1f).fillMaxHeight())
                     WatchPanel(D, m, channels, suggestions, searching, onPlay, Modifier.weight(1f).fillMaxHeight())
+                }
+            } else if (SportFocus.leagueOf(m) == SportFocus.UFC) {
+                // UFC : la carte des combats (ni temps forts ni statistiques).
+                if (touch) {
+                    WatchPanel(D, m, channels, suggestions, searching, onPlay, Modifier.fillMaxWidth())
+                    FightCard(D, sheet, loading, show, Modifier.fillMaxWidth())
+                } else Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.design)) {
+                    FightCard(D, sheet, loading, show, Modifier.weight(1f).fillMaxHeight())
+                    WatchPanel(D, m, channels, suggestions, searching, onPlay, Modifier.width(560.design).fillMaxHeight())
                 }
             } else if (touch) {
                 Moments(D, m, sheet, loading, show, Modifier.fillMaxWidth())
@@ -178,8 +188,14 @@ internal fun MatchSheetScreen(
 private fun ScoreBanner(D: DesignStrings, m: LeagueMatch, show: Boolean, touch: Boolean, onReveal: () -> Unit) {
     val nameSp = if (touch) 26 else 46
     val crest = if (touch) 56 else 104
+    // Hockey terminé en prolongation ou en tirs de barrage : « Final / prol. » sous le score.
+    val after = m.progress?.takeIf { m.state == MatchState.POST && show && it.startsWith(HockeyClock.PREFIX) }
     val center: @Composable () -> Unit = {
         when {
+            m.hasScore && show && after != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${m.homeScore} – ${m.awayScore}", color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.ExtraBold, fontSize = (if (touch) 56 else 112).spx, letterSpacing = (-2).spx, maxLines = 1)
+                Text(D.sportClock(after), color = Ux.Text2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 22.spx, maxLines = 1)
+            }
             m.hasScore && show -> Text("${m.homeScore} – ${m.awayScore}", color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.ExtraBold, fontSize = (if (touch) 56 else 112).spx, letterSpacing = (-2).spx, maxLines = 1)
             SpoilerLogic.hasSpoiler(m) -> FocusSurface(
                 onClick = onReveal, shape = RoundedCornerShape(22.design), bg = Ux.Button, focusedBg = Ux.Cta, focusedScale = 1f, ringWidth = 5.design,
@@ -210,31 +226,93 @@ private fun ScoreBanner(D: DesignStrings, m: LeagueMatch, show: Boolean, touch: 
     }
 }
 
+/** Ligne que la télécommande peut atteindre (pour faire défiler la liste) ; OK ne fait rien. */
+@Composable
+private fun ReadRow(content: @Composable (Boolean) -> Unit) {
+    if (LocalTouch.current) content(false)
+    else FocusSurface(onClick = {}, shape = RoundedCornerShape(12.design), bg = Color.Transparent, focusedBg = Ux.Cta, focusedScale = 1f, ringWidth = 0.dp, modifier = Modifier.fillMaxWidth()) { f -> content(f) }
+}
+
 @Composable
 private fun Moments(D: DesignStrings, m: LeagueMatch, sheet: MatchSheet?, loading: Boolean, show: Boolean, modifier: Modifier) {
     Panel(D.sportMatchKeyMoments, modifier) {
         val items = sheet?.timeline.orEmpty().filter { it.kind != "sub" }.take(24)
+        val periods = sheet?.periods.orEmpty()
         when {
             !show -> Text(D.sportEventsHidden, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx, lineHeight = 33.spx)
             loading && items.isEmpty() -> Text(D.loading, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx)
-            items.isEmpty() -> Text(D.sportNoEvents, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx)
-            else -> LazyColumn(Modifier.fillMaxWidth().let { if (LocalTouch.current) it.height(420.design) else it }, verticalArrangement = Arrangement.spacedBy(0.design)) {
-                items(items) { t ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 12.design), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
-                        Text(t.minute?.let { "$it'" }.orEmpty(), color = Ux.Text2, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 22.spx, maxLines = 1, modifier = Modifier.width(56.design))
-                        val dot = when (t.kind) { "goal" -> Ux.Accent; "card" -> if ((t.detail ?: "").contains("red", true)) Ux.Err else GOLD; else -> Ux.Text2 }
-                        Box(Modifier.size(14.design).clip(if (t.kind == "goal") CircleShape else RoundedCornerShape(3.design)).background(dot))
-                        Column(Modifier.weight(1f)) {
-                            Text(listOfNotNull(t.player, t.assist?.let { "($it)" }).joinToString(" ").ifEmpty { t.kind.uppercase() }, color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (t.home) m.home.orEmpty() else m.away.orEmpty(), color = Ux.Text2, fontFamily = Manrope, fontSize = 18.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            items.isEmpty() && periods.isEmpty() -> Text(D.sportNoEvents, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx)
+            else -> {
+                // Marque par période, domicile d'abord comme au bandeau.
+                if (periods.isNotEmpty()) Text(
+                    D.sportByPeriod + " : " + periods.joinToString("  ·  ") { "${D.sportClock(it.period)} ${it.home}–${it.away}" },
+                    color = Ux.Text2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 19.spx, lineHeight = 27.spx, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                val row: @Composable (TimelineItem) -> Unit = { t ->
+                    ReadRow { f ->
+                        val c1 = if (f) Ux.TextOnLight else Ux.Text
+                        val c2 = if (f) Ux.OnFocus2 else Ux.Text2
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 6.design, vertical = 12.design), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
+                            val hockey = t.period != null
+                            if (hockey) Column(Modifier.width(76.design)) {
+                                Text(D.sportClock(t.period!!), color = c2, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 18.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t.clock.orEmpty(), color = c1, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 20.spx, maxLines = 1)
+                            } else Text(t.minute?.let { "$it'" }.orEmpty(), color = c2, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 22.spx, maxLines = 1, modifier = Modifier.width(56.design))
+                            val dot = when (t.kind) { "goal" -> Ux.Accent; "card" -> if ((t.detail ?: "").contains("red", true)) Ux.Err else GOLD; else -> Ux.Text2 }
+                            Box(Modifier.size(14.design).clip(if (t.kind == "goal") CircleShape else RoundedCornerShape(3.design)).background(dot))
+                            Column(Modifier.weight(1f)) {
+                                val who = if (hockey) t.player else listOfNotNull(t.player, t.assist?.let { "($it)" }).joinToString(" ")
+                                Text(who?.ifEmpty { null } ?: t.kind.uppercase(), color = c1, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (hockey && t.assist != null) Text(t.assist, color = c2, fontFamily = Manrope, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(if (t.home) m.home.orEmpty() else m.away.orEmpty(), color = c2, fontFamily = Manrope, fontSize = 18.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Ux.Line.copy(alpha = 0.6f)))
                 }
+                // Téléphone : la page défile déjà, pas de liste imbriquée.
+                if (LocalTouch.current) Column { for (t in items) row(t) }
+                else LazyColumn(Modifier.fillMaxWidth().focusRestorerGroup()) { items(items) { t -> row(t) } }
             }
         }
     }
 }
+
+/** UFC : les combats de la soirée, le principal en premier, catégorie et vainqueur s'il est connu. */
+@Composable
+private fun FightCard(D: DesignStrings, sheet: MatchSheet?, loading: Boolean, show: Boolean, modifier: Modifier) {
+    Panel(D.sportFightCard, modifier) {
+        val bouts = sheet?.bouts.orEmpty()
+        when {
+            loading && bouts.isEmpty() -> Text(D.loading, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx)
+            bouts.isEmpty() -> Text(D.sportNoEvents, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx)
+            else -> {
+                val row: @Composable (Int) -> Unit = { i ->
+                    val b = bouts[i]
+                    ReadRow { f ->
+                        val c1 = if (f) Ux.TextOnLight else Ux.Text
+                        val c2 = if (f) Ux.OnFocus2 else Ux.Text2
+                        val win = b.winner?.takeIf { show }
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 6.design, vertical = 12.design), verticalArrangement = Arrangement.spacedBy(2.design)) {
+                            val head = listOfNotNull(D.sportFightMain.takeIf { i == 0 }, b.weight).joinToString(" · ")
+                            if (head.isNotEmpty()) Text(head, color = c2, fontFamily = Manrope, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            for ((n, name) in listOf(b.first, b.second).withIndex()) Text(
+                                if (win == n) "✓ $name" else name, color = if (win == n && !f) Ux.AccentInk else c1, fontFamily = Manrope,
+                                fontWeight = if (win == n) FontWeight.ExtraBold else FontWeight.Bold, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Ux.Line.copy(alpha = 0.6f)))
+                }
+                if (LocalTouch.current) Column { for (i in bouts.indices) row(i) }
+                else LazyColumn(Modifier.fillMaxWidth().focusRestorerGroup()) { items(bouts.size) { i -> row(i) } }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.focusRestorerGroup(): Modifier = this.focusRestorer().focusGroup()
 
 @Composable
 private fun StatsPanel(D: DesignStrings, sheet: MatchSheet?, loading: Boolean, show: Boolean, modifier: Modifier) {
@@ -244,14 +322,14 @@ private fun StatsPanel(D: DesignStrings, sheet: MatchSheet?, loading: Boolean, s
             !show -> Text(D.sportEventsHidden, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx, lineHeight = 33.spx)
             loading && stats.isEmpty() -> Text(D.loading, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx)
             stats.isEmpty() -> Text(D.sportNoEvents, color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx)
-            else -> Column(verticalArrangement = Arrangement.spacedBy(22.design)) {
+            else -> Column(verticalArrangement = Arrangement.spacedBy((if (stats.size > 6) 12 else 22).design)) {
                 for (s in stats) {
                     val pa = SportHubLogic.sharePercent(s.home, s.away)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.design)) {
+                    Column(verticalArrangement = Arrangement.spacedBy((if (stats.size > 6) 6 else 10).design)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(s.home.toString(), color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 21.spx, maxLines = 1)
-                            Text(s.label, color = Ux.Text2, fontFamily = Manrope, fontSize = 21.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(horizontal = 10.design))
-                            Text(s.away.toString(), color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 21.spx, maxLines = 1)
+                            Text(s.homeText ?: s.home.toString(), color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 21.spx, maxLines = 1)
+                            Text(D.sportStatLabel(s.label), color = Ux.Text2, fontFamily = Manrope, fontSize = 21.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(horizontal = 10.design))
+                            Text(s.awayText ?: s.away.toString(), color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 21.spx, maxLines = 1)
                         }
                         Row(Modifier.fillMaxWidth().height(10.design), horizontalArrangement = Arrangement.spacedBy(6.design)) {
                             Box(Modifier.weight(pa.coerceAtLeast(1).toFloat()).fillMaxHeight().clip(RoundedCornerShape(50)).background(Ux.Accent))
@@ -318,41 +396,28 @@ private fun ChannelButton(c: ChannelEntity, onClick: () -> Unit) {
     }
 }
 
-// ───────────────────────── classement complet + « Mes ligues » ─────────────────────────
+// ───────────────────────── classement complet ─────────────────────────
 
-/** Actions du classement complet et de « Mes ligues » (le ViewModel en production, des espions en test). */
-internal class LeagueActions(
-    val revealTable: (String) -> Unit, val setHidden: (String, Boolean) -> Unit, val move: (String, Int) -> Unit, val setNoSpoiler: (Boolean) -> Unit,
-) {
+/** Actions du classement complet (le ViewModel en production, des espions en test). */
+internal class LeagueActions(val revealTable: (String) -> Unit) {
     companion object {
-        fun of(vm: LeaguesViewModel) = LeagueActions(vm::revealTable, vm::setHidden, vm::move, vm::setNoSpoiler)
+        fun of(vm: LeaguesViewModel) = LeagueActions(vm::revealTable)
     }
 }
 
-private const val HANDLE = "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"
-
 /**
- * Classement complet (maquette Standings.dc.html) : J, G, N, P, +/−, forme sur 5 matchs, points, zones (Ligue des champions,
- * Europa, relégation) avec légende ; à droite « Mes ligues » (↑ ↓ déplacer, OK afficher / masquer) et mode sans spoiler.
- * [customize] : ouvert depuis la pastille « Mes ligues » (le focus part dans le panneau).
+ * Classement complet (maquette Standings.dc.html) : J, G, N, P, +/−, forme sur 5 matchs, points, zones avec légende. LNH :
+ * une section par conférence, colonnes G, P, DP (défaites en prolongation). Le mode sans spoiler se règle à l'accueil Sport.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun StandingsScreen(D: DesignStrings, lg: LeaguesState, vm: LeagueActions, customize: Boolean, onClose: () -> Unit) {
+internal fun StandingsScreen(D: DesignStrings, lg: LeaguesState, vm: LeagueActions, onClose: () -> Unit) {
     val touch = LocalTouch.current
     val key = lg.selected
     val league = key?.let { LeagueCatalog.of(it) }
-    val focusMine = remember { FocusRequester() }
-    LaunchedEffect(customize) { if (customize) runCatching { focusMine.requestFocus() } }
     ModalFocusScope(onBack = onClose, modifier = Modifier.background(Ux.Bg)) {
         val pad = if (touch) 16.dp else 72.design
-        val table: @Composable (Modifier) -> Unit = { mod -> TablePane(D, lg, vm, key, league?.name, mod) }
-        val mine: @Composable (Modifier) -> Unit = { mod -> MyLeagues(D, lg, vm, focusMine, mod) }
-        if (touch) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad), verticalArrangement = Arrangement.spacedBy(20.design)) {
-            mine(Modifier.fillMaxWidth()); table(Modifier.fillMaxWidth())
-        } else Row(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 44.design), horizontalArrangement = Arrangement.spacedBy(36.design)) {
-            table(Modifier.weight(1f).fillMaxHeight()); mine(Modifier.width(560.design).fillMaxHeight())
-        }
+        if (touch) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad)) { TablePane(D, lg, vm, key, league?.name, Modifier.fillMaxWidth()) }
+        else Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 44.design)) { TablePane(D, lg, vm, key, league?.name, Modifier.fillMaxWidth().weight(1f)) }
     }
 }
 
@@ -365,7 +430,7 @@ private fun TablePane(D: DesignStrings, lg: LeaguesState, vm: LeagueActions, key
             Text(D.sportLgTable, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.ExtraBold, fontSize = (if (touch) 32 else 48).spx, maxLines = 1)
             if (leagueName != null) Text(leagueName, color = Ux.TextOnLight, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 21.spx, maxLines = 1,
                 modifier = Modifier.border(4.design, Ux.Accent, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(Ux.Cta).padding(horizontal = 24.design, vertical = 12.design))
-            val round = lg.table?.let { SportHubLogic.roundOf(it) }
+            val round = lg.table?.takeIf { key != SportFocus.NHL }?.let { SportHubLogic.roundOf(it) }
             if (round != null) Text(D.sportMatchRound(round), color = Ux.Text2, fontFamily = Manrope, fontSize = 21.spx, maxLines = 1)
         }
         val rows = lg.table
@@ -380,10 +445,20 @@ private fun TablePane(D: DesignStrings, lg: LeaguesState, vm: LeagueActions, key
             else -> {
                 val grouped = rows.any { it.group != null }
                 Column(Modifier.then(if (touch) Modifier else Modifier.weight(1f)).clip(RoundedCornerShape(28.design)).background(Ux.Card).padding(horizontal = 24.design, vertical = 14.design)) {
-                    TableHead(D, touch)
-                    if (touch) Column { for (r in rows) FullRow(r, StandingZones.of(key, r.rank, rows.size, grouped), touch) }
+                    val hockey = key == SportFocus.NHL
+                    TableHead(D, touch, hockey)
+                    val conferences = if (hockey && grouped) rows.groupBy { it.group } else emptyMap()
+                    if (conferences.isNotEmpty()) {
+                        if (touch) Column { for ((g, teams) in conferences) { ConferenceHead(D, g.orEmpty()); for (r in teams) FullRow(r, Zone.NONE, touch, hockey) } }
+                        else LazyColumn(Modifier.fillMaxSize().focusRestorer().focusGroup()) {
+                            for ((g, teams) in conferences) {
+                                item(key = "conf-$g") { ConferenceHead(D, g.orEmpty()) }
+                                uniqueItems(teams, key = { "${it.group}-${it.rank}-${it.team}" }) { r -> FullRow(r, Zone.NONE, touch, hockey) }
+                            }
+                        }
+                    } else if (touch) Column { for (r in rows) FullRow(r, StandingZones.of(key, r.rank, rows.size, grouped), touch, hockey) }
                     else LazyColumn(Modifier.fillMaxSize().focusRestorer().focusGroup()) {
-                        uniqueItems(rows, key = { "${it.group}-${it.rank}-${it.team}" }) { r -> FullRow(r, StandingZones.of(key, r.rank, rows.size, grouped), touch) }
+                        uniqueItems(rows, key = { "${it.group}-${it.rank}-${it.team}" }) { r -> FullRow(r, StandingZones.of(key, r.rank, rows.size, grouped), touch, hockey) }
                     }
                 }
                 if (StandingZones.hasZones(key)) Row(horizontalArrangement = Arrangement.spacedBy(28.design)) {
@@ -404,14 +479,22 @@ private fun Legend(c: Color, text: String) {
 }
 
 @Composable
-private fun TableHead(D: DesignStrings, touch: Boolean) {
+private fun ConferenceHead(D: DesignStrings, group: String) {
+    Text(D.sportConference(group), color = Ux.Accent, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.spx, maxLines = 1, modifier = Modifier.padding(horizontal = 8.design, vertical = 12.design))
+}
+
+@Composable
+private fun TableHead(D: DesignStrings, touch: Boolean, hockey: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.design, vertical = 12.design), verticalAlignment = Alignment.CenterVertically) {
         Head("#", Modifier.width(56.design), TextAlign.Start)
         Head(D.sportTblTeam, Modifier.weight(1f), TextAlign.Start)
         Head(D.sportTblPlayed, Modifier.width(70.design))
-        if (!touch) { Head(D.sportTblW, Modifier.width(70.design)); Head(D.sportTblD, Modifier.width(70.design)); Head(D.sportTblL, Modifier.width(70.design)) }
+        if (!touch) {
+            val (second, third) = if (hockey) D.sportTblL to D.sportTblOtl else D.sportTblD to D.sportTblL
+            Head(D.sportTblW, Modifier.width(70.design)); Head(second, Modifier.width(70.design)); Head(third, Modifier.width(70.design))
+        }
         Head(D.sportTblGd, Modifier.width(90.design))
-        if (!touch) Head(D.sportTblForm, Modifier.width(200.design), TextAlign.Center)
+        if (!touch && !hockey) Head(D.sportTblForm, Modifier.width(200.design), TextAlign.Center)
         Head(D.sportTblPts, Modifier.width(80.design))
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(Ux.Line))
@@ -419,7 +502,7 @@ private fun TableHead(D: DesignStrings, touch: Boolean) {
 
 /** Ligne du classement complet : focalisable (pour défiler à la télécommande), liseré de zone à gauche. */
 @Composable
-private fun FullRow(r: StandingRow, zone: Zone, touch: Boolean) {
+private fun FullRow(r: StandingRow, zone: Zone, touch: Boolean, hockey: Boolean = false) {
     FocusSurface(onClick = {}, shape = RoundedCornerShape(12.design), bg = Color.Transparent, focusedBg = Ux.Cta, focusedScale = 1f, ringWidth = 0.dp, modifier = Modifier.fillMaxWidth()) { f ->
         val c1 = if (f) Ux.TextOnLight else Ux.Text
         val c2 = if (f) Ux.OnFocus2 else Ux.Text2
@@ -432,9 +515,9 @@ private fun FullRow(r: StandingRow, zone: Zone, touch: Boolean) {
                     Text(r.team, color = c1, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 21.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Num(r.played, c2, 70)
-                if (!touch) { Num(r.win, c2, 70); Num(r.draw, c2, 70); Num(r.loss, c2, 70) }
+                if (!touch) { Num(r.win, c2, 70); Num(if (hockey) r.loss else r.draw, c2, 70); Num(if (hockey) r.draw else r.loss, c2, 70) }
                 Text(gdText(r.goalDiff), color = c1, fontFamily = Manrope, fontSize = 21.spx, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(90.design))
-                if (!touch) Box(Modifier.width(200.design), contentAlignment = Alignment.Center) { FormBadges(r.form) }
+                if (!touch && !hockey) Box(Modifier.width(200.design), contentAlignment = Alignment.Center) { FormBadges(r.form) }
                 Text(r.points?.toString().orEmpty(), color = c1, fontFamily = Sora, fontWeight = FontWeight.ExtraBold, fontSize = 21.spx, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(80.design))
             }
         }
@@ -444,43 +527,3 @@ private fun FullRow(r: StandingRow, zone: Zone, touch: Boolean) {
 @Composable
 private fun Num(v: Int?, color: Color, w: Int) =
     Text(v?.toString().orEmpty(), color = color, fontFamily = Manrope, fontSize = 21.spx, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(w.design))
-
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-private fun MyLeagues(D: DesignStrings, lg: LeaguesState, vm: LeagueActions, firstFocus: FocusRequester, modifier: Modifier) {
-    val touch = LocalTouch.current
-    Column(modifier.clip(RoundedCornerShape(28.design)).background(Ux.Card).padding(30.design), verticalArrangement = Arrangement.spacedBy(18.design)) {
-        Text(D.sportMyLeagues, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 30.spx, maxLines = 1)
-        Text(D.sportMyLeaguesHint, color = Ux.Text2, fontFamily = Manrope, fontSize = 19.spx, lineHeight = 27.spx)
-        val all = lg.prefs.everything()
-        val rowsMod = if (touch) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth()
-        val list: @Composable (androidx.compose.foundation.lazy.LazyItemScope.(com.ultratv.tv.nativeapp.data.sport.League, Int) -> Unit) = { l, i -> LeagueRow(D, l, i == 0, lg.prefs.isHidden(l.key), vm, if (i == 0) firstFocus else null) }
-        if (touch) Column(rowsMod, verticalArrangement = Arrangement.spacedBy(10.design)) { all.forEachIndexed { i, l -> LeagueRow(D, l, i == 0, lg.prefs.isHidden(l.key), vm, if (i == 0) firstFocus else null) } }
-        else LazyColumn(rowsMod.focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(10.design)) {
-            items(all.size, key = { all[it].key }) { i -> list(all[i], i) }
-        }
-        SwitchPrefRow(D.sportNoSpoilerLabel, lg.noSpoiler, hint = D.sportNoSpoilerHint) { vm.setNoSpoiler(it) }
-    }
-}
-
-@Composable
-private fun LeagueRow(D: DesignStrings, l: com.ultratv.tv.nativeapp.data.sport.League, first: Boolean, hidden: Boolean, vm: LeagueActions, requester: FocusRequester?) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.design)) {
-        FocusSurface(
-            onClick = { vm.setHidden(l.key, !hidden) }, shape = RoundedCornerShape(16.design), bg = Ux.SurfaceDeep, focusedBg = Ux.Cta, focusedScale = 1f, ringWidth = 4.design,
-            modifier = Modifier.weight(1f).let { if (requester != null) it.focusRequester(requester) else it },
-        ) { f ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.design, vertical = 14.design), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
-                val ink = if (f) Ux.TextOnLight else if (hidden) Ux.Muted else Ux.Text
-                DIcon(HANDLE, 22.design, ink, strokeWidth = 2f)
-                Text(l.name, color = ink, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(
-                    if (hidden) D.sportHidden else D.sportShown, color = if (f) INK else if (hidden) Ux.Muted else Ux.AccentInk, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 16.spx, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (f) Color(0xFFD5DCE8) else Ux.Button).padding(horizontal = 12.design, vertical = 4.design),
-                )
-            }
-        }
-        SportPill("↑", { vm.move(l.key, -1) })
-        SportPill("↓", { vm.move(l.key, 1) })
-    }
-}

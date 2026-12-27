@@ -411,7 +411,7 @@ class GoogleTvSync @Inject constructor(
     /** Matchs en cours (rubrique Sport) sur des chaînes que l'accueil peut montrer : une tuile par chaîne. */
     private suspend fun sportPrograms(pid: Long, g: com.ultratv.tv.nativeapp.ui.home.HomeGuard): List<TvProgramItem> {
         val now = System.currentTimeMillis()
-        val live = com.ultratv.tv.nativeapp.data.sport.SportLogic.liveNow(sportRepo.get().load(pid, now).entries, now)
+        val live = com.ultratv.tv.nativeapp.data.sport.SportLogic.liveNow(com.ultratv.tv.nativeapp.data.sport.SportFocus.filter(sportRepo.get().load(pid, now).entries), now)
         return live.filter { g.allowsChannel(it.channel) }.distinctBy { it.channel.providerId to it.channel.remoteId }.take(TvChannelPlan.MAX).map { e ->
             val title = e.prog.title.takeIf { it.isNotBlank() } ?: e.channel.title
             TvChannelPlan.channelProgram("SPORT", e.channel, bannerUri(), title = title, description = e.channel.title)

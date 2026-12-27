@@ -132,7 +132,7 @@ internal fun MyTeamCard(
                         Text(s.team.name, color = ink(f), fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 26.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val row = s.standing
                         val rank = if (row?.rank != null && s.groupSize != null) D.sportMyTeamRank(row.rank, s.groupSize) else null
-                        Text(listOfNotNull(league?.name, rank, row?.group).joinToString(" · "), color = ink2(f), fontFamily = Manrope, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(league?.name, rank, row?.group?.let { D.sportConference(it) }).joinToString(" · "), color = ink2(f), fontFamily = Manrope, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val record = row?.let { MyTeamLogic.record(it, league?.kind) }
                         if (!noSpoiler && (record != null || row?.points != null)) Text(
                             listOfNotNull(record?.let { D.sportMyTeamRecord(it) }, row?.points?.let { D.sportMyTeamPoints(it) }).joinToString(" · "),
@@ -154,7 +154,7 @@ internal fun MyTeamCard(
                         val where = if (MyTeamLogic.isHome(current, s.team.name)) D.sportMyTeamHome else D.sportMyTeamAway
                         val whenText = if (live != null) {
                             val score = MyTeamLogic.scoreFor(live, s.team.name)
-                            listOfNotNull(if (noSpoiler) D.sportMyTeamHidden else score?.let { "${it.first} – ${it.second}" }, live.progress).joinToString(" · ")
+                            listOfNotNull(if (noSpoiler) D.sportMyTeamHidden else score?.let { "${it.first} – ${it.second}" }, live.progress?.let { D.sportClock(it) }).joinToString(" · ")
                         } else current.startMs?.let { "${shortDay(D, SportLogic.dayStart(it), nowMs, locale)} ${EpgClock.hm(it)}" }.orEmpty()
                         Text(listOf(whenText, where).filter { it.isNotEmpty() }.joinToString(" · "), color = ink(f), fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 20.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (channels.isEmpty()) Text(D.sportMatchNoChannel, color = ink2(f), fontFamily = Manrope, fontSize = 16.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)

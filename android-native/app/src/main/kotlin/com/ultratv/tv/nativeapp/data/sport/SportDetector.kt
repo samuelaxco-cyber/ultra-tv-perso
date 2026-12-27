@@ -63,7 +63,7 @@ object SportDetector {
     // ── Disciplines ──
     private val DISCIPLINES = Words(
         words = listOf(
-            "football", "foot", "soccer", "futbol", "fussball", "calcio", "basket", "nba", "nfl", "nhl", "mlb", "tennis", "tenis",
+            "football", "foot", "soccer", "futbol", "fussball", "calcio", "basket", "nba", "nfl", "nhl", "lnh", "mlb", "tennis", "tenis",
             "rugby", "f1", "motogp", "boxe", "boxing", "boxeo", "ufc", "mma", "cycling", "volley", "golf", "cricket", "baseball",
             "hockey", "nascar", "wta", "atp", "motocross", "snooker", "darts", "mecz", "meczu", "mecze", "pilka", "ekstraklasa",
             "koszykowka", "siatkowka", "zuzel", "baloncesto", "ciclismo", "balonmano", "automovilismo", "motociclismo", "automobilisme",
@@ -192,7 +192,7 @@ object SportDetector {
     /** Motifs LIKE (ASCII insensible à la casse) pour PRÉ-FILTRER les titres en SQL : le filtre exact reste [isSportProgramme]. */
     val TITLE_LIKE: List<String> = listOf(
         "%sport%", "%football%", "%soccer%", "% vs %", "% vs. %", "live :%", "live:%", "direct :%", "direct:%", "%ligue 1%", "%league%",
-        "%liga%", "%bundesliga%", "%serie a%", "%nba%", "%nfl%", "%nhl%", "%ufc%", "%mma%", "%tennis%", "%tenis%", "%rugby%", "%basket%",
+        "%liga%", "%bundesliga%", "%serie a%", "%nba%", "%nfl%", "%nhl%", "%lnh%", "%ufc%", "%mma%", "%tennis%", "%tenis%", "%rugby%", "%basket%",
         "%handball%", "%cyclisme%", "%formul%", "%motogp%", "%boxe%", "%boxing%", "%f_tbol%", "%mecz%", "%coupe du monde%", "%grand prix%",
         "%botola%", "%derby%", "%كرة%", "%مباراة%", "%دوري%", "%رياض%",
     )
