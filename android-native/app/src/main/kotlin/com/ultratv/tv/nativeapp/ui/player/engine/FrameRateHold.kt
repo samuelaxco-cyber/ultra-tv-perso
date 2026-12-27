@@ -23,12 +23,13 @@ class FrameRateHold(private val nowMs: () -> Long) {
     private enum class Step { OFF, ARMED, MEASURING, SWITCHING }
     private var step = Step.OFF
     private var untilMs = 0L
+    private var soundUntilMs = Long.MIN_VALUE
     /** Numéro du flux en cours : une mesure du flux précédent est ignorée. */
     var generation = 0; @Synchronized get
         private set
 
     /** Nouveau flux ; [enabled] : film sur une télé, avec l'option « fréquence automatique ». */
-    @Synchronized fun arm(enabled: Boolean) { generation++; step = if (enabled) Step.ARMED else Step.OFF }
+    @Synchronized fun arm(enabled: Boolean) { generation++; soundUntilMs = Long.MIN_VALUE; step = if (enabled) Step.ARMED else Step.OFF }
 
     /** Une piste vidéo mesurable existe. Sans elle (HLS…), rien n'est retenu. */
     @Synchronized fun measuring(gen: Int) { if (gen == generation && step == Step.ARMED) { step = Step.MEASURING; untilMs = 0L } }
@@ -36,7 +37,7 @@ class FrameRateHold(private val nowMs: () -> Long) {
     /** Cadence évaluée : bascule demandée ([switched]) ou inutile. Sans effet si le film est déjà parti. */
     @Synchronized fun decided(gen: Int, switched: Boolean) {
         if (gen != generation || step != Step.MEASURING) return
-        if (switched) { step = Step.SWITCHING; untilMs = nowMs() + SETTLE_MS } else step = Step.OFF
+        if (switched) { step = Step.SWITCHING; untilMs = nowMs() + SETTLE_MS; soundUntilMs = untilMs } else step = Step.OFF
     }
 
     /** Le lecteur est prêt à partir : faut-il encore attendre ? La mesure n'a droit qu'à [MEASURE_MS] de plus que le chargement. */
@@ -56,6 +57,13 @@ class FrameRateHold(private val nowMs: () -> Long) {
 
     /** Retenue possible : la première image, déjà décodée, ne doit pas encore retirer l'écran de chargement. */
     @Synchronized fun active(): Boolean = step == Step.MEASURING || step == Step.SWITCHING
+
+    /**
+     * La sortie audio doit-elle rester fermée ? Le lecteur la remplit AVANT le départ ; la bascule coupe la prise HDMI, donc
+     * la sortie, et le son déjà écrit peut être perdu sans que l'horloge le sache : film décalé jusqu'à la fin, ou pas, selon
+     * l'instant (27 déc. 2026). Vaut jusqu'au retour de la télé, même si le lecteur est parti plus tôt (réserve pleine).
+     */
+    @Synchronized fun soundWaits(): Boolean = active() || nowMs() < soundUntilMs
 
     companion object {
         const val MEASURE_MS = 1_500L

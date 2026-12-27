@@ -220,6 +220,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             }
         }
         renderers.voice.level = config.voiceBoost
+        renderers.soundWaits = rateHold::soundWaits
         renderers.delayUs = if (tunneled) 0L else com.ultratv.tv.nativeapp.data.player.AudioDelay.clamp(config.audioDelayMs, config.isLive) * 1_000L
         // Débit initial : ExoPlayer démarre à ~1-2 Mb/s sans mesure (donc la variante la plus basse, 240p-360p) ; voir [TrackPolicy].
         val bandwidth = androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(ctx)
@@ -716,8 +717,25 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         if (lp.preferredDisplayModeId == id) return false
         lp.preferredDisplayModeId = id; act.window.attributes = lp; DisplayModeGate.noteSwitch()
         com.ultratv.tv.nativeapp.RemoteLog.warn("play", "display mode switch fps=$fps from=${cur.refreshRate} to=${display.supportedModes.firstOrNull { it.modeId == id }?.refreshRate} started=${player.playbackState == Player.STATE_READY}")
+        // Bascule en pleine lecture (départ non retenu) : sortie audio rouverte une fois la télé revenue.
+        if (!rateHold.active()) mainHandler.postDelayed({ reopenSound("switch") }, FrameRateHold.SETTLE_MS)
         return true
     }
+
+    /** La prise HDMI vient d'être coupée puis rendue : le son repart d'une sortie neuve, calé sur l'image. */
+    private fun reopenSound(why: String) {
+        if (released || config.isLive || renderers.sink?.reopen() != true) return
+        com.ultratv.tv.nativeapp.RemoteLog.warn("play", "audio output reopened why=$why sinceSwitch=${System.currentTimeMillis() - DisplayModeGate.lastSwitchMs} pos=${player.currentPosition}")
+    }
+
+    /** Télé plus lente que prévu : sa sortie audio revient alors que le film joue déjà. */
+    private val hdmiBack = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) {
+            if (DisplayModeGate.settling() && added.any { it.isSink && it.type in HDMI_TYPES }) reopenSound("hdmi")
+        }
+    }
+    private val audioManager = if (television && !config.isLive) ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager else null
+    init { audioManager?.registerAudioDeviceCallback(hdmiBack, mainHandler) }
 
     @Volatile private var released = false
 
@@ -743,6 +761,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         if (released) return
         released = true
         DisplayModeGate.removeListener(gateListener)
+        runCatching { audioManager?.unregisterAudioDeviceCallback(hdmiBack) }
         mainHandler.removeCallbacksAndMessages(null)
         runCatching { player.removeListener(listener) }
         runCatching { player.release() }
@@ -753,6 +772,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     private companion object {
         /** Attente maximale de la destruction des décodeurs sur le fil principal (le reste se termine en arrière-plan). */
         const val RELEASE_WAIT_MS = 50L
+        val HDMI_TYPES = setOf(android.media.AudioDeviceInfo.TYPE_HDMI, android.media.AudioDeviceInfo.TYPE_HDMI_ARC, android.media.AudioDeviceInfo.TYPE_HDMI_EARC)
     }
 }
 
@@ -776,6 +796,8 @@ private class AudioOnlyFfmpegRenderersFactory(ctx: android.content.Context) : De
     val voice = VoiceBoostProcessor()
     /** Décalage du son lu par la sortie sur le fil de lecture. */
     @Volatile var delayUs = 0L
+    /** Télé en train de changer de fréquence : la sortie audio reste fermée (voir [FrameRateHold.soundWaits]). */
+    var soundWaits: () -> Boolean = { false }
     var sink: JumpTolerantAudioSink? = null
         private set
 
@@ -790,6 +812,7 @@ private class AudioOnlyFfmpegRenderersFactory(ctx: android.content.Context) : De
                 .build(),
             delayUs = { delayUs },
             ownDecode = { voice.level != com.ultratv.tv.nativeapp.data.player.VoiceBoost.OFF },
+            wait = { soundWaits() },
         ).also { sink = it }
 
     override fun buildVideoRenderers(

@@ -62,6 +62,9 @@ internal object TimestampJumpLog {
  *  - « voix plus fortes » ([ownDecode]) : la sortie refuse les formats compressés que l'app sait décoder, pour que le
  *    son ne parte pas brut vers la télé (aucun processeur ne s'y appliquerait). Sinon, rien ne change.
  *
+ * Elle protège aussi la synchro quand la télé change de fréquence (coupure de la prise HDMI) : rien n'est écrit tant que
+ * [wait] est vrai, et [reopen] rouvre la sortie si la coupure arrive en pleine lecture.
+ *
  * Tout le reste est délégué à la sortie de Media3. Appelée sur le fil de lecture d'ExoPlayer uniquement.
  */
 @UnstableApi
@@ -70,12 +73,43 @@ internal class JumpTolerantAudioSink(
     private val delayUs: () -> Long = { 0L },
     private val ownDecode: () -> Boolean = { false },
     private val decodable: (String) -> Boolean = ::appDecodes,
+    private val wait: () -> Boolean = { false },
 ) : ForwardingAudioSink(sink) {
     /** Décalage appliqué au dernier relevé ; [Long.MIN_VALUE] : aucun relevé depuis le dernier vidage. */
     private var appliedDelayUs = Long.MIN_VALUE
     /** La sortie joue en ce moment un format compressé (brut vers la télé) que l'app saurait décoder. */
     @Volatile var bypassing = false
         private set
+
+    /** Une sortie est ouverte et a déjà reçu du son. */
+    @Volatile private var opened = false
+    @Volatile private var reopenAsked = false
+    /** Du son est prêt mais retenu par [wait]. */
+    @Volatile private var held = false
+    /** Bloc refusé par la sortie, à lui représenter tel quel. */
+    private var retry: java.nio.ByteBuffer? = null
+
+    /**
+     * Rouvre la sortie au prochain bloc (tout fil) : l'horloge repart de l'heure exacte de ce bloc, l'image suit. Coûte la
+     * fraction de seconde de son déjà écrite. Sans effet si rien n'est ouvert.
+     */
+    fun reopen(): Boolean = opened.also { if (it) reopenAsked = true }
+
+    override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        if (!opened && wait()) { held = true; return false }
+        if (held) { held = false; com.ultratv.tv.nativeapp.RemoteLog.warn("play", "audio output opened after display switch sinceSwitch=${System.currentTimeMillis() - DisplayModeGate.lastSwitchMs}") }
+        // Entre deux blocs seulement : un bloc à moitié écrit fausserait l'heure de départ.
+        if (reopenAsked && retry !== buffer) { flush(); com.ultratv.tv.nativeapp.UtvLog.i(com.ultratv.tv.nativeapp.UtvLog.PLAY, "sortie audio rouverte") }
+        opened = true
+        val done = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        retry = if (done) null else buffer
+        return done
+    }
+
+    /** Son retenu = son en attente : sinon Media3 ne déclare jamais le lecteur prêt, et le film ne part pas. */
+    override fun hasPendingData(): Boolean = held || super.hasPendingData()
+
+    private fun clear() { gate.reset(); appliedDelayUs = Long.MIN_VALUE; opened = false; reopenAsked = false; retry = null; held = false }
 
     private val gate = AudioJumpGate()
     private var listener: AudioSink.Listener? = null
@@ -97,8 +131,8 @@ internal class JumpTolerantAudioSink(
         return p + d
     }
 
-    override fun flush() { gate.reset(); appliedDelayUs = Long.MIN_VALUE; super.flush() }
-    override fun reset() { gate.reset(); appliedDelayUs = Long.MIN_VALUE; super.reset() }
+    override fun flush() { clear(); super.flush() }
+    override fun reset() { clear(); super.reset() }
 
     override fun supportsFormat(format: androidx.media3.common.Format): Boolean =
         !(ownDecode() && compressed(format)) && super.supportsFormat(format)

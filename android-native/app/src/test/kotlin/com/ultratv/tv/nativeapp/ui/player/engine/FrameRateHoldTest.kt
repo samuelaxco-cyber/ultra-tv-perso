@@ -21,6 +21,15 @@ class FrameRateHoldTest {
         now += 1; assertFalse(hold.holds()); assertFalse(hold.active())
     }
 
+    @Test fun `le son reste fermé jusqu'au retour de la télé, même si le film est parti`() {
+        measuring(); assertTrue(hold.soundWaits())
+        hold.decided(hold.generation, switched = true)
+        hold.started(); assertTrue(hold.soundWaits())
+        now += FrameRateHold.SETTLE_MS; assertFalse(hold.soundWaits())
+        measuring(); hold.decided(hold.generation, switched = false); assertFalse(hold.soundWaits())
+        measuring(); hold.decided(hold.generation, switched = true); hold.arm(false); assertFalse(hold.soundWaits())
+    }
+
     @Test fun `aucune bascule nécessaire, départ immédiat`() {
         measuring(); hold.decided(hold.generation, switched = false)
         assertFalse(hold.holds())
