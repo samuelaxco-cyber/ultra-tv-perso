@@ -7,7 +7,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Icône de l'écran de démarrage : sous Android 8 (minSdk 25 = Android 7.1), `@mipmap/ic_launcher` est un PNG de
+ * Icône de l'écran de démarrage : sous Android 8 (minSdk 25 = Android 7.1), `@drawable/app_icon` est un PNG de
  * 192 px agrandi par core-splashscreen → flou sur tablette. L'icône doit être un drawable vectoriel dédié, net à
  * toutes les densités et toutes les versions, dimensionné selon les règles « sans fond d'icône » (288dp, contenu
  * dans le cercle de 192dp).

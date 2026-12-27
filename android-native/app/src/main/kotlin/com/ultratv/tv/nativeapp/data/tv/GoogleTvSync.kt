@@ -617,7 +617,7 @@ class GoogleTvSync @Inject constructor(
         }
         if (selected.isEmpty() && channelId < 0) { report("skip:fav", "favorites channel skipped: no favorites nor recent live"); return }
         if (channelId < 0) {
-            val logo = ContextCompat.getDrawable(ctx, com.ultratv.tv.nativeapp.R.mipmap.ic_launcher)!!.toBitmap(160, 160)
+            val logo = ContextCompat.getDrawable(ctx, com.ultratv.tv.nativeapp.R.drawable.app_icon)!!.toBitmap(160, 160)
             val channel = PreviewChannel.Builder()
                 .setDisplayName(ctx.getString(com.ultratv.tv.nativeapp.R.string.tv_favorites_channel))
                 .setAppLinkIntentUri(Uri.parse("${com.ultratv.tv.nativeapp.nav.DeepLink.SCHEME}://home"))
@@ -664,7 +664,7 @@ class GoogleTvSync @Inject constructor(
         if (selected.isEmpty() && channelId < 0) { report("skip:recent", "recent channel skipped: no recent live"); return@withLock }
         val name = com.ultratv.tv.nativeapp.i18n.DesignStrings(appLang()).recentChannelsName
         if (channelId < 0) {
-            val logo = ContextCompat.getDrawable(ctx, com.ultratv.tv.nativeapp.R.mipmap.ic_launcher)!!.toBitmap(160, 160)
+            val logo = ContextCompat.getDrawable(ctx, com.ultratv.tv.nativeapp.R.drawable.app_icon)!!.toBitmap(160, 160)
             val channel = PreviewChannel.Builder()
                 .setDisplayName(name)
                 .setAppLinkIntentUri(Uri.parse(com.ultratv.tv.nativeapp.nav.DeepLink.section(com.ultratv.tv.nativeapp.nav.Routes.LIVE)))
@@ -777,7 +777,7 @@ class GoogleTvSync @Inject constructor(
         if (selected.isEmpty() && channelId < 0) { report("skip:news0", "news channel skipped: no movie/series with poster yet"); return@withLock }
         val name = newsChannelName()
         if (channelId < 0) {
-            val logo = ContextCompat.getDrawable(ctx, com.ultratv.tv.nativeapp.R.mipmap.ic_launcher)!!.toBitmap(160, 160)
+            val logo = ContextCompat.getDrawable(ctx, com.ultratv.tv.nativeapp.R.drawable.app_icon)!!.toBitmap(160, 160)
             val channel = PreviewChannel.Builder()
                 .setDisplayName(name)
                 .setAppLinkIntentUri(Uri.parse("${com.ultratv.tv.nativeapp.nav.DeepLink.SCHEME}://home"))
@@ -918,7 +918,7 @@ class GoogleTvSync @Inject constructor(
         }
         if (items.isEmpty() && channelId < 0) { report("skip:$key", "$key channel skipped: nothing to show"); return@withLock }
         if (channelId < 0) {
-            val logo = ContextCompat.getDrawable(ctx, com.ultratv.tv.nativeapp.R.mipmap.ic_launcher)!!.toBitmap(160, 160)
+            val logo = ContextCompat.getDrawable(ctx, com.ultratv.tv.nativeapp.R.drawable.app_icon)!!.toBitmap(160, 160)
             val channel = PreviewChannel.Builder().setDisplayName(name).setAppLinkIntentUri(Uri.parse(appLink)).setLogo(logo).build()
             channelId = publishChannel(helper, channel)
             if (channelId < 0) { report("$key:publish", "$key channel publish refused by system (id=$channelId)", warn = true); return@withLock }

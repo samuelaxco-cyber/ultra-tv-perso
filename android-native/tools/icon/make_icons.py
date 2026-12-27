@@ -28,9 +28,9 @@ def legacy(size, round_):
     return mark(size, round_mask=round_)
 
 for dpi, px in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
-    out = os.path.join(ROOT, f"mipmap-{dpi}"); os.makedirs(out, exist_ok=True)
-    legacy(px, False).save(os.path.join(out, "ic_launcher.png"), optimize=True)
-    legacy(px, True).save(os.path.join(out, "ic_launcher_round.png"), optimize=True)
+    out = os.path.join(ROOT, f"drawable-{dpi}"); os.makedirs(out, exist_ok=True)
+    legacy(px, False).save(os.path.join(out, "app_icon.png"), optimize=True)
+    legacy(px, True).save(os.path.join(out, "app_icon_round.png"), optimize=True)
 
 # Bannière Android TV : 320×180 dp rendus en xhdpi (640×360 px), fond rouge, icône + « ULTRA TV » en Sora.
 S = 2

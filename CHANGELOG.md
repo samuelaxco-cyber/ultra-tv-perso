@@ -4,6 +4,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.75] — 2026-12-26 (Android) — Image de l'appli dans le menu du Fire TV
+
+- Menu du Fire TV : l'appli pouvait y apparaître comme une case grise. Son image est maintenant rangée là où le menu d'Amazon la cherche, et elle est plus nette sur la télé. Si la case reste grise après la mise à jour, redémarrer le Fire TV.
+
+### In English
+- Fire TV home menu: the app could show up as a grey tile. Its icon is now stored where Amazon's menu looks for it, in a higher resolution.
+
 ## [1.5.74] — 2026-12-26 (Android) — Carrousel automatique, réglages du son, alerte quand votre équipe joue
 
 ### Accueil

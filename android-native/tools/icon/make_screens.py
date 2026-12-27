@@ -30,7 +30,7 @@ shot = shot.resize((sw, sh), Image.LANCZOS)
 x_shot = 40 if rtl else W - sw - 60
 frame = Image.new("RGB", (sw + 4, sh + 4), (60, 60, 66)); frame.paste(shot, (2, 2))
 bg.paste(frame, (x_shot, 110))
-icon = Image.open(os.path.join(RES, "mipmap-xxxhdpi/ic_launcher.png")).convert("RGBA").resize((120, 120), Image.LANCZOS)
+icon = Image.open(os.path.join(RES, "drawable-xxxhdpi/app_icon.png")).convert("RGBA").resize((120, 120), Image.LANCZOS)
 def font(path, size, wght=None, layout=None):
     f = ImageFont.truetype(path, size, layout_engine=layout) if layout is not None else ImageFont.truetype(path, size)
     if wght: f.set_variation_by_axes([wght])

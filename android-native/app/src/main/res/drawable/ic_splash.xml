@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Ultra TV — icône de l'écran de démarrage (core-splashscreen), vectorielle pour rester nette à toutes les densités
-     et toutes les versions (sous Android 8, @mipmap/ic_launcher est un PNG 192 px agrandi → flou sur tablette).
+     et toutes les versions (sous Android 8, @drawable/app_icon est un PNG 192 px agrandi → flou sur tablette).
      Mêmes chemins que drawable/ic_launcher_foreground.xml (viewport 108). Règle « sans fond d'icône » : 288dp, contenu
      dans le cercle central de 192dp (= 72 unités du viewport) ; le dessin occupe ~45 unités, il y tient largement.
      Le fond est windowSplashScreenBackground (@color/ic_launcher_background). -->
