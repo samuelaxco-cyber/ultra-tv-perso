@@ -6,6 +6,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -90,12 +91,19 @@ class SeriesDetailFocusTest {
         show(true)
         focused("Reprendre")
         press(Key.DirectionRight)
+        rule.onNode(androidx.compose.ui.test.hasTestTag("dt-from-start")).assertIsFocused()   // même ligne : relancer l'épisode à zéro
+        press(Key.DirectionRight)
         focused("Titre4")
+    }
+
+    @Test fun depuisLeDebut_seulementSiUnEpisodeEstEntame() {
+        show(false)
+        check(rule.onAllNodes(androidx.compose.ui.test.hasTestTag("dt-from-start")).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun gaucheDepuisUnEpisodeRevientSurReprendre() {
         show(true)
-        press(Key.DirectionRight); focused("Titre4")
+        press(Key.DirectionRight); press(Key.DirectionRight); focused("Titre4")
         press(Key.DirectionDown); focused("Titre5")
         press(Key.DirectionLeft)
         focused("Reprendre")

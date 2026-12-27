@@ -154,6 +154,20 @@ class SeriesDetailViewModel @Inject constructor(
         onReady(episode.streamUrl, title)
     }
 
+    /** « Depuis le début » : la position mémorisée de l'épisode est effacée, puis il est lancé à zéro. */
+    fun restartEpisode(
+        seriesName: String, seriesRemoteId: String, providerId: Long, episode: EpisodeEntity,
+        onReady: (url: String, title: String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            // Position non effacée (base indisponible) : la lecture part quand même, une ligne de journal.
+            uiAttempt("series", "depuis-le-debut") { history.remove(providerId, "EPISODE", episode.remoteId) }
+            // Jellyfin / Emby : le serveur garde sa propre position, qui primerait sinon.
+            if (com.ultratv.tv.nativeapp.data.mediaserver.MediaLink.isMedia(episode.streamUrl)) playback.pendingStartMs = 0L
+            playEpisode(seriesName, seriesRemoteId, providerId, episode, onReady)
+        }
+    }
+
     private val _series = MutableStateFlow<SeriesEntity?>(null)
     val series: StateFlow<SeriesEntity?> = _series.asStateFlow()
 

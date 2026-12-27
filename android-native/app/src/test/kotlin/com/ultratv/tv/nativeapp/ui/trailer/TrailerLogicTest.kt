@@ -164,7 +164,27 @@ class TrailerLogicTest {
         assertEquals(listOf("ut.seek(0.00)", TrailerJs.PLAY), toggleCommands(TrailerState(TrailerPhase.Ended)))
     }
 
+    // --- second essai et journal ---
+
+    @Test fun secondEssai_seulementPourUnEchecPassager() {
+        assertTrue(trailerShouldRetry(TrailerErrorKind.Config, 0))
+        assertTrue(trailerShouldRetry(TrailerErrorKind.Unknown, 0))
+        for (k in listOf(TrailerErrorKind.NotFound, TrailerErrorKind.EmbedBlocked, TrailerErrorKind.NoWebView, null)) assertFalse(trailerShouldRetry(k, 0))
+        assertFalse(trailerShouldRetry(TrailerErrorKind.Unknown, TRAILER_ATTEMPTS - 1))
+    }
+
+    @Test fun versionDeLaWebView() {
+        assertEquals("106", webViewVersion("Mozilla/5.0 (Linux; Android 7.1.2; AFTMM; wv) Chrome/106.0.5249.170 Mobile Safari/537.36"))
+        assertEquals("?", webViewVersion(null)); assertEquals("?", webViewVersion("Mozilla/5.0"))
+    }
+
     // --- page HTML ---
+
+    @Test fun page_tvDessineeAuxDeuxTiers() {
+        val tv = trailerPageHtml("dQw4w9WgXcQ", scale = TRAILER_TV_SCALE)
+        assertTrue(tv.contains("width:66.6667%;height:66.6667%")); assertTrue(tv.contains("transform:scale(1.50)"))
+        assertFalse(trailerPageHtml("dQw4w9WgXcQ").contains("transform"))
+    }
 
     @Test fun page_parametresDuLecteur() {
         val html = trailerPageHtml("dQw4w9WgXcQ")
@@ -182,7 +202,10 @@ class TrailerLogicTest {
         val html = trailerPageHtml("dQw4w9WgXcQ")
         assertTrue(html.contains("origin:'$TRAILER_ORIGIN'"))
         assertTrue(TRAILER_ORIGIN.startsWith("https://"))
-        assertTrue(TRAILER_BASE_URL.startsWith("$TRAILER_ORIGIN/"))
+        // Règle YouTube : https:// + identifiant de l'appli ; l'ancienne origine ne sert qu'au second essai.
+        assertEquals("https://com.ultratv.tv.nativeapp", trailerOrigin(0, "com.ultratv.tv.nativeapp"))
+        assertEquals(TRAILER_FALLBACK_ORIGIN, trailerOrigin(1, "com.ultratv.tv.nativeapp"))
+        assertTrue(html.contains("strict-origin-when-cross-origin"))
         assertTrue(html.contains("window.$TRAILER_BRIDGE"))
         assertTrue(html.contains("window.ut="))
         for (m in listOf("onReady", "onState", "onTime", "onError")) assertTrue(m, html.contains("B.$m("))

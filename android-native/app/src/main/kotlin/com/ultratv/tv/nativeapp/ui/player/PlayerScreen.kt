@@ -1697,6 +1697,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                     osdActions.filter { !portrait || it.id !in PORTRAIT_HIDDEN }
                         .forEach { a -> add(com.ultratv.tv.nativeapp.ui.mobile.ControlPill(listOfNotNull(a.label, a.detail).joinToString(" · "), a.icon, { onOsdAction(a.id) }, a.active, a.fillIcon)) }
                 } else {
+                    add(com.ultratv.tv.nativeapp.ui.mobile.ControlPill(M.fromStart, "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5", { session.engine?.seekTo(0L); touch() }))
                     add(com.ultratv.tv.nativeapp.ui.mobile.ControlPill(M.tracks, "M4 6h16M4 12h10M4 18h6", { panel = Panel.Tracks }))
                     add(com.ultratv.tv.nativeapp.ui.mobile.ControlPill(X.subsPill, com.ultratv.tv.nativeapp.ui.mobile.MobileIcons.Subs, { panel = Panel.Subtitles }))
                     add(com.ultratv.tv.nativeapp.ui.mobile.ControlPill(X.sleepPill, com.ultratv.tv.nativeapp.ui.mobile.MobileIcons.Moon, { sleepMenu = true }, active = sleepPhase != com.ultratv.tv.nativeapp.ui.player.sleep.SleepPhase.IDLE))
@@ -1757,7 +1758,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                                 onBack = leave, onTogglePlay = togglePlay,
                                 onSeekBy = { d -> if (tsActive) { tsJump((d / 1000).toInt()) } else session.engine?.let { it.seekTo(com.ultratv.tv.nativeapp.ui.mobile.seekTarget(it.positionMs, d, it.durationMs)) }; touch() },
                                 onSeekTo = { f -> if (dur > 0) session.engine?.seekTo((dur * f).toLong()); touch() },
-                                onSettings = { panel = Panel.Options }, pills = pillList, jumpSec = if (tsActive) 30 else 10,
+                                onSettings = { panel = Panel.Options }, pills = pillList, jumpSec = if (tsActive) 30 else null,
                                 onFullscreen = if (portrait) ({ context.lockOrientation(true) }) else if (lockedLandscape) ({ context.lockOrientation(false) }) else null,
                             )
                         }
@@ -1807,7 +1808,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                 playing = playing, loading = state.phase == Phase.LOADING, hasPrev = epNav.first, hasNext = epNav.second, sleepActive = sleepPhase != com.ultratv.tv.nativeapp.ui.player.sleep.SleepPhase.IDLE,
                 pauseFocus = pauseFocus, barFocus = barFocus, onBarFocus = { barFocused = it },
                 scrubTarget = { scrub?.let { (it.target * 1000).toLong() } ?: -1L }, scrubDelta = { scrub?.let { SeekScrubLogic.fmtDelta(it.deltaSec) }.orEmpty() },
-                onPrev = { stepEpisode(-1) }, onSeek = { d -> session.engine?.let { it.seekTo((it.positionMs + d).coerceAtLeast(0)) }; touch() },
+                onPrev = { stepEpisode(-1) },
                 onToggle = { session.engine?.let { if (it.isPlaying) it.pause() else it.play() }; touch() },
                 onNext = { stepEpisode(1) },
                 onSubs = { panel = Panel.Subtitles }, onSleep = { sleepMenu = true }, onOptions = { panel = Panel.Options }, onAudio = { panel = Panel.Tracks },

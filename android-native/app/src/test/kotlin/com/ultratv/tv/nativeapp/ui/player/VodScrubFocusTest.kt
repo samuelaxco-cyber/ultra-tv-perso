@@ -90,7 +90,7 @@ class VodScrubFocusTest {
                         title = "Orbite basse", badges = TechBadges(), pos = { 1_872_000L }, dur = { 7_560_000L }, speed = 1f,
                         playing = true, loading = false, hasPrev = false, hasNext = false, sleepActive = false,
                         pauseFocus = pauseFocus, labels = labels,
-                        onPrev = {}, onSeek = {}, onToggle = {}, onNext = {}, onSubs = {}, onSleep = {}, onOptions = {}, onAudio = {},
+                        onPrev = {}, onToggle = {}, onNext = {}, onSubs = {}, onSleep = {}, onOptions = {}, onAudio = {},
                         barFocus = barFocus, onBarFocus = { barFocused = it },
                         scrubTarget = { scrub?.let { (it.target * 1000).toLong() } ?: -1L },
                         scrubDelta = { scrub?.let { SeekScrubLogic.fmtDelta(it.deltaSec) }.orEmpty() },

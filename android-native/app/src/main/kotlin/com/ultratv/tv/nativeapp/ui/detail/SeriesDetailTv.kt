@@ -138,11 +138,12 @@ fun SeriesDetailTv(
     onBack: () -> Unit = {},
     onRetryEpisodes: () -> Unit = {},
     onSelectVersion: (String) -> Unit = {},
+    onFromStart: () -> Unit = {},
 ) {
     val series = data.series
     SeriesDetailTvContent(
         data = data, onSeason = onSeason, onPlayTarget = onPlayTarget, onPlayEpisode = onPlayEpisode, onOpenPerson = onOpenPerson, onBack = onBack,
-        onRetryEpisodes = onRetryEpisodes, onSelectVersion = onSelectVersion,
+        onRetryEpisodes = onRetryEpisodes, onSelectVersion = onSelectVersion, onFromStart = onFromStart,
         onLongPressEpisode = { ep -> val d = data.downloads[ep.remoteId]; if (d != null) dlVm.act(d, dlStrings) else dlVm.downloadEpisode(series, ep, dlStrings) },
         downloadLabel = dlStrings.downloadSeason,
         onDownloadSeason = { dlVm.downloadSeason(series, data.episodes.filter { it.season == data.activeSeason }, dlStrings) },
@@ -171,6 +172,7 @@ fun SeriesDetailTvContent(
     favorite: @Composable () -> Unit,
     trakt: @Composable () -> Unit,
     onSelectVersion: (String) -> Unit = {},
+    onFromStart: () -> Unit = {},
 ) {
     val series = data.series
     val versions = data.versions
@@ -271,12 +273,14 @@ fun SeriesDetailTvContent(
             // Une ligne = un focusGroup : Droite/Gauche restent dans la ligne (jamais de descente vers une autre ligne) et,
             // depuis le dernier élément, mènent à l'épisode d'entrée (exception voulue : la géométrie choisirait l'épisode le plus
             // proche en hauteur, pas la reprise). Haut/Bas restent géométriques.
-            if (data.target != null) Box(rowExit) {
+            if (data.target != null) Row(rowExit, horizontalArrangement = Arrangement.spacedBy(12.design), verticalAlignment = Alignment.CenterVertically) {
                 V2Pill(
                     if (data.resuming) D.resumeEpisode(data.target.season, data.target.episode) else D.playEpisodeLabel(data.target.season, data.target.episode),
                     onPlayTarget, primary = true, heightPx = 62, fontPx = 20, hPadPx = 28, iconPath = Icons.Play, iconFill = true,
                     modifier = Modifier.testTag("dt-primary").focusRequester(playRequester).onFocusChanged { playFocused = it.isFocused },
                 )
+                // Épisode entamé : le relancer à zéro (comme la fiche film).
+                if (data.resuming) V2Pill(M.fromStart, onFromStart, heightPx = 62, fontPx = 19, hPadPx = 26, modifier = Modifier.testTag("dt-from-start"))
             }
             Row(rowExit, horizontalArrangement = Arrangement.spacedBy(12.design), verticalAlignment = Alignment.CenterVertically) {
                 if (trailerKey != null) V2Pill(D.trailerLabel, { trailerOpen = true }, heightPx = 62, fontPx = 19, hPadPx = 26, modifier = Modifier.testTag("dt-trailer").focusRequester(firstBtn).onFocusChanged { if (data.target == null) playFocused = it.isFocused })

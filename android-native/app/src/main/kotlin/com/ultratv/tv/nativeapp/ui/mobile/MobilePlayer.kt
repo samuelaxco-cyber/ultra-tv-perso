@@ -217,7 +217,7 @@ private fun BoxScope.HudPill(text: String) {
 data class ControlPill(val label: String, val icon: String, val onClick: () -> Unit, val active: Boolean = false, val fill: Boolean = false)
 
 /**
- * Contrôles tactiles (maquette MobileLecteur) : en-tête (retour, badge, titre, réglages), centre (−10, pause, +10),
+ * Contrôles tactiles (maquette MobileLecteur) : en-tête (retour, badge, titre, réglages), centre (pause),
  * pied (heures, barre de progression, pilules). Toujours sombres : le lecteur ignore le thème clair.
  * [compact] : bandeau vidéo du mode portrait (pas de pilules ; elles sont sous la vidéo).
  */
@@ -226,7 +226,7 @@ fun BoxScope.MobileControls(
     isLive: Boolean, live: Boolean = isLive, badge: String?, title: String, subtitle: String?, playing: Boolean,
     fraction: Float, startLabel: String, endLabel: String, seekable: Boolean, compact: Boolean,
     onBack: () -> Unit, onTogglePlay: () -> Unit, onSeekBy: (Long) -> Unit, onSeekTo: (Float) -> Unit, onSettings: () -> Unit,
-    pills: List<ControlPill>, onFullscreen: (() -> Unit)? = null, jumpSec: Int = 10,
+    pills: List<ControlPill>, onFullscreen: (() -> Unit)? = null, jumpSec: Int? = null,
 ) {
     val M = LocalMobileStrings.current
     val bar = Color(0xB80A0A0C)
@@ -247,13 +247,14 @@ fun BoxScope.MobileControls(
     }
     // Centre
     Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (compact) 28.dp else 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!isLive) SeekCircle("−$jumpSec", M.a11ySeekBack) { onSeekBy(-jumpSec * 1000L) }
+        // Film / épisode : pas de boutons de saut (double appui et barre) ; direct différé : ±[jumpSec] s.
+        if (!isLive && jumpSec != null) SeekCircle("−$jumpSec", M.a11ySeekBack) { onSeekBy(-jumpSec * 1000L) }
         Box(
             Modifier.size(if (compact) 56.dp else 72.dp).clip(CircleShape).background(Color.White).clickable(onClickLabel = if (playing) M.a11yPause else M.a11yPlay, onClick = onTogglePlay)
                 .semantics { contentDescription = if (playing) M.a11yPause else M.a11yPlay },
             contentAlignment = Alignment.Center,
         ) { DIcon(if (playing) MobileIcons.Pause else "M7 4v16l13-8z", if (compact) 22.dp else 28.dp, Color(0xFF0A0A0C), fill = true) }
-        if (!isLive) SeekCircle("+$jumpSec", M.a11ySeekForward) { onSeekBy(jumpSec * 1000L) }
+        if (!isLive && jumpSec != null) SeekCircle("+$jumpSec", M.a11ySeekForward) { onSeekBy(jumpSec * 1000L) }
     }
     // Pied
     Column(

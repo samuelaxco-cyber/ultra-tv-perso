@@ -90,7 +90,7 @@ class VodOverlayRenderTest {
                         marks = if (episode) listOf(0.03f to 0.07f, 0.94f to 1f) else emptyList(),
                         playing = true, loading = false, hasPrev = episode, hasNext = episode, sleepActive = false,
                         pauseFocus = pauseFocus, labels = remember { labels },
-                        onPrev = {}, onSeek = {}, onToggle = {}, onNext = {}, onSubs = {}, onSleep = {}, onOptions = {}, onAudio = {},
+                        onPrev = {}, onToggle = {}, onNext = {}, onSubs = {}, onSleep = {}, onOptions = {}, onAudio = {},
                     )
                     if (episode) NextEpisodeCard(
                         tag = "É5", label = "ÉPISODE SUIVANT · 12 s", title = "5. Marée basse", summary = "Un bateau s'échoue sans équipage", image = null, fraction = 0.2f,
@@ -101,7 +101,7 @@ class VodOverlayRenderTest {
         }
         rule.waitForIdle()
         remoteFocus(pauseFocus)
-        // Série : le focus de la maquette est sur « Épisode suivant » (Pause, −10 s, +10 s, Précédent, Suivant).
+        // Série : le focus de la maquette est sur « Épisode suivant » (Pause, Depuis le début, Précédent, Suivant).
         repeat(steps) { rule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }; rule.waitForIdle() }
         save(file)
     }
@@ -112,7 +112,7 @@ class VodOverlayRenderTest {
     }
 
     @Test fun capture_series_player_tv_fr() {
-        render(episode = true, file = "series-player-tv-fr.png", steps = 4)
+        render(episode = true, file = "series-player-tv-fr.png", steps = 3)
     }
 
     @Test fun capture_player_dimensions() {

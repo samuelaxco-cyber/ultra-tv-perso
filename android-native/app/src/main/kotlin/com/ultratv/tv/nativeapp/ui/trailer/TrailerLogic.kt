@@ -10,13 +10,26 @@ import java.util.Locale
  */
 
 /**
- * Origine de la page hôte. YouTube refuse les intégrations sans Referer ni origine valides (erreurs 152/153) : la page
- * locale est donc chargée avec une base https stable, celle du site du projet. Seule l'origine est lue par YouTube ;
- * aucune requête n'est faite vers ce site. Repli possible : `https://ultratv.local` (valide aussi pour le contrôle de
- * schéma, mais sans propriétaire) — à n'utiliser que si l'origine du projet venait à changer.
+ * Origine de la page hôte. YouTube refuse les intégrations sans Referer ni origine valides (erreurs 152/153). Règle de
+ * YouTube pour une page embarquée dans une appli : `https://` suivi de l'identifiant de l'appli, passé en adresse de base
+ * de la page. Seule l'origine est lue par YouTube ; aucune requête n'est faite vers cette adresse.
  */
-const val TRAILER_ORIGIN = "https://vantaflow.github.io"
-const val TRAILER_BASE_URL = "$TRAILER_ORIGIN/ultra-tv/"
+const val TRAILER_ORIGIN = "https://com.ultratv.tv.nativeapp"
+/** Deuxième essai : l'ancienne origine (site du projet), au cas où une WebView ancienne refuserait la première. */
+const val TRAILER_FALLBACK_ORIGIN = "https://vantaflow.github.io"
+
+/** Nombre d'essais avant d'afficher une erreur. */
+const val TRAILER_ATTEMPTS = 2
+
+/** [appId] : identifiant réel de l'appli installée (la WebView l'annonce aussi dans ses requêtes : les deux doivent concorder). */
+fun trailerOrigin(attempt: Int, appId: String): String = if (attempt == 0) "https://${appId.lowercase(Locale.ROOT)}" else TRAILER_FALLBACK_ORIGIN
+
+/** Échec passager (configuration refusée, aucune réponse, page plantée) : un autre essai peut marcher. Vidéo absente ou bloquée : non. */
+fun trailerShouldRetry(kind: TrailerErrorKind?, attempt: Int): Boolean =
+    attempt + 1 < TRAILER_ATTEMPTS && (kind == TrailerErrorKind.Config || kind == TrailerErrorKind.Unknown)
+
+/** Version de Chrome de la WebView (« 106 »), lue dans son identification ; « ? » si absente. Pour le journal. */
+fun webViewVersion(userAgent: String?): String = userAgent?.let { Regex("Chrome/([0-9]+)").find(it)?.groupValues?.get(1) } ?: "?"
 
 /** Nom de l'objet exposé au JavaScript de la page (`addJavascriptInterface`). */
 const val TRAILER_BRIDGE = "UltraTrailer"
@@ -28,7 +41,16 @@ const val TRAILER_SKIP_S = 10
 const val TRAILER_OSD_MS = 3000L
 
 /** Sans aucune réponse du lecteur au bout de ce délai (hors ligne, WebView trop ancienne) : erreur claire plutôt qu'un écran noir. */
-const val TRAILER_NO_ANSWER_MS = 15_000L
+const val TRAILER_NO_ANSWER_MS = 20_000L
+
+/** Lecteur prêt mais image jamais lancée (une publicité peut passer avant) : même message d'erreur au bout de ce délai. */
+const val TRAILER_NO_START_MS = 40_000L
+
+/**
+ * TV : la page est dessinée aux deux tiers puis agrandie d'autant. YouTube choisit la qualité selon la taille du lecteur :
+ * 720p au lieu de 1080p, que la WebView d'un Fire TV Stick ne suit pas (image saccadée).
+ */
+const val TRAILER_TV_SCALE = 1.5
 
 enum class TrailerErrorKind { NotFound, EmbedBlocked, Config, NoWebView, Unknown }
 
@@ -165,13 +187,16 @@ private val KEY = Regex("[A-Za-z0-9_-]{11}")
  * la durée et les erreurs au pont [TRAILER_BRIDGE], et reçoit nos ordres par `ut.play()`, `ut.pause()`, `ut.seek(s)`.
  * [key] est vérifiée (11 caractères sûrs) avant d'être écrite dans la page.
  */
-fun trailerPageHtml(key: String, origin: String = TRAILER_ORIGIN): String {
+fun trailerPageHtml(key: String, origin: String = TRAILER_ORIGIN, scale: Double = 1.0): String {
     require(KEY.matches(key)) { "clé YouTube invalide" }
     require(origin.startsWith("https://") && origin.none { it == '\'' || it == '"' || it == '<' || it == '\\' || it.isWhitespace() }) { "origine invalide" }
+    val size = String.format(Locale.ROOT, "%.4f%%", 100 / scale)
+    val zoom = if (scale == 1.0) "" else String.format(Locale.ROOT, ";transform:scale(%.2f);transform-origin:0 0", scale)
     return """<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%;border:0}</style>
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;top:0;left:0;width:$size;height:$size;border:0$zoom}</style>
 </head><body><div id="p"></div>
 <script>
 var B=window.$TRAILER_BRIDGE,P=null,T=0;
@@ -184,14 +209,16 @@ window.ut={
   pause:function(){if(P)P.pauseVideo()},
   seek:function(s){if(P)P.seekTo(s,true)}
 };
+function noCc(){try{P.setOption('captions','track',{});P.unloadModule('captions')}catch(e){}}
 function tick(){if(!P||!P.getCurrentTime)return;sTime(P.getCurrentTime()||0,P.getDuration()||0)}
 function onYouTubeIframeAPIReady(){
   P=new YT.Player('p',{
     videoId:'$key',host:'https://www.youtube-nocookie.com',width:'100%',height:'100%',
     playerVars:{autoplay:1,controls:0,rel:0,playsinline:1,modestbranding:1,iv_load_policy:3,cc_load_policy:0,disablekb:1,fs:0,origin:'$origin'},
     events:{
-      onReady:function(){try{P.unloadModule('captions')}catch(e){}sReady();tick();T=setInterval(tick,250);try{P.playVideo()}catch(e){}},
-      onStateChange:function(e){sState(e.data);tick()},
+      onReady:function(){noCc();sReady();tick();T=setInterval(tick,500);try{P.playVideo()}catch(e){}},
+      onApiChange:noCc,
+      onStateChange:function(e){if(e.data===1)noCc();sState(e.data);tick()},
       onError:function(e){sErr(e.data)}
     }
   });

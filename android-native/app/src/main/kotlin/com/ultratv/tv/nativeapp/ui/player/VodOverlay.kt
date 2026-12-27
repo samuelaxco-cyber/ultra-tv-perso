@@ -89,7 +89,7 @@ private fun letter(px: Float) = (px / 2f).sp
 
 /** Libellés des boutons de la surcouche (tirés des chaînes existantes, plus le nom de la barre de progression). */
 internal class VodLabels(
-    val pause: String, val play: String, val back10: String, val fwd10: String, val restart: String,
+    val pause: String, val play: String, val restart: String,
     val nextEpisode: String, val previousEpisode: String,
     val tracks: String, val subtitles: String, val speed: String, val format: String, val sleep: String,
     val loading: String, val endsAt: (String) -> String, val seekBar: String = "", val episodes: String = "",
@@ -97,7 +97,7 @@ internal class VodLabels(
 )
 
 internal fun vodLabels(X: PlayerExtraStrings, S: Strings, D: DesignStrings) = VodLabels(
-    pause = X.statusPaused, play = X.statusPlaying, back10 = "−10 s", fwd10 = "+10 s", restart = X.fromStart,
+    pause = X.statusPaused, play = X.statusPlaying, restart = X.fromStart,
     nextEpisode = X.nextEpisode, previousEpisode = X.previousEpisode,
     tracks = S.playerTracks, subtitles = X.subsPill, speed = D.speed, format = S.playerAspect, sleep = X.sleepPill,
     loading = X.statusLoading, endsAt = { t -> X.endsAt(t) }, seekBar = X.seekBar, episodes = S.seriesDetailEpisodes, settings = X.settingsPill,
@@ -108,7 +108,7 @@ internal fun VodOverlay(
     title: String, badges: TechBadges, pos: () -> Long, dur: () -> Long, speed: Float,
     playing: Boolean, loading: Boolean, hasPrev: Boolean, hasNext: Boolean, sleepActive: Boolean,
     pauseFocus: FocusRequester, labels: VodLabels,
-    onPrev: () -> Unit, onSeek: (Long) -> Unit, onToggle: () -> Unit, onNext: () -> Unit,
+    onPrev: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit,
     onSubs: () -> Unit, onSleep: () -> Unit, onOptions: () -> Unit, onAudio: () -> Unit,
     kicker: String = "", episode: Boolean = false, buffered: () -> Long = { -1L },
     marks: List<Pair<Float, Float>> = emptyList(), onRestart: () -> Unit = {}, onDisplay: () -> Unit = onOptions, onSpeed: () -> Unit = onDisplay,
@@ -118,17 +118,6 @@ internal fun VodOverlay(
     // Série : volet de choix de la saison et de l'épisode (null = pas de bouton).
     onEpisodes: (() -> Unit)? = null,
 ) {
-    // Bulle de temps : visible un court instant après un saut, à l'endroit où l'on arrive.
-    var preview by remember { mutableStateOf<Long?>(null) }
-    var previewTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(previewTick) { if (previewTick > 0) { delay(1_400); preview = null } }
-    val seek: (Long) -> Unit = { d ->
-        val total = dur()
-        val t = (pos() + d).coerceAtLeast(0L).let { if (total > 0) it.coerceAtMost(total) else it }
-        preview = t
-        previewTick++
-        onSeek(d)
-    }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(260.design).background(TOP_SCRIM))
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (episode) 440.design else 400.design).background(BOTTOM_SCRIM))
@@ -162,17 +151,6 @@ internal fun VodOverlay(
                 Box(Modifier.fillMaxWidth()) {
                     SeekBar(pos, dur, buffered, marks, scrubTarget, barFocus, onBarFocus, labels.seekBar)
                     ScrubBubble(dur, scrubTarget, scrubDelta)
-                    preview?.let { t ->
-                        val d = dur()
-                        val f = if (d > 0) (t.toFloat() / d).coerceIn(0f, 1f) else 0f
-                        val shape = RoundedCornerShape(14.design)
-                        Box(
-                            Modifier.align(BiasAlignment(2f * f - 1f, -1f)).offset(y = (-76).design).clip(shape).background(P.tile)
-                                .border(2.design, P.text, shape).padding(horizontal = 22.design, vertical = 12.design),
-                        ) {
-                            Text(VodOverlayLogic.clock(t), color = P.text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 22.spx, maxLines = 1)
-                        }
-                    }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     ClockText({ VodOverlayLogic.clock(pos()) }, P.text, FontWeight.Bold)
@@ -180,24 +158,23 @@ internal fun VodOverlay(
                     ClockText({ if (dur() > 0) VodOverlayLogic.clock(dur()) else "" }, P.text, FontWeight.Bold)
                 }
             }
-            // 1.5.38 : boutons de taille fixe, NOM écrit sous chacun. À gauche Audio et Sous-titres ; au centre −10 s · ▶ · +10 s
-            // (le focus arrive sur ▶) ; à droite épisodes / Recommencer, Format et Réglages (vitesse, veille, lecteur…).
+            // 1.5.38 : boutons de taille fixe, NOM écrit sous chacun. À gauche Audio et Sous-titres ; au centre ▶ (le focus y
+            // arrive ; sauts de 10 s : Gauche / Droite sur la barre) ; à droite Depuis le début, épisodes, Format et Réglages (vitesse, veille, lecteur…).
             Box(Modifier.fillMaxWidth().height(TILE_H.design)) {
                 Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
                     PlayerTile(TRACKS, labels.tracks, onClick = onAudio)
                     PlayerTile(SUBS, labels.subtitles, onClick = onSubs)
                 }
                 Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
-                    PlayerTile(BACK10, labels.back10) { seek(-10_000) }
                     PlayerTile(if (playing) PAUSE else PLAY, if (playing) labels.pause else labels.play, Modifier.focusRequester(pauseFocus), fillIcon = !playing, onClick = onToggle)
-                    PlayerTile(FWD10, labels.fwd10) { seek(10_000) }
                 }
                 Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
+                    PlayerTile(RESTART, labels.restart, onClick = onRestart)
                     if (episode) {
                         if (hasPrev) PlayerTile(PREV, labels.previousEpisode, onClick = onPrev)
                         if (hasNext) PlayerTile(NEXT, labels.nextEpisode, onClick = onNext)
                         if (onEpisodes != null) PlayerTile(EPISODES, labels.episodes, onClick = onEpisodes)
-                    } else PlayerTile(RESTART, labels.restart, onClick = onRestart)
+                    }
                     PlayerTile(FIT, labels.format, onClick = onDisplay)
                     PlayerTile(SETTINGS, labels.settings.ifEmpty { labels.speed }, active = sleepActive, onClick = onOptions)
                 }
@@ -335,8 +312,6 @@ private const val PLAY = "M8 5l11 7-11 7z"
 private const val PAUSE = "M8 5v14M16 5v14"
 private const val PREV = "M18 5l-9 7 9 7zM6 5v14"
 private const val NEXT = "M6 5l9 7-9 7zM18 5v14"
-private const val BACK10 = "M11 17l-5-5 5-5M18 17l-5-5 5-5"
-private const val FWD10 = "M13 7l5 5-5 5M6 7l5 5-5 5"
 private const val RESTART = "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"
 private const val TRACKS = "M4 6h16M4 12h10M4 18h6"
 private const val SUBS = "M4 6h16v12H4zM8 14h3M13 14h3"

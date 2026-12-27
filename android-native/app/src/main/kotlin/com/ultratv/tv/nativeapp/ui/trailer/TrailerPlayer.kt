@@ -2,6 +2,7 @@ package com.ultratv.tv.nativeapp.ui.trailer
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color as AColor
 import android.os.Handler
 import android.os.Looper
@@ -9,6 +10,7 @@ import android.os.SystemClock
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -33,10 +35,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,13 +70,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.ultratv.tv.nativeapp.RemoteLog
 import com.ultratv.tv.nativeapp.ui.design.Text
 import com.ultratv.tv.nativeapp.data.tmdb.TmdbTrailer
 import com.ultratv.tv.nativeapp.i18n.LocalDs
-import com.ultratv.tv.nativeapp.i18n.trailerBack10
 import com.ultratv.tv.nativeapp.i18n.trailerClose
 import com.ultratv.tv.nativeapp.i18n.trailerError
-import com.ultratv.tv.nativeapp.i18n.trailerFwd10
 import com.ultratv.tv.nativeapp.i18n.trailerLoading
 import com.ultratv.tv.nativeapp.i18n.trailerPause
 import com.ultratv.tv.nativeapp.i18n.trailerPlay
@@ -88,13 +93,11 @@ import kotlinx.coroutines.delay
 
 private const val ICON_PLAY = "M7 4v16l13-8z"
 private const val ICON_PAUSE = "M7 4h3.5v16H7zM13.5 4H17v16h-3.5z"
-private const val ICON_REW = "M11 5L4 12l7 7M20 5l-7 7 7 7"
-private const val ICON_FWD = "M13 5l7 7-7 7M4 5l7 7-7 7"
 private const val ICON_CLOSE = "M6 6l12 12M18 6L6 18"
 
 /**
  * Bande-annonce lue DANS l'appli : fenêtre plein écran noire, lecteur officiel YouTube (IFrame Player API) en arrière-plan
- * dans une WebView, commandes à nous en surimpression (lecture / pause, −10 s / +10 s, progression, titre, Fermer).
+ * dans une WebView, commandes à nous en surimpression (lecture / pause, progression, titre, Fermer).
  * Pilotable au D-pad : focus initial sur Lecture / Pause, Gauche / Droite = −10 / +10 s, touches média, Retour ferme.
  * Les commandes se masquent après 3 s de lecture. Aucune ouverture de l'appli ou du site YouTube : une erreur
  * (vidéo privée, intégration interdite, WebView absente…) affiche un message avec Fermer ; le lien en QR code n'est
@@ -108,16 +111,20 @@ fun TrailerPlayer(key: String, title: String, onClose: () -> Unit) {
     val D = LocalDs.current
     val touch = LocalTouch.current
     val ctx = LocalContext.current
-    val state = remember(key) { mutableStateOf(TrailerState()) }
-    val dispatch: (TrailerEvent) -> Unit = remember(key) { { e -> state.value = state.value.reduce(e) } }
+    // Un échec passager relance la page une fois (autre origine) avant d'afficher un message.
+    var attempt by remember(key) { mutableIntStateOf(0) }
+    val state = remember(key, attempt) { mutableStateOf(TrailerState()) }
+    val dispatch: (TrailerEvent) -> Unit = remember(key, attempt) { trailerDispatch(state, key, attempt) }
     // La WebView peut manquer ou être désactivée (certaines box) : sa création lève alors une exception.
-    val host = remember(key) { TrailerHost.create(ctx, key, dispatch) }
+    val host = remember(key, attempt) { TrailerHost.create(ctx, key, trailerOrigin(attempt, ctx.packageName), if (touch) 1.0 else TRAILER_TV_SCALE, dispatch) }
     LaunchedEffect(host) { if (host == null) dispatch(TrailerEvent.Failed(TrailerErrorKind.NoWebView)) }
     // Aucune réponse du lecteur (hors ligne, WebView trop ancienne) : message clair plutôt qu'un écran noir.
     LaunchedEffect(host) {
         if (host == null) return@LaunchedEffect
         delay(TRAILER_NO_ANSWER_MS)
-        if (!state.value.ready && state.value.phase != TrailerPhase.Error) dispatch(TrailerEvent.Failed(TrailerErrorKind.Unknown))
+        if (!state.value.ready && state.value.phase != TrailerPhase.Error) { dispatch(TrailerEvent.Failed(TrailerErrorKind.Unknown)); return@LaunchedEffect }
+        delay(TRAILER_NO_START_MS - TRAILER_NO_ANSWER_MS)
+        if (state.value.phase == TrailerPhase.Loading) dispatch(TrailerEvent.Failed(TrailerErrorKind.Unknown))
     }
 
     // Cycle de vie : pause en arrière-plan, libération complète à la fermeture.
@@ -131,10 +138,15 @@ fun TrailerPlayer(key: String, title: String, onClose: () -> Unit) {
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); host?.release() }
+        onDispose {
+            lifecycle.removeObserver(observer); host?.release()
+            RemoteLog.info("trailer", "close key=$key try=$attempt phase=${state.value.phase} pos=${state.value.positionS.toInt()}")
+        }
     }
 
-    val st = state.value
+    // La position change deux fois par seconde : seule la ligne de progression la lit, pas tout l'écran (images perdues sur un Stick).
+    val phase by remember(state) { derivedStateOf { state.value.phase } }
+    val errorKind by remember(state) { derivedStateOf { state.value.error } }
     var showQr by remember { mutableStateOf(false) }
     var osdVisible by remember { mutableStateOf(true) }
     var lastActivity by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
@@ -147,7 +159,9 @@ fun TrailerPlayer(key: String, title: String, onClose: () -> Unit) {
         }
     }
 
-    val failed = st.phase == TrailerPhase.Error
+    val retrying = phase == TrailerPhase.Error && trailerShouldRetry(errorKind, attempt)
+    LaunchedEffect(retrying) { if (retrying) attempt++ }
+    val failed = phase == TrailerPhase.Error && !retrying
     val live = host != null && !failed
     val toggle: () -> Unit = { if (live) toggleCommands(state.value).forEach { host?.send(it) } }
     val skip: (Int) -> Unit = { delta ->
@@ -192,17 +206,17 @@ fun TrailerPlayer(key: String, title: String, onClose: () -> Unit) {
                 },
         ) {
             if (live && host != null) {
-                AndroidView(
+                androidx.compose.runtime.key(host) { AndroidView(
                     // Un cadre ne peut avoir qu'un parent : si la surcouche est recomposée ailleurs, on le détache d'abord.
                     factory = { (host.frame.parent as? android.view.ViewGroup)?.removeView(host.frame); host.frame },
                     modifier = Modifier.fillMaxSize(),
-                )
+                ) }
                 if (touch) {
                     // Tactile : la WebView avalerait les appuis ; un appui affiche les commandes, puis bascule lecture / pause.
                     Box(Modifier.fillMaxSize().pointerInput(osdVisible) { detectTapGestures { if (osdVisible) toggle() else poke() } })
                 }
             }
-            if (live && !st.ready && st.phase == TrailerPhase.Loading || live && st.phase == TrailerPhase.Buffering) {
+            if (live && (retrying || phase == TrailerPhase.Loading || phase == TrailerPhase.Buffering)) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(if (touch) 40.dp else 64.design).semantics { contentDescription = D.trailerLoading })
                 }
@@ -210,13 +224,13 @@ fun TrailerPlayer(key: String, title: String, onClose: () -> Unit) {
 
             if (failed || host == null) {
                 TrailerError(
-                    kind = st.error ?: TrailerErrorKind.NoWebView, qrUrl = TmdbTrailer.webUrl(key), showQr = showQr,
+                    kind = errorKind ?: TrailerErrorKind.NoWebView, qrUrl = TmdbTrailer.webUrl(key), showQr = showQr,
                     onShowQr = { showQr = true }, onClose = onClose, touch = touch,
                 )
             } else if (osdVisible || !touch) {
                 Controls(
-                    state = st, title = title, visible = osdVisible, touch = touch, playFocus = playFocus,
-                    onToggle = { poke(); toggle() }, onBack = { poke(); skip(-TRAILER_SKIP_S) }, onForward = { poke(); skip(TRAILER_SKIP_S) },
+                    state = state, title = title, visible = osdVisible, touch = touch, playFocus = playFocus,
+                    onToggle = { poke(); toggle() },
                     onSeek = { ratio -> poke(); val to = seekFromRatio(ratio, state.value.durationS); host.send(TrailerJs.seek(to)); dispatch(TrailerEvent.Seeked(to)) },
                     onClose = onClose,
                 )
@@ -230,10 +244,11 @@ private fun sz(touch: Boolean, tvPx: Int, touchDp: Int): Dp = if (touch) touchDp
 
 @Composable
 private fun Controls(
-    state: TrailerState, title: String, visible: Boolean, touch: Boolean, playFocus: FocusRequester,
-    onToggle: () -> Unit, onBack: () -> Unit, onForward: () -> Unit, onSeek: (Float) -> Unit, onClose: () -> Unit,
+    state: State<TrailerState>, title: String, visible: Boolean, touch: Boolean, playFocus: FocusRequester,
+    onToggle: () -> Unit, onSeek: (Float) -> Unit, onClose: () -> Unit,
 ) {
     val D = LocalDs.current
+    val playing by remember(state) { derivedStateOf { state.value.playing } }
     // Invisibles mais toujours focalisables sur TV : un appui sur une touche les réaffiche sans perdre le focus.
     Box(Modifier.fillMaxSize().alpha(if (visible) 1f else 0f)) {
         // Bas : progression puis boutons. Composé AVANT le haut pour que Lecture / Pause soit le premier focalisable.
@@ -243,20 +258,12 @@ private fun Controls(
                 .padding(horizontal = sz(touch, 96, 20), vertical = sz(touch, 48, 16)),
             verticalArrangement = Arrangement.spacedBy(sz(touch, 24, 12)),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(sz(touch, 20, 10))) {
-                Text(trailerClock(state.positionS), color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = if (touch) 13.sp else (24 / 2f).sp)
-                ProgressBar(progressRatio(state.positionS, state.durationS), touch, Modifier.weight(1f), onSeek)
-                Text(trailerClock(state.durationS), color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = if (touch) 13.sp else (24 / 2f).sp)
-            }
+            ProgressRow(state, visible, touch, onSeek)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(ICON_REW, D.trailerBack10, sz(touch, 96, 48), sz(touch, 40, 22), onBack)
-                Spacer(Modifier.width(sz(touch, 32, 20)))
                 RoundButton(
-                    if (state.playing) ICON_PAUSE else ICON_PLAY, if (state.playing) D.trailerPause else D.trailerPlay,
+                    if (playing) ICON_PAUSE else ICON_PLAY, if (playing) D.trailerPause else D.trailerPlay,
                     sz(touch, 120, 64), sz(touch, 52, 30), onToggle, fill = true, modifier = Modifier.focusRequester(playFocus),
                 )
-                Spacer(Modifier.width(sz(touch, 32, 20)))
-                RoundButton(ICON_FWD, D.trailerFwd10, sz(touch, 96, 48), sz(touch, 40, 22), onForward)
             }
         }
         // Haut : titre et Fermer.
@@ -273,6 +280,18 @@ private fun Controls(
             Spacer(Modifier.width(sz(touch, 24, 12)))
             RoundButton(ICON_CLOSE, D.trailerClose, sz(touch, 80, 48), sz(touch, 32, 22), onClose)
         }
+    }
+}
+
+/** Temps et barre : seule fonction qui lit la position ; masquée, elle ne la lit plus. */
+@Composable
+private fun ProgressRow(state: State<TrailerState>, visible: Boolean, touch: Boolean, onSeek: (Float) -> Unit) {
+    val st = if (visible) state.value else TrailerState()
+    val size = if (touch) 13.sp else (24 / 2f).sp
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(sz(touch, 20, 10))) {
+        Text(trailerClock(st.positionS), color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = size)
+        ProgressBar(progressRatio(st.positionS, st.durationS), touch, Modifier.weight(1f), onSeek)
+        Text(trailerClock(st.durationS), color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = size)
     }
 }
 
@@ -346,6 +365,23 @@ private fun PillAction(label: String, touch: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** Applique les événements du lecteur et note au journal ce qui sert au diagnostic : prêt, première image, échec. */
+private fun trailerDispatch(state: MutableState<TrailerState>, key: String, attempt: Int): (TrailerEvent) -> Unit {
+    val t0 = SystemClock.uptimeMillis()
+    var started = false
+    return { e ->
+        val before = state.value
+        val after = before.reduce(e)
+        state.value = after
+        val ms = SystemClock.uptimeMillis() - t0
+        if (after.ready && !before.ready) RemoteLog.info("trailer", "ready key=$key try=$attempt ms=$ms")
+        if (after.phase == TrailerPhase.Playing && !started) { started = true; RemoteLog.info("trailer", "playing key=$key try=$attempt ms=$ms") }
+        if (after.phase == TrailerPhase.Error && before.phase != TrailerPhase.Error) {
+            RemoteLog.warn("trailer", "failed kind=${after.error} code=${(e as? TrailerEvent.Error)?.code} key=$key try=$attempt ready=${before.ready} phase=${before.phase} pos=${before.positionS.toInt()} ms=$ms")
+        }
+    }
+}
+
 /** Pont JavaScript → Kotlin. Les appels arrivent sur un fil de la WebView : on repasse sur le fil principal, et plus rien après la fermeture. */
 internal class TrailerBridge(private val onEvent: (TrailerEvent) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
@@ -386,11 +422,11 @@ internal class TrailerHost private constructor(val frame: FrameLayout, private v
     companion object {
         /**
          * Crée la WebView et charge la page du lecteur. Null si le composant WebView manque ou est désactivé (certaines box :
-         * le constructeur lève alors `AndroidRuntimeException`). L'origine https de la page ([TRAILER_BASE_URL]) donne à
+         * le constructeur lève alors `AndroidRuntimeException`). L'origine https de la page ([origin]) donne à
          * YouTube le Referer exigé pour les intégrations (sinon erreurs 152/153).
          */
         @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
-        fun create(ctx: Context, key: String, onEvent: (TrailerEvent) -> Unit): TrailerHost? = runCatching {
+        fun create(ctx: Context, key: String, origin: String, scale: Double, onEvent: (TrailerEvent) -> Unit): TrailerHost? = runCatching {
             val web = WebView(ctx)
             val bridge = TrailerBridge(onEvent)
             web.setBackgroundColor(AColor.BLACK)
@@ -415,9 +451,14 @@ internal class TrailerHost private constructor(val frame: FrameLayout, private v
                     return true
                 }
             }
+            // Sans ce client, les WebView anciennes affichent une grosse icône grise de lecture avant la première image.
+            web.webChromeClient = object : WebChromeClient() {
+                override fun getDefaultVideoPoster(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            }
+            RemoteLog.info("trailer", "open key=$key webview=${webViewVersion(web.settings.userAgentString)} origin=$origin scale=$scale")
             val frame = FrameLayout(ctx).apply { addView(web, FrameLayout.LayoutParams(-1, -1)) }
-            web.loadDataWithBaseURL(TRAILER_BASE_URL, trailerPageHtml(key), "text/html", "utf-8", null)
+            web.loadDataWithBaseURL("$origin/", trailerPageHtml(key, origin, scale), "text/html", "utf-8", null)
             TrailerHost(frame, web, bridge)
-        }.getOrNull()
+        }.onFailure { RemoteLog.warn("trailer", "webview unavailable ${it.javaClass.simpleName}") }.getOrNull()
     }
 }

@@ -4,6 +4,24 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.76] — 2026-12-26 (Android) — « Depuis le début » pour les séries, bandes-annonces plus solides
+
+### Lecteur
+- Les boutons « −10 s » et « +10 s » sont retirés, sur la TV, sur le téléphone et dans les bandes-annonces. On avance et on recule toujours avec Gauche / Droite sur la barre de progression, ou en touchant deux fois l'écran du téléphone. En direct différé, le téléphone garde ses boutons de 30 secondes.
+- Séries : nouveau bouton « Depuis le début », dans la fiche (quand un épisode est commencé) et pendant la lecture.
+
+### Bandes-annonces
+- Quand une bande-annonce ne répond pas ou ne démarre pas, l'appli réessaie une fois toute seule, puis affiche un message clair au lieu d'un écran noir.
+- Un rond d'attente reste affiché jusqu'à la première image.
+- Sur la TV, l'image demandée est plus légère et l'écran travaille moins pendant la lecture.
+- La bande-annonce de TMDB passe avant celle du fournisseur, souvent supprimée de YouTube.
+- Les sous-titres de YouTube ne s'affichent plus tout seuls.
+
+### In English
+- Removed the −10 s / +10 s buttons from the players; Left / Right on the progress bar and double tap still skip.
+- Series: new "From the beginning" button, on the series page and during playback.
+- Trailers: automatic retry, a clear message instead of a black screen, lighter playback on TV, working TMDB trailers first, no unwanted captions.
+
 ## [1.5.75] — 2026-12-26 (Android) — Image de l'appli dans le menu du Fire TV
 
 - Menu du Fire TV : l'appli pouvait y apparaître comme une case grise. Son image est maintenant rangée là où le menu d'Amazon la cherche, et elle est plus nette sur la télé. Si la case reste grise après la mise à jour, redémarrer le Fire TV.

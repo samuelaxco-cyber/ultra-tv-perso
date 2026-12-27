@@ -113,6 +113,10 @@ class TmdbLogicTest {
         val v = mergeVodInfo(src, movie, t)!!
         assertEquals("Source", v.plot); assertEquals("https://www.youtube.com/watch?v=trailer0000", v.trailer); assertEquals("https://image.tmdb.org/t/p/w1280/b.jpg", v.backdrop)
         assertEquals("22", v.tmdbId)
+        // Bande-annonce : TMDB d'abord, celle de la source seulement à défaut.
+        val withOwn = src.copy(trailer = "source00000")
+        assertEquals("https://www.youtube.com/watch?v=trailer0000", mergeVodInfo(withOwn, movie, t)!!.trailer)
+        assertEquals("source00000", mergeVodInfo(withOwn, movie, t.copy(trailerKey = null))!!.trailer)
     }
     @Test fun mergeSeries_comblePoster() {
         val s = SeriesEntity(providerId = 1, remoteId = "s", name = "S", poster = null, categoryId = null, year = null, rating = null, plot = null)

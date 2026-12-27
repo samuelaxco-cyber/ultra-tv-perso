@@ -250,7 +250,8 @@ fun mergeVodInfo(src: VodInfoEntity?, movie: MovieEntity, t: TmdbInfoEntity?): V
         releaseDate = base.releaseDate.orNullIfBlank() ?: t.releaseDate.orNullIfBlank(),
         rating = base.rating?.takeIf { it > 0.0 } ?: t.rating,
         backdrop = base.backdrop.orNullIfBlank() ?: t.backdropUrl,
-        trailer = base.trailer.orNullIfBlank() ?: t.trailerKey?.let(TmdbTrailer::webUrl),
+        // TMDB d'abord : sa bande-annonce est vérifiée et dans la langue de l'appli ; celle des sources est souvent morte.
+        trailer = t.trailerKey.orNullIfBlank()?.let(TmdbTrailer::webUrl) ?: base.trailer.orNullIfBlank(),
         tmdbId = base.tmdbId.orNullIfBlank() ?: t.tmdbId.toString(),
     )
 }

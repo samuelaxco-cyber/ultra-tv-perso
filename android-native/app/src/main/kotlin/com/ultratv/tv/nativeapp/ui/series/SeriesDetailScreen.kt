@@ -168,6 +168,9 @@ private fun SeriesDetailBody(
                 if (resuming) D.resumeEpisode(target.season, target.episode) else D.playEpisodeLabel(target.season, target.episode),
                 { vm.playEpisode(series.name, series.remoteId, series.providerId, target, onPlayEpisode) },
             )
+            if (target != null && resuming) com.ultratv.tv.nativeapp.ui.mobile.MobileSecondaryButton(
+                M.fromStart, onClick = { vm.restartEpisode(series.name, series.remoteId, series.providerId, target, onPlayEpisode) },
+            )
             com.ultratv.tv.nativeapp.ui.mobile.MobileActionTile(Icons.Heart, if (isFav) M.inMyList else M.myList, { fav.toggle() }, Modifier.fillMaxWidth(), active = isFav, fill = isFav)
             if (trailerKey != null) com.ultratv.tv.nativeapp.ui.mobile.MobileActionTile(com.ultratv.tv.nativeapp.ui.mobile.MobileIcons.Trailer, D.trailerLabel, { trailerOpen = true }, Modifier.fillMaxWidth())
             com.ultratv.tv.nativeapp.ui.trakt.TraktSeriesButton(series, eps, activeSeason, touch = true)
@@ -242,6 +245,7 @@ private fun SeriesDetailBody(
         ),
         onSeason = { season = it },
         onPlayTarget = { target?.let { vm.playEpisode(series.name, series.remoteId, series.providerId, it, onPlayEpisode) } },
+        onFromStart = { target?.let { vm.restartEpisode(series.name, series.remoteId, series.providerId, it, onPlayEpisode) } },
         onPlayEpisode = { vm.playEpisode(series.name, series.remoteId, series.providerId, it, onPlayEpisode) },
         onOpenPerson = onOpenPerson,
         dlVm = dlVm, dlStrings = dlStrings, onBack = onBack, onRetryEpisodes = vm::retryEpisodes, onSelectVersion = vm::selectVersion,
