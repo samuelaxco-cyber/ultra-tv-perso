@@ -274,6 +274,7 @@
     <string name="ds_notice_software">فك الترميز البرمجي</string>
     <string name="ds_notice_retry">إعادة الاتصال…</string>
     <string name="ds_notice_no_sound">الصوت غير متاح في هذه النسخة. جرّب نسخة أخرى من القناة.</string>
+    <string name="ds_notice_sound_offset">الصوت والصورة غير متزامنين في هذه القناة، ولا يوجد مصدر آخر متاح.</string>
     <string name="ds_notice_other_copy">المصدر معطل: تم الانتقال إلى مصدر آخر للقناة</string>
     <string name="ds_engine">محرك التشغيل</string>
     <string name="ds_decoding">فك الترميز</string>

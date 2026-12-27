@@ -4,6 +4,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.77] — 2026-12-27 (Android) — Son décalé : autre source automatique
+
+- Direct : quand le son et l'image d'une chaîne arrivent décalés de plusieurs secondes dans le signal du fournisseur, l'appli passe toute seule à une autre source de la même chaîne. S'il n'y en a pas, la lecture continue et un message le dit.
+
+### In English
+- Live TV: when a channel's sound and picture are several seconds apart in the provider's stream, the app switches to another source of the same channel. If there is none, playback continues and a message says so.
+
 ## [1.5.76] — 2026-12-26 (Android) — « Depuis le début » pour les séries, bandes-annonces plus solides
 
 ### Lecteur

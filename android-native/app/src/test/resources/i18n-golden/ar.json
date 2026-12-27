@@ -368,6 +368,7 @@
   "DesignStrings.getNoticeOtherCopy()": "المصدر معطل: تم الانتقال إلى مصدر آخر للقناة",
   "DesignStrings.getNoticeRetry()": "إعادة الاتصال\u2026",
   "DesignStrings.getNoticeSoftware()": "فك الترميز البرمجي",
+  "DesignStrings.getNoticeSoundOffset()": "الصوت والصورة غير متزامنين في هذه القناة، ولا يوجد مصدر آخر متاح.",
   "DesignStrings.getNoticeVlc()": "التشغيل عبر VLC",
   "DesignStrings.getOff()": "إيقاف",
   "DesignStrings.getOffState()": "معطّل",

@@ -368,6 +368,7 @@
   "DesignStrings.getNoticeOtherCopy()": "Fuente caída: se usa otra fuente del canal",
   "DesignStrings.getNoticeRetry()": "Reconectando\u2026",
   "DesignStrings.getNoticeSoftware()": "Decodificación por software",
+  "DesignStrings.getNoticeSoundOffset()": "Sonido e imagen desfasados en este canal, y no hay otra fuente disponible.",
   "DesignStrings.getNoticeVlc()": "Reproduciendo con VLC",
   "DesignStrings.getOff()": "Desactivados",
   "DesignStrings.getOffState()": "Desactivado",

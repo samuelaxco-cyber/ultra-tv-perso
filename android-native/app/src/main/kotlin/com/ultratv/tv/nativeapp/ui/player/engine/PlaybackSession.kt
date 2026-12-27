@@ -26,7 +26,7 @@ import com.ultratv.tv.nativeapp.ui.player.StreamDiagnostic
 enum class Phase { LOADING, PLAYING, ENDED, ERROR }
 
 /** Avis discret à l'utilisateur (toast) ; le texte est localisé par l'interface. */
-enum class Notice { USING_EXO, USING_VLC, USING_SOFTWARE, RETRYING, NO_SOUND }
+enum class Notice { USING_EXO, USING_VLC, USING_SOFTWARE, RETRYING, NO_SOUND, SOUND_OFFSET }
 
 data class SessionState(
     val phase: Phase = Phase.LOADING,
@@ -862,6 +862,7 @@ class PlaybackSession(
                                 else if (silentLoading(loading, e.bytesReceived().let { if (it < 0) -1L else it - from })) break
                                 delay(1_000); loading += 1_000
                             }
+                            if (engine === e && leaveOffsetSource(e)) return@launch
                             if (engine !== e || !e.audioNeverStarted()) return@launch
                             val switched = e.tryNextAudioTrack()
                             com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live audio silent -> next track switched=$switched loading=${!e.isPlaying}")
@@ -1253,6 +1254,21 @@ class PlaybackSession(
         }
         com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live audio never started -> $step, rebuild engine=${combo.engine.name}")
         launch(combo)
+        return true
+    }
+
+    /**
+     * Son et image décalés dans le signal lui-même (voir [AudioOffset]) : ni un autre décodeur ni le réglage du décalage n'y
+     * peuvent rien, une autre copie de la chaîne est prise. Sans autre copie, la lecture continue et un avis le dit.
+     * Vrai = cas traité (rien d'autre à essayer pour le son).
+     */
+    private suspend fun leaveOffsetSource(e: PlayerEngine): Boolean {
+        val ms = e.audioOffsetMs()
+        if (ms <= 0L) return false
+        com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live audio offset in stream skipped=${ms}ms engine=${combo.engine.name}")
+        while (engine === e && (previewMode || waitForSurface)) delay(2_000)   // jamais depuis un aperçu
+        if (engine !== e) return true
+        if (!toOtherCopy(PlayErrorKind.UNKNOWN, "audio offset") && engine === e) _notices.tryEmit(Notice.SOUND_OFFSET)
         return true
     }
 

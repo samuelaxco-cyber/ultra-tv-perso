@@ -1005,7 +1005,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
     }
     LaunchedEffect(Unit) {
         session.notices.collect { n ->
-            Toaster.show(when (n) { Notice.USING_VLC -> D.noticeVlc; Notice.USING_EXO -> D.noticeExo; Notice.USING_SOFTWARE -> D.noticeSoftware; Notice.RETRYING -> D.noticeRetry; Notice.NO_SOUND -> D.noticeNoSound })
+            Toaster.show(when (n) { Notice.USING_VLC -> D.noticeVlc; Notice.USING_EXO -> D.noticeExo; Notice.USING_SOFTWARE -> D.noticeSoftware; Notice.RETRYING -> D.noticeRetry; Notice.NO_SOUND -> D.noticeNoSound; Notice.SOUND_OFFSET -> D.noticeSoundOffset })
         }
     }
     // Source en panne (figée, muette, coupée) : autre copie de la même chaîne, sans rien demander.

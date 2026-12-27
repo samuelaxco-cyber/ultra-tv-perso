@@ -164,6 +164,8 @@ interface PlayerEngine {
     fun loadProgress(): Long = -1L
     /** Direct Exo : la piste audio est choisie mais aucun échantillon n'est sorti alors que des images l'ont été (audio jamais démarré) ; faux si inconnu. */
     fun audioNeverStarted(): Boolean = false
+    /** Direct Exo : son jeté au départ (ms) parce que le signal date le son bien avant l'image (voir [AudioOffset]) ; 0 = normal ou inconnu. */
+    fun audioOffsetMs(): Long = 0L
     /** Passe à la piste audio suivante du flux (non essayée) ; faux s'il n'y en a pas. */
     fun tryNextAudioTrack(): Boolean = false
     /** Images vidéo sorties du décodeur (rendues, sautées ou perdues) depuis l'ouverture ; -1 si le moteur ne l'expose pas. */

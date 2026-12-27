@@ -368,6 +368,7 @@
   "DesignStrings.getNoticeOtherCopy()": "Source en panne : passage à une autre source de la chaîne",
   "DesignStrings.getNoticeRetry()": "Reconnexion\u2026",
   "DesignStrings.getNoticeSoftware()": "Décodage logiciel",
+  "DesignStrings.getNoticeSoundOffset()": "Son et image décalés sur cette chaîne, et aucune autre source disponible.",
   "DesignStrings.getNoticeVlc()": "Lecture avec VLC",
   "DesignStrings.getOff()": "Désactivés",
   "DesignStrings.getOffState()": "Désactivé",

@@ -503,6 +503,13 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         a.renderedOutputBufferCount == 0 && (v?.renderedOutputBufferCount ?: 0) > 0
     }.getOrDefault(false)
 
+    override fun audioOffsetMs(): Long = runCatching {
+        val a = audioCounters?.also { it.ensureUpdated() } ?: return@runCatching 0L
+        val v = videoCounters?.also { it.ensureUpdated() } ?: return@runCatching 0L
+        val f = player.audioFormat ?: return@runCatching 0L
+        AudioOffset.skippedMs(a.skippedOutputBufferCount, f.sampleMimeType, f.sampleRate).takeIf { AudioOffset.isOffset(it, v.skippedOutputBufferCount) } ?: 0L
+    }.getOrDefault(0L)
+
     /** Piste audio suivante du flux (pas encore essayée) quand la choisie ne sort rien ; faux s'il n'en reste aucune. */
     override fun tryNextAudioTrack(): Boolean = runCatching {
         val a = flat(C.TRACK_TYPE_AUDIO)

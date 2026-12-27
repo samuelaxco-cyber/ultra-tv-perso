@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +36,8 @@ class PlaybackSessionOtherCopyTest {
         var silent = false
         var released = false
         override fun audioNeverStarted() = silent
+        var offsetMs = 0L
+        override fun audioOffsetMs() = offsetMs
         override fun play() {}
         override fun pause() {}
         override fun seekTo(ms: Long) {}
@@ -93,6 +96,45 @@ class PlaybackSessionOtherCopyTest {
     private fun PlaybackSession.fail(cause: LiveRecoveryPolicy.Cause) {
         PlaybackSession::class.java.getDeclaredMethod("reconnectLive", LiveRecoveryPolicy.Cause::class.java).apply { isAccessible = true }.invoke(this, cause)
         scope.advanceTimeBy(11_000); scope.runCurrent()
+    }
+
+    @Test
+    fun sonDecaleDansLeSignal_autreCopie_sansRelanceDuMemeFlux() {
+        val s = session().withCopy(true); s.start("http://a/1", "1:a"); scope.runCurrent()
+        created.last().offsetMs = 25_000; created.last().silent = true
+        emit(EngineEvent.FirstFrame); scope.advanceTimeBy(20_000); scope.runCurrent()
+        assertEquals(1, asked)
+        assertEquals(1, created.size)
+        assertEquals(false, memo.prefersPlatformAudio("1:a"))
+    }
+
+    @Test
+    fun sonDecale_aucuneAutreCopie_unSeulAvis_laLectureContinue() {
+        val s = session().withCopy(false); s.start("http://a/1", "1:a"); scope.runCurrent()
+        val seen = mutableListOf<Notice>()
+        scope.backgroundScope.launch { s.notices.collect { seen += it } }; scope.runCurrent()
+        created.last().offsetMs = 25_000
+        emit(EngineEvent.FirstFrame); scope.advanceTimeBy(20_000); scope.runCurrent()
+        assertEquals(1, asked)
+        assertEquals(listOf(Notice.SOUND_OFFSET), seen)
+        assertEquals(1, created.size)
+    }
+
+    @Test
+    fun sonDecaleEnApercu_autreCopieSeulementEnPleinEcran() {
+        val s = session().withCopy(true); s.previewMode = true; s.start("http://a/1", "1:a"); scope.runCurrent()
+        created.last().offsetMs = 25_000
+        emit(EngineEvent.FirstFrame); scope.advanceTimeBy(8_000); scope.runCurrent()
+        assertEquals(0, asked)
+        s.previewMode = false; scope.advanceTimeBy(3_000); scope.runCurrent()
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun sonNormal_aucunChangement() {
+        val s = session().withCopy(true); s.start("http://a/1", "1:a"); scope.runCurrent()
+        emit(EngineEvent.FirstFrame); scope.advanceTimeBy(20_000); scope.runCurrent()
+        assertEquals(0, asked)
     }
 
     @Test

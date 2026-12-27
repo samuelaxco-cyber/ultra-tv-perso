@@ -368,6 +368,7 @@
   "DesignStrings.getNoticeOtherCopy()": "Source down: switched to another source of the channel",
   "DesignStrings.getNoticeRetry()": "Reconnecting\u2026",
   "DesignStrings.getNoticeSoftware()": "Software decoding",
+  "DesignStrings.getNoticeSoundOffset()": "Sound and picture are out of sync on this channel, and no other source is available.",
   "DesignStrings.getNoticeVlc()": "Playing with VLC",
   "DesignStrings.getOff()": "Off",
   "DesignStrings.getOffState()": "Off",
