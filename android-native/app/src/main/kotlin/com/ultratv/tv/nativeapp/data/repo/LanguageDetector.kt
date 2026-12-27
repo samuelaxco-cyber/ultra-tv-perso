@@ -35,7 +35,8 @@ object LanguageDetector {
         Regex("""(?i)\b(GERMAN|DEU)\b""") to "de",
         Regex("""(?i)\b(PORTUGUESE|POR)\b""") to "pt",
     )
-    private val prefix = Regex("""^\s*\[?\(?([A-Za-z]{2,4}(?:[-\s][A-Za-z+]{1,6})?)[\])]?\s*(?:[:|]|\s-\s)""")
+    // « 4K-EN - » : la qualité placée devant le code est sautée (« 4K - Titre » reste sans langue).
+    private val prefix = Regex("""^\s*\[?\(?(?:[48][Kk][-\s])?([A-Za-z]{2,4}(?:[-\s][A-Za-z+]{1,6})?)[\])]?\s*(?:[:|]|\s-\s)""")
     private val keywordLang: List<Pair<String, String>> = listOf(
         "تركية" to "tr", "تركي" to "tr", "هندية" to "hi", "كورية" to "ko", "فارسي" to "fa", "إيرانية" to "fa", "مسلسلات عربية" to "ar", "عربية" to "ar", "عربي" to "ar",
     )

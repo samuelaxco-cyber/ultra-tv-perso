@@ -1,6 +1,11 @@
 package com.ultratv.tv.nativeapp.ui.mobile
 
 import com.ultratv.tv.nativeapp.ui.common.uniqueItems
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -196,7 +201,7 @@ fun MobileHomeScreen(
     val playChannel: (ChannelEntity) -> Unit = remember(onPlay) { { c -> onPlay(c.streamUrl, c.title) } }
     val startPairing = remember(onGoSettings) { { com.ultratv.tv.nativeapp.StartupNav.startPairing.value = true; onGoSettings() } }
     TouchRefresh(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = rememberKeptPosition(sections.isNotEmpty()), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             item(key = "topbar", contentType = "topbar") { MobileTopBar(state.profileInitial, state.profileColor, onSearch, onProfile) }
             val h = state.hero
             when {
@@ -259,6 +264,28 @@ fun MobileHomeScreen(
         target, homeLayout, com.ultratv.tv.nativeapp.ui.home.movableShown(sections), onSave = onHomeLayout, onDone = { menuFor = null; menuCard = null },
         extra = menuCard?.let { c -> onRemoveHistory?.let { rm -> listOf(com.ultratv.tv.nativeapp.ui.home.RowMenuEntry(D.rowMenuRemove(c.title), true) { rm(c.entry); menuFor = null; menuCard = null }) } }.orEmpty(),
     )
+}
+
+/**
+ * Position de l'accueil tactile. Au retour, si les rangées ne sont pas encore là, la liste raccourcie ramène la position
+ * sauvegardée vers le haut : on la repose à leur arrivée, sauf si le doigt a déjà fait défiler.
+ */
+@Composable
+private fun rememberKeptPosition(hasRows: Boolean): androidx.compose.foundation.lazy.LazyListState {
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Lue avant la première mesure (c'est elle qui raccourcirait la position), sans observer le défilement.
+    val lost = androidx.compose.runtime.remember {
+        if (hasRows) null else androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+            (state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset).takeIf { it != 0 to 0 }
+        }
+    }
+    val arrived by androidx.compose.runtime.rememberUpdatedState(hasRows)
+    if (lost != null) androidx.compose.runtime.LaunchedEffect(state) {
+        val touched = state.interactionSource.interactions.filterIsInstance<androidx.compose.foundation.interaction.DragInteraction.Start>().map { false }
+        val rows = androidx.compose.runtime.snapshotFlow { arrived }.filter { it }.map { true }
+        if (kotlinx.coroutines.withTimeoutOrNull(3_000) { merge(touched, rows).first() } == true) state.scrollToItem(lost.first, lost.second)
+    }
+    return state
 }
 
 /** Rangée d'affiches Trakt (films et séries mêlés, ordre de Trakt) ; toucher ouvre la fiche existante. */

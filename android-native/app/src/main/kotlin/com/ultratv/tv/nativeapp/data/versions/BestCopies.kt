@@ -58,9 +58,13 @@ object BestCopies {
     private const val NO_YEAR = "0"
 }
 
-fun List<MovieEntity>.bestCopies(visible: (MovieEntity) -> Boolean = { true }): List<MovieEntity> =
-    BestCopies.pick(this, visible, { it.providerId }, { it.groupKey }, { it.repScore }, { it.remoteId })
+/** [preferredLang] non vide (suggestions de l'accueil) : la copie de cette langue passe avant la qualité ([HomeLanguage.rank]). */
+fun List<MovieEntity>.bestCopies(preferredLang: String = "", visible: (MovieEntity) -> Boolean = { true }): List<MovieEntity> =
+    BestCopies.pick(this, visible, { it.providerId }, { it.groupKey }, { HomeLanguage.rank(it.lang, preferredLang) * LANG_WEIGHT + it.repScore }, { it.remoteId })
 
 @JvmName("bestSeriesCopies")
-fun List<SeriesEntity>.bestCopies(visible: (SeriesEntity) -> Boolean = { true }): List<SeriesEntity> =
-    BestCopies.pick(this, visible, { it.providerId }, { it.groupKey }, { it.repScore }, { it.remoteId })
+fun List<SeriesEntity>.bestCopies(preferredLang: String = "", visible: (SeriesEntity) -> Boolean = { true }): List<SeriesEntity> =
+    BestCopies.pick(this, visible, { it.providerId }, { it.groupKey }, { HomeLanguage.rank(it.lang, preferredLang) * LANG_WEIGHT + it.repScore }, { it.remoteId })
+
+/** Plus grand que tout `repScore` (affiche + qualité). */
+private const val LANG_WEIGHT = 1_000

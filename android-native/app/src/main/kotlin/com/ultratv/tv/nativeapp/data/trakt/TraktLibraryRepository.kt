@@ -1,5 +1,6 @@
 package com.ultratv.tv.nativeapp.data.trakt
 
+import com.ultratv.tv.nativeapp.data.versions.HomeLanguage
 import com.ultratv.tv.nativeapp.BuildConfig
 import com.ultratv.tv.nativeapp.data.config.CloudSyncClient
 import com.ultratv.tv.nativeapp.data.config.DeviceTokenStore
@@ -200,19 +201,23 @@ class TraktCatalogMatcher(
     /** Titres de la watchlist devenus disponibles à cette synchro (notification locale ; jamais envoyés au serveur). */
     private val onNewlyAvailable: suspend (List<String>) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Langue préférée entre copies d'un titre ([HomeLanguage.preferred]) ; « » = aucune préférence. */
+    private val preferredLang: Flow<String> = flowOf(""),
 ) {
     @Inject constructor(
         movies: MovieDao, series: SeriesDao, repo: TraktLibraryRepository, store: FileTraktStore,
         providers: com.ultratv.tv.nativeapp.data.db.ProviderDao, episodes: EpisodeDao,
         catalog: dagger.Lazy<com.ultratv.tv.nativeapp.data.repo.CatalogRepository>,
         importer: TraktProgressImporter, prefs: TraktPrefsStore, notifier: WatchlistAvailabilityNotifier,
+        userPrefs: com.ultratv.tv.nativeapp.data.prefs.UserPreferencesStore,
     ) : this(
         movies, series, repo, store as TraktStore, { id -> providers.observeCatalogStamp(id) },
         { sid -> episodes.forSeries(sid) }, { sid -> catalog.get().loadEpisodes(sid) }, { hits -> importer.import(hits) }, prefs.state,
         { titles -> notifier.notify(titles) },
+        preferredLang = userPrefs.flow.map { HomeLanguage.preferred(it.language) },
     )
 
-    private data class Sig(val pid: Long, val stamp: Long, val lib: TraktLibrary)
+    private data class Sig(val pid: Long, val stamp: Long, val lib: TraktLibrary, val preferred: String)
     @Volatile private var cached: Pair<Sig, TraktRows>? = null
     private val computeLock = Mutex()
     // Mémoire de la watchlist par source (chargée du disque une fois) : titres devenus disponibles à une synchro.
@@ -239,7 +244,7 @@ class TraktCatalogMatcher(
     private fun allRows(pid: Flow<Long?>): Flow<TraktRows> = flow {
         repo.restore()
         emitAll(
-            combine(pid.distinctUntilChanged(), repo.library) { id, lib -> id to lib }.flatMapLatest { (id, lib) ->
+            combine(pid.distinctUntilChanged(), repo.library, preferredLang.distinctUntilChanged()) { id, lib, pref -> Triple(id, lib, pref) }.flatMapLatest { (id, lib, pref) ->
                 if (id == null || !lib.linked || lib.isNoList) {
                     if (!lib.linked) forget()
                     flowOf(TraktRows.EMPTY)
@@ -253,7 +258,7 @@ class TraktCatalogMatcher(
                         var first = true
                         emitAll(stamps.transformLatest { st ->
                             if (first) first = false else delay(SETTLE_MS)
-                            emit(compute(Sig(id, st, lib)))
+                            emit(compute(Sig(id, st, lib, pref)))
                         })
                     }
                 }
@@ -297,10 +302,10 @@ class TraktCatalogMatcher(
         if (wantedMovies.isNotEmpty()) scan(movieIdx, wantedMovies) { after -> movies.liteChunk(sig.pid, after, CHUNK) }
         if (wantedSeries.isNotEmpty()) scan(seriesIdx, wantedSeries) { after -> series.liteChunk(sig.pid, after, CHUNK) }
         val budget = intArrayOf(MAX_EPISODE_LOADS)
-        val upNext = upNext(candidates, seriesIdx, budget)
-        val rows = withRecent(sig, lib, movieIdx, seriesIdx, TraktAvailability.rows(lib, movieIdx, seriesIdx).copy(upNext = upNext))
+        val upNext = upNext(candidates, seriesIdx, budget, sig.preferred)
+        val rows = withRecent(sig, lib, movieIdx, seriesIdx, TraktAvailability.rows(lib, movieIdx, seriesIdx, sig.preferred).copy(upNext = upNext))
         // Reprises Trakt → historique local (jamais au-dessus d'une position locale plus récente).
-        runCatching { importer(playbackHits(sig.pid, lib.playback, movieIdx, seriesIdx, budget)) }
+        runCatching { importer(playbackHits(sig.pid, lib.playback, movieIdx, seriesIdx, budget, sig.preferred)) }
         cached = sig to rows
         if (sig.stamp > 0 && persisted[sig.pid] != rows) {
             persisted[sig.pid] = rows
@@ -324,7 +329,7 @@ class TraktCatalogMatcher(
         for (item in lib.watchlist) {
             val id = TraktWatchlistTracker.id(item)
             ids += id
-            TraktAvailability.resolve(listOf(item), movieIdx, seriesIdx).firstOrNull()?.let { cards[id] = it }
+            TraktAvailability.resolve(listOf(item), movieIdx, seriesIdx, sig.preferred).firstOrNull()?.let { cards[id] = it }
         }
         val states = watchStates ?: withContext(Dispatchers.IO) { TraktWatchlistTracker.decode(store.readWatch()) }.also { watchStates = it }
         val result = TraktWatchlistTracker.update(states[sig.pid], ids, cards.keys, clock())
@@ -348,12 +353,14 @@ class TraktCatalogMatcher(
         return runCatching { episodesOf(seriesId) }.getOrDefault(emptyList())
     }
 
-    private suspend fun upNext(candidates: List<TraktWatchedShow>, seriesIdx: Map<String, List<CatalogLite>>, budget: IntArray): List<TraktUpNextCard> {
+    private suspend fun upNext(
+        candidates: List<TraktWatchedShow>, seriesIdx: Map<String, List<CatalogLite>>, budget: IntArray, preferred: String,
+    ): List<TraktUpNextCard> {
         val out = ArrayList<TraktUpNextCard>()
         val seen = HashSet<Long>()
         for (show in candidates) {
             if (out.size >= TraktUpNext.MAX_CARDS) break
-            val card = TraktAvailability.resolve(listOf(show.item), emptyMap(), seriesIdx).firstOrNull() ?: continue
+            val card = TraktAvailability.resolve(listOf(show.item), emptyMap(), seriesIdx, preferred).firstOrNull() ?: continue
             if (!seen.add(card.id)) continue
             val eps = episodes(card.id, budget).map { EpisodeRef(it.season, it.episode) }
             val next = TraktUpNext.nextEpisode(show.episodes, eps) ?: continue
@@ -364,10 +371,11 @@ class TraktCatalogMatcher(
 
     private suspend fun playbackHits(
         pid: Long, playback: List<TraktPlayback>, movieIdx: Map<String, List<CatalogLite>>, seriesIdx: Map<String, List<CatalogLite>>, budget: IntArray,
+        preferred: String,
     ): List<PlaybackHit> {
         val out = ArrayList<PlaybackHit>()
         for (p in playback) {
-            val card = TraktAvailability.resolve(listOf(p.item), movieIdx, seriesIdx).firstOrNull() ?: continue
+            val card = TraktAvailability.resolve(listOf(p.item), movieIdx, seriesIdx, preferred).firstOrNull() ?: continue
             val runtimeMs = (p.runtimeMin ?: 0) * 60_000L
             if (!p.item.isShow) {
                 val m = movies.byId(card.id) ?: continue

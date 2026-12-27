@@ -1,5 +1,6 @@
 package com.ultratv.tv.nativeapp.data.trakt
 
+import com.ultratv.tv.nativeapp.data.versions.HomeLanguage
 import com.ultratv.tv.nativeapp.data.db.CatalogLite
 import org.json.JSONArray
 import org.json.JSONObject
@@ -393,12 +394,12 @@ object TraktAvailability {
     }
 
     /** Les rangées d'après les index du catalogue (pur, testé sans base) ; « À suivre » est calculé à part. */
-    fun rows(lib: TraktLibrary, movies: Map<String, List<CatalogLite>>, series: Map<String, List<CatalogLite>>) = TraktRows(
-        resolve(lib.watchlist, movies, series),
-        resolve(lib.recommendations, movies, series),
-        resolve(lib.trending, movies, series),
-        resolve(lib.popular, movies, series),
-        lib.lists.map { TraktListRow(it.id, it.name, resolve(it.items, movies, series)) }.filter { it.cards.isNotEmpty() },
+    fun rows(lib: TraktLibrary, movies: Map<String, List<CatalogLite>>, series: Map<String, List<CatalogLite>>, preferred: String = "") = TraktRows(
+        resolve(lib.watchlist, movies, series, preferred),
+        resolve(lib.recommendations, movies, series, preferred),
+        resolve(lib.trending, movies, series, preferred),
+        resolve(lib.popular, movies, series, preferred),
+        lib.lists.map { TraktListRow(it.id, it.name, resolve(it.items, movies, series, preferred)) }.filter { it.cards.isNotEmpty() },
     )
 
     /**
@@ -416,15 +417,20 @@ object TraktAvailability {
             // titres qui peuvent correspondre. Résultat identique à la règle complète (voir mayMatch).
             if (firstWords != null && !mayMatch(e.title, firstWords)) continue
             val k = TraktMatch.matchKey(e.title)
-            if (k.isNotEmpty() && k in wanted) index.getOrPut(k) { mutableListOf() }.add(e)
+            if (k.isEmpty() || k !in wanted) continue
+            // Version originale sous-titrée (ou préfixe anglais non reconnu à la synchro) : classée comme anglaise.
+            val kept = if (e.name.isNotEmpty() && HomeLanguage.isEnglish(e.name, e.lang)) e.copy(lang = "en") else e
+            index.getOrPut(k) { mutableListOf() }.add(kept)
         }
     }
 
     /**
      * Ne garde que les éléments Trakt présents dans le catalogue, dans l'ordre de Trakt. Une carte par élément Trakt
-     * (entrée à l'année exacte d'abord), et une même entrée du catalogue n'apparaît jamais deux fois.
+     * (entrée à l'année exacte d'abord), et une même entrée du catalogue n'apparaît jamais deux fois. À correspondance
+     * d'année égale, la copie dans la langue [preferred] passe devant (voir [HomeLanguage.rank]) : la langue ne fait jamais
+     * préférer une autre année.
      */
-    fun resolve(items: List<TraktItem>, movies: Map<String, List<CatalogLite>>, series: Map<String, List<CatalogLite>>): List<TraktCard> {
+    fun resolve(items: List<TraktItem>, movies: Map<String, List<CatalogLite>>, series: Map<String, List<CatalogLite>>, preferred: String = ""): List<TraktCard> {
         val seen = HashSet<String>()
         val out = ArrayList<TraktCard>()
         for (item in items) {
@@ -432,8 +438,9 @@ object TraktAvailability {
             val candidates = ArrayList<CatalogLite>()
             for (k in item.keys) index[k]?.let { for (e in it) if (TraktMatch.yearsCompatible(e.year, item.year) && e !in candidates) candidates += e }
             if (candidates.isEmpty()) continue
-            val exact = item.year?.let { y -> candidates.firstOrNull { it.year == y } }
-            val pick = exact ?: candidates.firstOrNull { "${item.isShow}-${it.id}" !in seen } ?: continue
+            // maxByOrNull garde la première à égalité : sans préférence, l'ordre d'avant est conservé.
+            val exact = item.year?.let { y -> candidates.filter { it.year == y }.maxByOrNull { HomeLanguage.rank(it.lang, preferred) } }
+            val pick = exact ?: candidates.filter { "${item.isShow}-${it.id}" !in seen }.maxByOrNull { HomeLanguage.rank(it.lang, preferred) } ?: continue
             if (!seen.add("${item.isShow}-${pick.id}")) continue
             out += TraktCard(item.isShow, pick.id, pick.title, pick.poster, pick.year, pick.rating)
         }

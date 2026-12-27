@@ -603,8 +603,12 @@ interface MovieDao {
     suspend fun countInCategory(pid: Long, cat: String): Int
 
     /** Catégories de films par identifiant local / distant (rangées de l'accueil, voir HomeGuard). */
-    @Query("SELECT id AS id, remoteId AS remoteId, categoryId AS categoryId FROM movie WHERE id IN (:ids)")
-    suspend fun categoriesById(ids: List<Long>): List<TitleCategory>
+    @Query("SELECT id, categoryId, name, lang FROM movie WHERE id IN (:ids)")
+    suspend fun suggestionInfo(ids: List<Long>): List<TitleSuggestion>
+
+    /** Autres copies (même titre, même source) des lignes [ids] : remplacent une carte Trakt masquée ou anglaise. */
+    @Query("SELECT m.id AS ofId, c.id AS id, c.title AS title, c.poster AS poster, c.year AS year, COALESCE(c.sortRating, c.rating) AS rating, c.categoryId AS categoryId, c.name AS name, c.lang AS lang, c.repScore AS repScore FROM movie m JOIN movie c ON c.providerId = m.providerId AND c.groupKey = m.groupKey WHERE m.id IN (:ids) AND m.groupKey != '' AND c.id != m.id")
+    suspend fun otherCopies(ids: List<Long>): List<TitleCopy>
 
     @Query("SELECT id AS id, remoteId AS remoteId, categoryId AS categoryId FROM movie WHERE providerId = :pid AND remoteId IN (:rids)")
     suspend fun categoriesByRemote(pid: Long, rids: List<String>): List<TitleCategory>
@@ -730,11 +734,11 @@ interface MovieDao {
     suspend fun setGroupKey(id: Long, key: String, score: Int)
 
     /** Rapprochement Trakt : colonnes minimales, par tranches (pagination par clé, sans OFFSET). */
-    @Query("SELECT id, title, poster, year, COALESCE(sortRating, rating) AS rating FROM movie WHERE providerId = :pid AND id > :afterId ORDER BY id LIMIT :limit")
+    @Query("SELECT id, title, poster, year, COALESCE(sortRating, rating) AS rating, lang, name FROM movie WHERE providerId = :pid AND id > :afterId ORDER BY id LIMIT :limit")
     suspend fun liteChunk(pid: Long, afterId: Long, limit: Int): List<CatalogLite>
 
     /** Recalcul des clés de tri A–Z (toutes sources), par tranches de clé primaire. */
-    @Query("SELECT id, title, poster, year, COALESCE(sortRating, rating) AS rating FROM movie WHERE id > :afterId ORDER BY id LIMIT :limit")
+    @Query("SELECT id, title, poster, year, COALESCE(sortRating, rating) AS rating, lang, name FROM movie WHERE id > :afterId ORDER BY id LIMIT :limit")
     suspend fun titleChunk(afterId: Long, limit: Int): List<CatalogLite>
 
     @Query("UPDATE movie SET sortKey = :key WHERE id = :id")
@@ -799,6 +803,14 @@ interface MovieDao {
     @Query("SELECT m.* FROM movie m WHERE m.providerId = :pid AND EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre = :genre) AND (:minRating <= 0 OR (m.sortRating >= :minRating AND m.sortRating <= 10)) AND (:yearFrom = 0 OR m.year >= :yearFrom) AND (:yearTo = 0 OR (m.year > 0 AND m.year <= :yearTo)) AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM movie m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m2.providerId AND g.kind = 'MOVIE' AND g.remoteId = m2.remoteId AND g.genre = :genre) AND (:minRating <= 0 OR (m2.sortRating >= :minRating AND m2.sortRating <= 10)) AND (:yearFrom = 0 OR m2.year >= :yearFrom) AND (:yearTo = 0 OR (m2.year > 0 AND m2.year <= :yearTo)) AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.remoteId < m.remoteId)))) ORDER BY CASE WHEN :sort = 2 THEN m.sortRank END DESC, CASE WHEN :sort = 2 THEN m.sortRating END DESC, CASE WHEN :sort = 3 THEN m.sortKey END ASC, CASE WHEN :sort = 4 THEN m.year END DESC, m.addedKey DESC, m.remoteId DESC LIMIT :limit")
     fun observeGenreRowFiltered(pid: Long, genre: String, sort: Int, minRating: Int, yearFrom: Int, yearTo: Int, limit: Int): Flow<List<MovieEntity>>
 
+    /** « Famille » de l'accueil sans version anglaise : toutes les copies, le représentant est choisi ensuite en Kotlin. */
+    @Query("SELECT m.* FROM movie m WHERE m.providerId = :pid AND EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre = :genre) AND m.lang <> 'en' ORDER BY m.sortRank DESC, m.sortRating DESC, m.addedKey DESC, m.remoteId DESC LIMIT :limit")
+    fun observeGenreCopies(pid: Long, genre: String, limit: Int): Flow<List<MovieEntity>>
+
+    /** Toutes les copies des titres [keys] (index providerId + groupKey). */
+    @Query("SELECT * FROM movie WHERE providerId = :pid AND groupKey IN (:keys)")
+    suspend fun copiesByGroupKeys(pid: Long, keys: List<String>): List<MovieEntity>
+
     /** Films proches par genre automatique (title_genre), hors film de départ : pour « Parce que vous avez regardé ». */
     @Query("SELECT m.* FROM movie m WHERE m.providerId = :pid AND m.id != :excludeId AND EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'MOVIE' AND g.remoteId = m.remoteId AND g.genre = :genre) AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM movie m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.id != :excludeId AND EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m2.providerId AND g.kind = 'MOVIE' AND g.remoteId = m2.remoteId AND g.genre = :genre) AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.remoteId < m.remoteId)))) ORDER BY sortRank DESC, sortRating DESC, addedKey DESC, remoteId DESC LIMIT :limit")
     suspend fun byAutoGenre(pid: Long, genre: String, excludeId: Long, limit: Int): List<MovieEntity>
@@ -817,17 +829,17 @@ interface MovieDao {
      * verrouillée, adulte, titre adulte — voir HomeGuard) : le représentant doit être choisi parmi les copies VISIBLES, donc après la garde
      * ([com.ultratv.tv.nativeapp.data.versions.bestCopies]). Appelants : sur-échantillonner [limit] pour que la rangée garde sa taille.
      */
-    @Query("SELECT * FROM movie m WHERE m.providerId = :pid  AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 ORDER BY sortRank DESC, sortRating DESC, addedKey DESC, remoteId DESC LIMIT :limit")
-    fun observeHeroesCopies(pid: Long, limit: Int): Flow<List<MovieEntity>>
+    @Query("SELECT * FROM movie m WHERE m.providerId = :pid AND (:noEnglish = 0 OR m.lang <> 'en') AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 ORDER BY sortRank DESC, sortRating DESC, addedKey DESC, remoteId DESC LIMIT :limit")
+    fun observeHeroesCopies(pid: Long, limit: Int, noEnglish: Int = 0): Flow<List<MovieEntity>>
 
-    @Query("SELECT * FROM movie m WHERE m.providerId = :pid  ORDER BY addedKey DESC, remoteId DESC LIMIT :limit")
-    fun observeLatestCopies(pid: Long, limit: Int): Flow<List<MovieEntity>>
+    @Query("SELECT * FROM movie m WHERE m.providerId = :pid AND (:noEnglish = 0 OR m.lang <> 'en') ORDER BY addedKey DESC, remoteId DESC LIMIT :limit")
+    fun observeLatestCopies(pid: Long, limit: Int, noEnglish: Int = 0): Flow<List<MovieEntity>>
 
     @Query("SELECT * FROM movie m WHERE m.providerId = :pid  ORDER BY addedKey DESC, remoteId DESC LIMIT :limit")
     suspend fun latestCopies(pid: Long, limit: Int): List<MovieEntity>
 
-    @Query("SELECT * FROM movie m WHERE m.providerId = :pid  AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating > 0 AND m.sortRating <= 10 ORDER BY sortRank DESC, sortRating DESC, addedKey DESC, remoteId DESC LIMIT :limit")
-    fun observeTopRatedCopies(pid: Long, limit: Int): Flow<List<MovieEntity>>
+    @Query("SELECT * FROM movie m WHERE m.providerId = :pid AND (:noEnglish = 0 OR m.lang <> 'en') AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating > 0 AND m.sortRating <= 10 ORDER BY sortRank DESC, sortRating DESC, addedKey DESC, remoteId DESC LIMIT :limit")
+    fun observeTopRatedCopies(pid: Long, limit: Int, noEnglish: Int = 0): Flow<List<MovieEntity>>
 
     @Query("""
         SELECT m.* FROM movie m WHERE m.id IN (SELECT docid FROM movie_fts WHERE movie_fts MATCH :match)
@@ -883,8 +895,12 @@ interface SeriesDao {
     suspend fun countInCategory(pid: Long, cat: String): Int
 
     /** Catégories de séries par identifiant local / distant (rangées de l'accueil, voir HomeGuard). */
-    @Query("SELECT id AS id, remoteId AS remoteId, categoryId AS categoryId FROM series WHERE id IN (:ids)")
-    suspend fun categoriesById(ids: List<Long>): List<TitleCategory>
+    @Query("SELECT id, categoryId, name, lang FROM series WHERE id IN (:ids)")
+    suspend fun suggestionInfo(ids: List<Long>): List<TitleSuggestion>
+
+    /** Autres copies (même titre, même source) des lignes [ids] : remplacent une carte Trakt masquée ou anglaise. */
+    @Query("SELECT m.id AS ofId, c.id AS id, c.title AS title, c.poster AS poster, c.year AS year, COALESCE(c.sortRating, c.rating) AS rating, c.categoryId AS categoryId, c.name AS name, c.lang AS lang, c.repScore AS repScore FROM series m JOIN series c ON c.providerId = m.providerId AND c.groupKey = m.groupKey WHERE m.id IN (:ids) AND m.groupKey != '' AND c.id != m.id")
+    suspend fun otherCopies(ids: List<Long>): List<TitleCopy>
 
     @Query("SELECT id AS id, remoteId AS remoteId, categoryId AS categoryId FROM series WHERE providerId = :pid AND remoteId IN (:rids)")
     suspend fun categoriesByRemote(pid: Long, rids: List<String>): List<TitleCategory>
@@ -993,11 +1009,11 @@ interface SeriesDao {
     suspend fun setGroupKey(id: Long, key: String, score: Int)
 
     /** Rapprochement Trakt : colonnes minimales, par tranches (pagination par clé, sans OFFSET). */
-    @Query("SELECT id, title, poster, year, COALESCE(sortRating, rating) AS rating FROM series WHERE providerId = :pid AND id > :afterId ORDER BY id LIMIT :limit")
+    @Query("SELECT id, title, poster, year, COALESCE(sortRating, rating) AS rating, lang, name FROM series WHERE providerId = :pid AND id > :afterId ORDER BY id LIMIT :limit")
     suspend fun liteChunk(pid: Long, afterId: Long, limit: Int): List<CatalogLite>
 
     /** Recalcul des clés de tri A–Z (toutes sources), par tranches de clé primaire. */
-    @Query("SELECT id, title, poster, year, COALESCE(sortRating, rating) AS rating FROM series WHERE id > :afterId ORDER BY id LIMIT :limit")
+    @Query("SELECT id, title, poster, year, COALESCE(sortRating, rating) AS rating, lang, name FROM series WHERE id > :afterId ORDER BY id LIMIT :limit")
     suspend fun titleChunk(afterId: Long, limit: Int): List<CatalogLite>
 
     @Query("UPDATE series SET sortKey = :key WHERE id = :id")
@@ -1062,6 +1078,10 @@ interface SeriesDao {
     @Query("SELECT m.* FROM series m WHERE m.providerId = :pid AND EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre = :genre) AND (:minRating <= 0 OR (m.sortRating >= :minRating AND m.sortRating <= 10)) AND (:yearFrom = 0 OR m.year >= :yearFrom) AND (:yearTo = 0 OR (m.year > 0 AND m.year <= :yearTo)) AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM series m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m2.providerId AND g.kind = 'SERIES' AND g.remoteId = m2.remoteId AND g.genre = :genre) AND (:minRating <= 0 OR (m2.sortRating >= :minRating AND m2.sortRating <= 10)) AND (:yearFrom = 0 OR m2.year >= :yearFrom) AND (:yearTo = 0 OR (m2.year > 0 AND m2.year <= :yearTo)) AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.remoteId < m.remoteId)))) ORDER BY CASE WHEN :sort = 2 THEN m.sortRank END DESC, CASE WHEN :sort = 2 THEN m.sortRating END DESC, CASE WHEN :sort = 3 THEN m.sortKey END ASC, CASE WHEN :sort = 4 THEN m.year END DESC, m.addedKey DESC, m.remoteId DESC LIMIT :limit")
     fun observeGenreRowFiltered(pid: Long, genre: String, sort: Int, minRating: Int, yearFrom: Int, yearTo: Int, limit: Int): Flow<List<SeriesEntity>>
 
+    /** « Famille » de l'accueil sans version anglaise : toutes les copies, le représentant est choisi ensuite en Kotlin. */
+    @Query("SELECT m.* FROM series m WHERE m.providerId = :pid AND EXISTS (SELECT 1 FROM title_genre g WHERE g.providerId = m.providerId AND g.kind = 'SERIES' AND g.remoteId = m.remoteId AND g.genre = :genre) AND m.lang <> 'en' ORDER BY m.sortRank DESC, m.sortRating DESC, m.addedKey DESC, m.remoteId DESC LIMIT :limit")
+    fun observeGenreCopies(pid: Long, genre: String, limit: Int): Flow<List<SeriesEntity>>
+
     @Query("SELECT m.lang AS lang, COUNT(*) AS n FROM series m WHERE m.providerId = :pid AND (m.groupKey = '' OR NOT EXISTS (SELECT 1 FROM series m2 WHERE m2.providerId = m.providerId AND m2.groupKey = m.groupKey AND m2.lang IS m.lang AND (m2.repScore > m.repScore OR (m2.repScore = m.repScore AND m2.remoteId < m.remoteId)))) GROUP BY m.lang")
     fun observeLangCounts(pid: Long): Flow<List<LangCount>>
 
@@ -1073,17 +1093,17 @@ interface SeriesDao {
      * verrouillée, adulte, titre adulte — voir HomeGuard) : le représentant doit être choisi parmi les copies VISIBLES, donc après la garde
      * ([com.ultratv.tv.nativeapp.data.versions.bestCopies]). Appelants : sur-échantillonner [limit] pour que la rangée garde sa taille.
      */
-    @Query("SELECT * FROM series m WHERE m.providerId = :pid  AND m.backdrop IS NOT NULL AND m.backdrop != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 ORDER BY sortRank DESC, sortRating DESC, addedKey DESC, remoteId DESC LIMIT :limit")
-    fun observeHeroesCopies(pid: Long, limit: Int): Flow<List<SeriesEntity>>
+    @Query("SELECT * FROM series m WHERE m.providerId = :pid AND (:noEnglish = 0 OR m.lang <> 'en') AND m.backdrop IS NOT NULL AND m.backdrop != '' AND m.sortRating IS NOT NULL AND m.sortRating <= 10 ORDER BY sortRank DESC, sortRating DESC, addedKey DESC, remoteId DESC LIMIT :limit")
+    fun observeHeroesCopies(pid: Long, limit: Int, noEnglish: Int = 0): Flow<List<SeriesEntity>>
 
-    @Query("SELECT * FROM series m WHERE m.providerId = :pid  ORDER BY addedKey DESC, remoteId DESC LIMIT :limit")
-    fun observeLatestCopies(pid: Long, limit: Int): Flow<List<SeriesEntity>>
+    @Query("SELECT * FROM series m WHERE m.providerId = :pid AND (:noEnglish = 0 OR m.lang <> 'en') ORDER BY addedKey DESC, remoteId DESC LIMIT :limit")
+    fun observeLatestCopies(pid: Long, limit: Int, noEnglish: Int = 0): Flow<List<SeriesEntity>>
 
     @Query("SELECT * FROM series m WHERE m.providerId = :pid  ORDER BY addedKey DESC, remoteId DESC LIMIT :limit")
     suspend fun latestCopies(pid: Long, limit: Int): List<SeriesEntity>
 
-    @Query("SELECT * FROM series m WHERE m.providerId = :pid  AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating > 0 AND m.sortRating <= 10 ORDER BY sortRank DESC, sortRating DESC, addedKey DESC, remoteId DESC LIMIT :limit")
-    fun observeTopRatedCopies(pid: Long, limit: Int): Flow<List<SeriesEntity>>
+    @Query("SELECT * FROM series m WHERE m.providerId = :pid AND (:noEnglish = 0 OR m.lang <> 'en') AND m.poster IS NOT NULL AND m.poster != '' AND m.sortRating > 0 AND m.sortRating <= 10 ORDER BY sortRank DESC, sortRating DESC, addedKey DESC, remoteId DESC LIMIT :limit")
+    fun observeTopRatedCopies(pid: Long, limit: Int, noEnglish: Int = 0): Flow<List<SeriesEntity>>
 
     @Query("""
         SELECT s.* FROM series s WHERE s.id IN (SELECT docid FROM series_fts WHERE series_fts MATCH :match)
@@ -1417,7 +1437,18 @@ interface EpgDao {
 data class LangCount(val lang: String, val n: Int)
 
 /** Projection légère d'un film / d'une série (rapprochement Trakt). `title` = titre déjà nettoyé. */
-data class CatalogLite(val id: Long, val title: String, val poster: String?, val year: Int?, val rating: Double?)
+data class CatalogLite(
+    val id: Long, val title: String, val poster: String?, val year: Int?, val rating: Double?,
+    /** Langue stockée et nom brut : préférence entre copies pour les rangées Trakt. */
+    val lang: String = "", val name: String = "",
+)
+/** Ce qu'il faut pour filtrer une carte Trakt de l'accueil (catégorie, langue). */
+data class TitleSuggestion(val id: Long, val categoryId: String?, val name: String, val lang: String)
+/** Autre copie du titre [ofId], voir MovieDao.otherCopies. */
+data class TitleCopy(
+    val ofId: Long, val id: Long, val title: String, val poster: String?, val year: Int?, val rating: Double?,
+    val categoryId: String?, val name: String, val lang: String, val repScore: Int,
+)
 
 /** Identifiants et catégorie d'un titre ou d'une chaîne (filtre de l'accueil). */
 data class TitleCategory(val id: Long, val remoteId: String, val categoryId: String?)

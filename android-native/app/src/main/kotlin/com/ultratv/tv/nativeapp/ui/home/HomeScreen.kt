@@ -307,7 +307,7 @@ fun HomeScreen(
  * rangées. Les rangées arrivent toutes prêtes ([HomeRows]) ; [emptyTop] dessine l'encart des états sans « À la une »
  * (aucune source, erreur, chargement) et [sportRow] la rangée « Sport en direct » quand la rubrique est activée.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun HomeTvContent(
     slot: HomeTopSlot, hero: HeroItem?, heroIndex: Int, heroCount: Int, heroExtras: State<Map<String, HeroExtras>>,
@@ -334,6 +334,8 @@ internal fun HomeTvContent(
     onRemoveHistory: ((WatchHistoryEntity) -> Unit)? = null,
     /** Première image allégée puis une étape par image dessinée (voir [HomeStaging]). */
     stagedStart: Boolean = false,
+    /** Carte à retrouver au retour d'une fiche ou du lecteur. */
+    focusMemory: HomeFocusRestore = rememberHomeFocusRestore(listState),
 ) {
     val D = LocalDs.current
     // Pivot VERTICAL seulement (haut de l'élément focalisé à 30 % de l'écran, comme le pivot TV de Compose) ; les
@@ -412,6 +414,25 @@ internal fun HomeTvContent(
         }
         refocus = null
     }
+    val composedNames = remember(composed) { composed.map { it.name } }
+    focusMemory.shown = composedNames
+    val namesNow by androidx.compose.runtime.rememberUpdatedState(composedNames)
+    val anchorNow by androidx.compose.runtime.rememberUpdatedState(if (sportOn) sportAnchor?.name else null)
+    val hasTeam by androidx.compose.runtime.rememberUpdatedState(teamRow != null && HomeStaging.teamVisible(stage))
+    LaunchedEffect(focusMemory) {
+        restoreHomeFocus(
+            focusMemory, listState,
+            indexOf = { row ->
+                val before = if (hasTeam) 2 else 1   // « À la une », puis « Mon équipe »
+                when (row) {
+                    HOME_TOP -> 0
+                    HOME_TEAM -> 1.takeIf { hasTeam }
+                    else -> namesNow.indexOf(if (row == HOME_SPORT) anchorNow else row).takeIf { it >= 0 }?.plus(before)
+                }
+            },
+            rows = { namesNow },
+        )
+    }
     val sportTile = if (sportOn) SportTile(sportLive, onGoSport) else null
     val stats = remember(providerCount, rows.shortcuts, D) {
         val count = { id: ShortcutId -> rows.shortcuts.firstOrNull { it.id == id }?.count }
@@ -422,9 +443,11 @@ internal fun HomeTvContent(
             count(ShortcutId.SERIES)?.let { add(D.homeSeriesCount(it, formatCount(it, D.locale))) }
         }.joinToString(" · ")
     }
-    CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec) {
+    CompositionLocalProvider(LocalBringIntoViewSpec provides pivotSpec, LocalHomeFocusRestore provides focusMemory) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            // Une touche pendant la restauration : l'utilisateur a la main, on ne déplacera plus son focus.
+            Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) focusMemory.stop(); false }
+                .focusProperties { enter = { if (focusMemory.holds()) FocusRequester.Cancel else FocusRequester.Default } }.focusGroup(),
             state = listState,
             // Les rangées portent elles-mêmes leur marge gauche (elles débordent de RowBleed dans cette marge sans être rognées par la liste).
             contentPadding = PaddingValues(bottom = 54.design),
@@ -453,11 +476,11 @@ internal fun HomeTvContent(
             }
             if (teamRow != null && HomeStaging.teamVisible(stage)) item(key = "my-team", contentType = "my-team") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides inheritedSpec) {
-                    Box(Modifier.padding(start = HomeStart)) { teamRow() }
+                    CompositionLocalProvider(LocalHomeRowKey provides HOME_TEAM) { Box(Modifier.padding(start = HomeStart).homeCard(ANY_CARD)) { teamRow() } }
                 }
             }
             items(composed, key = { it.name }, contentType = { it.contentType }) { id ->
-                CompositionLocalProvider(LocalBringIntoViewSpec provides inheritedSpec) {
+                CompositionLocalProvider(LocalBringIntoViewSpec provides inheritedSpec, LocalHomeRowKey provides id.name) {
                     Box(Modifier.padding(start = HomeStart)) {
                         // Rubrique Sport activée : « Sport en direct » juste sous la rangée « Direct » (à défaut, en dernier).
                         val section: @Composable () -> Unit = {
@@ -476,7 +499,10 @@ internal fun HomeTvContent(
                         }
                         if (sportOn && id == sportAnchor) Column(verticalArrangement = Arrangement.spacedBy(30.design)) {
                             section()
-                            sportRow(Modifier.homeRow(), PaddingValues(start = RowBleed, end = 96.design))
+                            // Sans enveloppe : la rangée ne compose rien quand aucun match n'est en direct.
+                            CompositionLocalProvider(LocalHomeRowKey provides HOME_SPORT) {
+                                sportRow(Modifier.homeCard(ANY_CARD).homeRow(), PaddingValues(start = RowBleed, end = 96.design))
+                            }
                         } else section()
                     }
                 }
@@ -494,6 +520,9 @@ internal fun HomeTvContent(
         },
     )
 }
+
+/** Clé des zones dont les cartes ne sont pas connues ici (« Mon équipe », « Sport en direct ») : la zone entière. */
+private const val ANY_CARD = "*"
 
 /** Marge gauche de l'accueil (maquette : 56 px après le rail). */
 private val HomeStart get() = 56.design
@@ -587,8 +616,9 @@ private fun HomeSection(
 @Composable
 private fun ResumeRow(rawCards: List<ResumeCardUi>, onPlay: (WatchHistoryEntity) -> Unit, onAim: (WatchHistoryEntity) -> Unit = {}) {
     val cards = remember(rawCards) { rawCards.withUniqueKeys() }
-    LazyRow(Modifier.homeRow(), horizontalArrangement = Arrangement.spacedBy(28.design), contentPadding = PaddingValues(start = RowBleed, end = 96.design)) {
-        items(cards, key = { it.key }, contentType = { "resume" }) { c -> ResumeCard(c, Modifier.onFocusChanged { if (it.hasFocus) onAim(c.entry) }) { onPlay(c.entry) } }
+    val state = rememberHomeRowState(remember(cards) { cards.map { it.key } })
+    LazyRow(Modifier.homeRow(), state = state, horizontalArrangement = Arrangement.spacedBy(28.design), contentPadding = PaddingValues(start = RowBleed, end = 96.design)) {
+        itemsIndexed(cards, key = { _, c -> c.key }, contentType = { _, _ -> "resume" }) { i, c -> ResumeCard(c, Modifier.homeCard(c.key, i).onFocusChanged { if (it.hasFocus) onAim(c.entry) }) { onPlay(c.entry) } }
     }
 }
 
@@ -610,19 +640,20 @@ private fun NewEpisodesRow(cards: List<NewEpisodeCardUi>, onOpen: (PosterCardUi)
 @Composable
 private fun PosterRow(rawCards: List<PosterCardUi>, onOpen: (PosterCardUi) -> Unit, seeAll: String? = null, onSeeAll: () -> Unit = {}) {
     val cards = remember(rawCards) { rawCards.withUniqueKeys() }
-    LazyRow(Modifier.homeRow(), horizontalArrangement = Arrangement.spacedBy(28.design), contentPadding = PosterRowPadding) {
-        items(cards, key = { it.key }, contentType = { "poster" }) { p ->
-            com.ultratv.tv.nativeapp.ui.catalog.PosterCell(p.item, Modifier.width(PosterWidth), kind = p.kind, imageWidth = PosterWidth) { onOpen(p) }
+    val state = rememberHomeRowState(remember(cards, seeAll != null) { cards.map { it.key } + listOfNotNull(SEE_ALL.takeIf { seeAll != null }) })
+    LazyRow(Modifier.homeRow(), state = state, horizontalArrangement = Arrangement.spacedBy(28.design), contentPadding = PosterRowPadding) {
+        itemsIndexed(cards, key = { _, p -> p.key }, contentType = { _, _ -> "poster" }) { i, p ->
+            com.ultratv.tv.nativeapp.ui.catalog.PosterCell(p.item, Modifier.homeCard(p.key, i).width(PosterWidth), kind = p.kind, imageWidth = PosterWidth) { onOpen(p) }
         }
         // Dernière carte : ouvre la catégorie complète (Films / Séries) quand la rangée est pleine.
-        if (seeAll != null) item(key = "see-all", contentType = "see-all") { SeeAllPosterCard(seeAll, onSeeAll) }
+        if (seeAll != null) item(key = SEE_ALL, contentType = SEE_ALL) { SeeAllPosterCard(seeAll, Modifier.homeCard(SEE_ALL, cards.size), onSeeAll) }
     }
 }
 
 /** « Tout voir » à la taille d'une affiche. */
 @Composable
-private fun SeeAllPosterCard(label: String, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, shape = RoundedCornerShape(18.design), bg = Ux.Surface, modifier = Modifier.width(PosterWidth).height(PosterWidth * 3 / 2)) { f ->
+private fun SeeAllPosterCard(label: String, modifier: Modifier, onClick: () -> Unit) {
+    FocusSurface(onClick = onClick, shape = RoundedCornerShape(18.design), bg = Ux.Surface, modifier = modifier.width(PosterWidth).height(PosterWidth * 3 / 2)) { f ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(label, color = if (f) Ux.TextOnLight else Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 24.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -631,17 +662,19 @@ private fun SeeAllPosterCard(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun ChannelRow(cards: List<ChannelCardUi>, onPlay: (ChannelEntity) -> Unit, seeAll: String, onSeeAll: () -> Unit) {
-    LazyRow(Modifier.homeRow(), horizontalArrangement = Arrangement.spacedBy(16.design), contentPadding = PaddingValues(start = RowBleed, end = 96.design)) {
-        items(cards.distinctBy { it.channel.id }, key = { it.channel.id }, contentType = { "channel" }) { c -> ChannelCard(c) { onPlay(c.channel) } }
+    val unique = remember(cards) { cards.distinctBy { it.channel.id } }
+    val state = rememberHomeRowState(remember(unique) { unique.map { it.channel.id.toString() } + SEE_ALL })
+    LazyRow(Modifier.homeRow(), state = state, horizontalArrangement = Arrangement.spacedBy(16.design), contentPadding = PaddingValues(start = RowBleed, end = 96.design)) {
+        itemsIndexed(unique, key = { _, c -> c.channel.id }, contentType = { _, _ -> "channel" }) { i, c -> ChannelCard(c, Modifier.homeCard(c.channel.id.toString(), i)) { onPlay(c.channel) } }
         // « Tout voir » : dernière carte de la rangée (un lien en haut à droite du titre capterait le focus en descendant).
-        item(key = "see-all", contentType = "see-all") { SeeAllCard(seeAll, onSeeAll) }
+        item(key = SEE_ALL, contentType = SEE_ALL) { SeeAllCard(seeAll, Modifier.homeCard(SEE_ALL, unique.size), onSeeAll) }
     }
 }
 
 /** Dernière carte d'une rangée : ouvre l'écran complet. */
 @Composable
-private fun SeeAllCard(label: String, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, shape = RoundedCornerShape(22.design), bg = Ux.Card, focusedBg = Ux.Cta, focusedScale = 1.03f, ringWidth = 0.dp, modifier = Modifier.width(220.design).height(CHANNEL_CARD_HEIGHT)) { f ->
+private fun SeeAllCard(label: String, modifier: Modifier, onClick: () -> Unit) {
+    FocusSurface(onClick = onClick, shape = RoundedCornerShape(22.design), bg = Ux.Card, focusedBg = Ux.Cta, focusedScale = 1.03f, ringWidth = 0.dp, modifier = modifier.width(220.design).height(CHANNEL_CARD_HEIGHT)) { f ->
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = if (f) Ux.TextOnLight else Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 24.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(10.design))
@@ -654,9 +687,10 @@ private fun SeeAllCard(label: String, onClick: () -> Unit) {
 @Composable
 private fun Top10Row(rawCards: List<PosterCardUi>, onOpen: (PosterCardUi) -> Unit) {
     val cards = remember(rawCards) { rawCards.withUniqueKeys() }
-    LazyRow(Modifier.homeRow(), horizontalArrangement = Arrangement.spacedBy(28.design), contentPadding = PosterRowPadding) {
+    val state = rememberHomeRowState(remember(cards) { cards.map { it.key } })
+    LazyRow(Modifier.homeRow(), state = state, horizontalArrangement = Arrangement.spacedBy(28.design), contentPadding = PosterRowPadding) {
         itemsIndexed(cards, key = { _, p -> p.key }, contentType = { _, _ -> "top10" }) { i, p ->
-            Box(Modifier.width(PosterWidth)) {
+            Box(Modifier.homeCard(p.key, i).width(PosterWidth)) {
                 com.ultratv.tv.nativeapp.ui.catalog.PosterCell(p.item, Modifier.fillMaxWidth(), kind = p.kind, imageWidth = PosterWidth) { onOpen(p) }
                 // Pastille de rang en bas à gauche de l'affiche (le titre et la méta occupent ~100 de plus sous l'affiche).
                 Text(
@@ -729,7 +763,7 @@ private fun ShortcutTile(sc: ShortcutUi?, sport: SportTile?, modifier: Modifier,
     val icon = if (sc == null) com.ultratv.tv.nativeapp.ui.sport.SportIcons.Trophy else shortcutIcon(sc.id)
     FocusSurface(
         onClick = { if (sc == null) sport?.onClick?.invoke() else onSelect(sc.id) },
-        shape = RoundedCornerShape(22.design), bg = Ux.Card, focusedBg = Ux.Cta, focusedScale = 1.03f, ringWidth = 0.dp, modifier = modifier,
+        shape = RoundedCornerShape(22.design), bg = Ux.Card, focusedBg = Ux.Cta, focusedScale = 1.03f, ringWidth = 0.dp, modifier = modifier.homeCard("shortcut:" + (sc?.id?.name ?: "SPORT")),
     ) { f ->
         Row(Modifier.fillMaxSize().padding(horizontal = 18.design), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.design)) {
             DIcon(icon, 30.design, if (f) Ux.TextOnLight else Ux.Text, strokeWidth = 2f)
@@ -742,6 +776,8 @@ private fun ShortcutTile(sc: ShortcutUi?, sport: SportTile?, modifier: Modifier,
 }
 
 private val PosterWidth get() = 200.design
+/** Clé de la carte « Tout voir » d'une rangée. */
+private const val SEE_ALL = "see-all"
 /**
  * Marges des rangées d'affiches : l'affiche ciblée grandit de 15 % (≈ 23 px en haut pour 300 de haut) plus son contour (10) ;
  * sans cette marge, elle recouvrait le titre de la rangée (« Ma watchlist Trakt » barré par l'affiche).
@@ -843,13 +879,13 @@ private fun HeroBody(
                 PillButton(
                     D.watch, onClick = { onWatch(h) }, heightPx = 58, hPadPx = 28, fontPx = 19, weight = FontWeight.Bold,
                     iconPath = Icons.Play, iconFill = true, bg = Ux.Cta,
-                    modifier = Modifier.focusRequester(requester)
+                    modifier = Modifier.homeCard("watch").focusRequester(requester)
                         .neighbours(null, infoReq)
                         .onFocusChanged { focused = it.isFocused; if (it.isFocused) { onFocused(); onFocusTop() } },
                 )
                 PillButton(
                     D.homeMoreInfo, onClick = { onInfo(h) }, heightPx = 58, hPadPx = 26, fontPx = 19, weight = FontWeight.Bold,
-                    modifier = Modifier.focusRequester(infoReq)
+                    modifier = Modifier.homeCard("info").focusRequester(infoReq)
                         .neighbours(requester, prevReq)
                         .onFocusChanged { if (it.isFocused) onFocusTop() },
                 )
@@ -860,13 +896,13 @@ private fun HeroBody(
             Modifier.align(Alignment.BottomEnd).padding(end = 20.design, bottom = 14.design),
             horizontalArrangement = Arrangement.spacedBy(10.design), verticalAlignment = Alignment.CenterVertically,
         ) {
-            HeroPageButton(D.heroPrevPage, next = false, onClick = { onStep(-1) }, modifier = Modifier.focusRequester(prevReq).neighbours(infoReq, nextReq))
+            HeroPageButton(D.heroPrevPage, next = false, onClick = { onStep(-1) }, modifier = Modifier.homeCard("prev").focusRequester(prevReq).neighbours(infoReq, nextReq))
             if (count > HERO_DOTS_MAX) Text("${index + 1} / $count", color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.spx, maxLines = 1,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 14.design, vertical = 8.design))
             else repeat(count) { i ->
                 Box(Modifier.height(8.design).width(if (i == index) 28.design else 8.design).clip(RoundedCornerShape(4.design)).background(if (i == index) Color.White else Color.White.copy(alpha = 0.4f)))
             }
-            HeroPageButton(D.heroNextPage, next = true, onClick = { onStep(1) }, modifier = Modifier.focusRequester(nextReq).neighbours(prevReq, null))
+            HeroPageButton(D.heroNextPage, next = true, onClick = { onStep(1) }, modifier = Modifier.homeCard("next").focusRequester(nextReq).neighbours(prevReq, null))
         }
     }
 }
@@ -1003,9 +1039,9 @@ private val CHANNEL_CARD_HEIGHT get() = 150.designT
  * progression ; OK lance la chaîne (contexte LIVE posé par le ViewModel).
  */
 @Composable
-private fun ChannelCard(card: ChannelCardUi, onClick: () -> Unit) {
+private fun ChannelCard(card: ChannelCardUi, modifier: Modifier, onClick: () -> Unit) {
     val c = card.channel
-    FocusSurface(onClick = onClick, shape = RoundedCornerShape(22.design), bg = Ux.Card, focusedBg = Ux.Cta, focusedScale = 1.03f, ringWidth = 0.dp, modifier = Modifier.width(320.design).height(CHANNEL_CARD_HEIGHT)) { f ->
+    FocusSurface(onClick = onClick, shape = RoundedCornerShape(22.design), bg = Ux.Card, focusedBg = Ux.Cta, focusedScale = 1.03f, ringWidth = 0.dp, modifier = modifier.width(320.design).height(CHANNEL_CARD_HEIGHT)) { f ->
         Column(Modifier.fillMaxSize().padding(horizontal = 18.design, vertical = 16.design), verticalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.design)) {
                 LogoBox(c.logo, c.title, Modifier.width(48.design).height(48.design), radius = 13, pad = 4, bg = if (f) Color(0xFFE4E4E7) else Ux.Tile, decodeSize = DpSize(48.design, 48.design))

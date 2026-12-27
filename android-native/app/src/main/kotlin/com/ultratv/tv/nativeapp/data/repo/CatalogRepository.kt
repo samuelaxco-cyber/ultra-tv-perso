@@ -60,8 +60,13 @@ class CatalogRepository @Inject constructor(
     fun latestMovies(pid: Long, limit: Int): Flow<List<MovieEntity>> = movieDao.observeLatest(pid, limit)
     fun latestSeries(pid: Long, limit: Int): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> = seriesDao.observeLatest(pid, limit)
     /** Genre « Famille » (code FAMILY), les mieux notés d'abord. */
-    fun familyMovies(pid: Long, limit: Int): Flow<List<MovieEntity>> = movieDao.observeGenreRowFiltered(pid, "FAMILY", 2, 0, 0, 0, limit)
-    fun familySeries(pid: Long, limit: Int): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> = seriesDao.observeGenreRowFiltered(pid, "FAMILY", 2, 0, 0, 0, limit)
+    // [noEnglish] : toutes les copies non anglaises, pour que la copie française puisse remplacer le représentant anglais.
+    fun familyMovies(pid: Long, limit: Int, noEnglish: Boolean = false): Flow<List<MovieEntity>> =
+        if (noEnglish) movieDao.observeGenreCopies(pid, "FAMILY", limit * CATALOG_COPIES)
+        else movieDao.observeGenreRowFiltered(pid, "FAMILY", 2, 0, 0, 0, limit)
+    fun familySeries(pid: Long, limit: Int, noEnglish: Boolean = false): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> =
+        if (noEnglish) seriesDao.observeGenreCopies(pid, "FAMILY", limit * CATALOG_COPIES)
+        else seriesDao.observeGenreRowFiltered(pid, "FAMILY", 2, 0, 0, 0, limit)
     fun topRatedMovies(pid: Long, limit: Int): Flow<List<MovieEntity>> = movieDao.observeTopRated(pid, limit)
     fun topRatedSeries(pid: Long, limit: Int): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> = seriesDao.observeTopRated(pid, limit)
 
@@ -70,12 +75,26 @@ class CatalogRepository @Inject constructor(
      * demandé, car plusieurs copies d'un même titre se suivent ; l'appelant filtre PUIS choisit la copie
      * ([com.ultratv.tv.nativeapp.data.versions.bestCopies]) et tronque. Un titre n'est ainsi jamais perdu parce que sa meilleure copie est masquée.
      */
-    fun heroSeriesCopies(pid: Long, limit: Int): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> = seriesDao.observeHeroesCopies(pid, limit * CATALOG_COPIES)
-    fun heroMovieCopies(pid: Long, limit: Int): Flow<List<MovieEntity>> = movieDao.observeHeroesCopies(pid, limit * CATALOG_COPIES)
-    fun latestMoviesCopies(pid: Long, limit: Int): Flow<List<MovieEntity>> = movieDao.observeLatestCopies(pid, limit * CATALOG_COPIES)
-    fun latestSeriesCopies(pid: Long, limit: Int): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> = seriesDao.observeLatestCopies(pid, limit * CATALOG_COPIES)
-    fun topRatedMoviesCopies(pid: Long, limit: Int): Flow<List<MovieEntity>> = movieDao.observeTopRatedCopies(pid, limit * CATALOG_COPIES)
-    fun topRatedSeriesCopies(pid: Long, limit: Int): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> = seriesDao.observeTopRatedCopies(pid, limit * CATALOG_COPIES)
+    // [noEnglish] écarte en SQL les lignes `lang = 'en'` (la règle fine est appliquée ensuite en Kotlin) ; les rangées courtes
+    // lisent alors deux fois plus, pour rester pleines.
+    fun heroSeriesCopies(pid: Long, limit: Int, noEnglish: Boolean = false): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> =
+        seriesDao.observeHeroesCopies(pid, limit * CATALOG_COPIES, if (noEnglish) 1 else 0)
+    fun heroMovieCopies(pid: Long, limit: Int, noEnglish: Boolean = false): Flow<List<MovieEntity>> =
+        movieDao.observeHeroesCopies(pid, limit * CATALOG_COPIES, if (noEnglish) 1 else 0)
+    fun latestMoviesCopies(pid: Long, limit: Int, noEnglish: Boolean = false): Flow<List<MovieEntity>> =
+        movieDao.observeLatestCopies(pid, copiesLimit(limit, noEnglish), if (noEnglish) 1 else 0)
+    fun latestSeriesCopies(pid: Long, limit: Int, noEnglish: Boolean = false): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> =
+        seriesDao.observeLatestCopies(pid, copiesLimit(limit, noEnglish), if (noEnglish) 1 else 0)
+    fun topRatedMoviesCopies(pid: Long, limit: Int, noEnglish: Boolean = false): Flow<List<MovieEntity>> =
+        movieDao.observeTopRatedCopies(pid, copiesLimit(limit, noEnglish), if (noEnglish) 1 else 0)
+    fun topRatedSeriesCopies(pid: Long, limit: Int, noEnglish: Boolean = false): Flow<List<com.ultratv.tv.nativeapp.data.db.SeriesEntity>> =
+        seriesDao.observeTopRatedCopies(pid, copiesLimit(limit, noEnglish), if (noEnglish) 1 else 0)
+
+    private fun copiesLimit(limit: Int, noEnglish: Boolean) = limit * CATALOG_COPIES * (if (noEnglish) 2 else 1)
+
+    /** Toutes les copies des titres de [movies] (voir [com.ultratv.tv.nativeapp.ui.home.HomeGuard.suggestedSimilar]). */
+    suspend fun movieCopiesOf(pid: Long, movies: List<MovieEntity>): List<MovieEntity> =
+        movies.map { it.groupKey }.filter { it.isNotEmpty() }.distinct().chunked(900).flatMap { movieDao.copiesByGroupKeys(pid, it) }
 
     /** Image paysage TMDB déjà connue (cache de l'enrichissement), sans requête réseau. */
     suspend fun cachedTmdbBackdrop(m: MovieEntity): String? = tmdb.cachedBackdrop(com.ultratv.tv.nativeapp.data.tmdb.TmdbKind.MOVIE, m.providerId, m.remoteId)
