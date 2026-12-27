@@ -52,6 +52,7 @@ class PlayerExtraStrings(val lang: AppLang) {
     val sound get() = tx(R.string.pex_sound)
     val soundDelay get() = tx(R.string.pex_sound_delay)
     val soundDelayHint get() = tx(R.string.pex_sound_delay_hint)
+    val soundDelayHintLive get() = tx(R.string.pex_sound_delay_hint_live)
     val soundDelayTunnel get() = tx(R.string.pex_sound_delay_tunnel)
     val voice get() = tx(R.string.pex_voice)
     val voiceLight get() = tx(R.string.pex_voice_light)

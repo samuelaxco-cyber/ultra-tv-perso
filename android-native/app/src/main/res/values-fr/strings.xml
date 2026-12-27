@@ -915,6 +915,7 @@
     <string name="pex_sound">Son</string>
     <string name="pex_sound_delay">Décalage du son</string>
     <string name="pex_sound_delay_hint">La voix arrive après les lèvres : −. La voix arrive avant : +.</string>
+    <string name="pex_sound_delay_hint_live">La voix arrive après les lèvres : −. La voix arrive avant : +. Vaut pour cette chaîne seulement.</string>
     <string name="pex_sound_delay_tunnel">Indisponible avec la lecture tunnelisée.</string>
     <string name="pex_voice">Voix plus fortes</string>
     <string name="pex_voice_light">Un peu</string>
@@ -1991,7 +1992,8 @@
     <string name="ds_err_audio_output">La sortie audio n\'a pas pu démarrer</string>
     <string name="ds_err_audio_output_hint">Vérifiez la connexion audio et réessayez.</string>
     <string name="ds_err_decoder_hint">La résolution ou le codec dépasse ce que l\'appareil sait lire. Essayez une version de moindre qualité de la chaîne (HD au lieu de 4K).</string>
-    <string name="ds_err_no_picture">Le son passe, mais pas l\'image</string>
+    <string name="ds_err_no_picture">Aucune image reçue</string>
+    <string name="ds_err_no_picture_hint">Aucune image lisible n\'arrive en ce moment. Réessayez plus tard ou choisissez une autre version.</string>
     <string name="syncerr_rate_limited">Trop de demandes — le fournisseur limite l\'accès, réessayez dans quelques minutes</string>
     <string name="syncerr_invalid_response">Le serveur a répondu autre chose qu\'une liste — vérifiez l\'adresse</string>
     <string name="syncerr_account_expired">Abonnement expiré — renouvelez-le auprès de votre fournisseur</string>

@@ -57,12 +57,15 @@ class PlaybackSessionZapTest {
 
     private var tuning = com.ultratv.tv.nativeapp.data.player.AudioTuning.Values()
 
+    /** Décalage propre à une chaîne (clé « fournisseur:chaîne »). */
+    private val perChannel = mutableMapOf<String, Int>()
+
     private fun session(isLive: Boolean, reusable: Boolean, created: MutableList<FakeEngine>, s: () -> ResolvedPlayback = { settings() }) =
         PlaybackSession(
             ctx, TestScope(UnconfinedTestDispatcher()), FrameLayout(ctx), s, InMemoryChannelPlaybackMemory(), NetworkMonitor(ctx),
             isLive = isLive, autoFrameRate = false, userAgent = "test",
             engineFactory = { k, c -> FakeEngine(k, c, reusable).also { created += it } },
-            audioTuning = { tuning },
+            audioTuning = { key -> key?.let { perChannel[it] }?.let { tuning.copy(delayMs = it) } ?: tuning },
         )
 
     @Test
@@ -76,6 +79,30 @@ class PlaybackSessionZapTest {
         tuning = tuning.copy(delayMs = -50)
         s.start("http://a/2", "1:b")
         assertEquals(-50, created[0].delays.last())
+    }
+
+    @Test
+    fun decalageParChaine_suitLeZapping_etRevientAuGeneral() {
+        val created = mutableListOf<FakeEngine>()
+        val s = session(isLive = true, reusable = true, created)
+        tuning = com.ultratv.tv.nativeapp.data.player.AudioTuning.Values(150)
+        perChannel["1:a"] = 3_000
+        s.start("http://a/1", "1:a")
+        assertEquals(3_000, created[0].config.audioDelayMs)
+        s.start("http://a/2", "1:b")
+        assertEquals(150, created[0].delays.last())
+        s.start("http://a/1", "1:a")
+        assertEquals(3_000, created[0].delays.last())
+        assertEquals(1, created.size)
+    }
+
+    @Test
+    fun videoALaDemande_ignoreLeDecalageParChaine() {
+        val created = mutableListOf<FakeEngine>()
+        val s = session(isLive = false, reusable = true, created)
+        perChannel["1:a"] = 3_000
+        s.start("http://a/1", "1:a")
+        assertEquals(0, created[0].config.audioDelayMs)
     }
 
     @Test

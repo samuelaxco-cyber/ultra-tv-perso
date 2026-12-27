@@ -907,6 +907,7 @@
     <string name="pex_sound">Sonido</string>
     <string name="pex_sound_delay">Retraso del audio</string>
     <string name="pex_sound_delay_hint">La voz llega después de los labios: −. La voz llega antes: +.</string>
+    <string name="pex_sound_delay_hint_live">La voz llega después de los labios: −. La voz llega antes: +. Solo para este canal.</string>
     <string name="pex_sound_delay_tunnel">No disponible con la reproducción en túnel.</string>
     <string name="pex_voice">Voces más altas</string>
     <string name="pex_voice_light">Un poco</string>
@@ -1983,7 +1984,8 @@
     <string name="ds_err_audio_output">No se pudo iniciar la salida de audio</string>
     <string name="ds_err_audio_output_hint">Comprueba la conexión de audio e inténtalo de nuevo.</string>
     <string name="ds_err_decoder_hint">La resolución o el códec superan lo que este dispositivo puede reproducir. Prueba una versión de menor calidad del canal (HD en lugar de 4K).</string>
-    <string name="ds_err_no_picture">Hay sonido pero no imagen</string>
+    <string name="ds_err_no_picture">No se recibe imagen</string>
+    <string name="ds_err_no_picture_hint">Ahora mismo no llega ninguna imagen legible. Inténtalo más tarde o elige otra versión.</string>
     <string name="syncerr_rate_limited">Demasiadas solicitudes — el proveedor limita el acceso, vuelve a intentarlo en unos minutos</string>
     <string name="syncerr_invalid_response">El servidor respondió con algo que no es una lista — comprueba la dirección</string>
     <string name="syncerr_account_expired">Suscripción caducada — renuévala con tu proveedor</string>

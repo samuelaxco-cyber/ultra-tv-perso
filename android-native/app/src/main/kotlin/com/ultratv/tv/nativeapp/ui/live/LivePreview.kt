@@ -260,7 +260,7 @@ class LivePreviewViewModel @Inject constructor(
             uiLanguage = { (shared.env ?: fallback).uiLanguage() },
             propsLookup = { k -> channelDao.streamProps(k) },
             vlcNatives = com.ultratv.tv.nativeapp.ui.player.engine.VlcNatives,
-            audioTuning = { audioTuning.state.value },
+            audioTuning = { audioTuning.values(it) },
         )
     }
 

@@ -4,6 +4,17 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.80] — 2026-12-27 (Android) — Son réglable par chaîne, message « sans image » corrigé
+
+- Décalage du son propre à chaque chaîne en direct, de −5 à +8 secondes, retenu d'une fois à l'autre (lecteur, Réglages, Son). Pour les chaînes dont le fournisseur envoie le son plusieurs secondes trop tôt et que le recalage automatique ne corrige qu'en partie. Films et séries gardent le réglage général.
+- Une chaîne sans image affiche « Aucune image reçue » au lieu d'accuser la 4K ou l'appareil.
+- Relevés plus précis au démarrage des chaînes au son mal daté, pour améliorer le recalage automatique.
+
+### In English
+- Audio delay is now set per live channel, from −5 to +8 seconds, and remembered (player, Settings, Sound). For channels whose provider sends the sound several seconds early, which automatic realignment only partly corrects. Movies and series keep the general setting.
+- A channel without a picture now says "No picture received" instead of blaming 4K or the device.
+- More precise diagnostics when a channel with mistimed sound starts, to improve automatic realignment.
+
 ## [1.5.79] — 2026-12-27 (Android) — Diagnostic : la vraie qualité maximale
 
 - L'écran Diagnostic affiche la qualité maximale réellement appliquée. Il montrait le calcul automatique (720p sur le Fire Stick 4K) même quand 4K était choisie ; la lecture, elle, respectait déjà ce choix.

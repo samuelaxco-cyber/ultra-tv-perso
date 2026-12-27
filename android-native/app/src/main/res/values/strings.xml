@@ -916,6 +916,7 @@
     <string name="pex_sound">Sound</string>
     <string name="pex_sound_delay">Audio delay</string>
     <string name="pex_sound_delay_hint">Lips move before the voice: use −. Voice comes first: use +.</string>
+    <string name="pex_sound_delay_hint_live">Lips move before the voice: use −. Voice comes first: use +. Applies to this channel only.</string>
     <string name="pex_sound_delay_tunnel">Not available with tunneled playback.</string>
     <string name="pex_voice">Louder voices</string>
     <string name="pex_voice_light">A little</string>
@@ -2005,7 +2006,8 @@
     <string name="ds_err_audio_output">Audio output could not start</string>
     <string name="ds_err_audio_output_hint">Check the audio connection and try again.</string>
     <string name="ds_err_decoder_hint">The resolution or codec is more than this device can handle. Try a lower-quality version of the channel (HD instead of 4K).</string>
-    <string name="ds_err_no_picture">There is sound but no picture</string>
+    <string name="ds_err_no_picture">No picture received</string>
+    <string name="ds_err_no_picture_hint">No readable picture is coming through right now. Try again later or choose another version.</string>
     <string name="syncerr_rate_limited">Too many requests — the provider is limiting access, try again in a few minutes</string>
     <string name="syncerr_invalid_response">The server replied with something other than a playlist — check the address</string>
     <string name="syncerr_account_expired">Subscription expired — renew it with your provider</string>

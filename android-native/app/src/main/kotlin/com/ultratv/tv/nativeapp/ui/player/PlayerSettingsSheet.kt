@@ -83,6 +83,8 @@ internal class SoundModel(
     val summary: String,
     val delayTitle: String, val delayMs: Int, val delayHint: String, val delaySupported: Boolean,
     val voiceTitle: String, val voice: VoiceBoost, val voices: List<SettingsChoice<VoiceBoost>>,
+    /** Décalage d'une chaîne en direct : bornes élargies. */
+    val live: Boolean = false,
 )
 
 /** « +100 ms · Voix plus fortes : Un peu » ; [off] quand rien n'est réglé. */
@@ -298,7 +300,7 @@ private fun SoundPage(s: SoundModel, a: PlayerSettingsActions) {
 @Composable
 private fun DelayStepper(s: SoundModel, a: PlayerSettingsActions) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    fun step(n: Int) { if (s.delaySupported) a.onDelay(AudioDelay.step(s.delayMs, n)) }
+    fun step(n: Int) { if (s.delaySupported) a.onDelay(AudioDelay.step(s.delayMs, n, s.live)) }
     FocusSurface(
         onClick = { if (s.delaySupported) a.onDelay(0) }, shape = RoundedCornerShape(20.design), bg = Ux.Surface, focusedScale = 1f, ringWidth = 0.dp,
         modifier = Modifier.fillMaxWidth().height(92.design).firstFocus().onPreviewKeyEvent { ev ->

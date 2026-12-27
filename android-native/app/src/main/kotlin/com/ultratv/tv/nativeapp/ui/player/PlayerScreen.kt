@@ -97,6 +97,7 @@ import com.ultratv.tv.nativeapp.i18n.errAudioOutput
 import com.ultratv.tv.nativeapp.i18n.errAudioOutputHint
 import com.ultratv.tv.nativeapp.i18n.errDecoderHint
 import com.ultratv.tv.nativeapp.i18n.errNoPicture
+import com.ultratv.tv.nativeapp.i18n.errNoPictureHint
 import com.ultratv.tv.nativeapp.i18n.handoffFailed
 import com.ultratv.tv.nativeapp.i18n.handoffNoSource
 import com.ultratv.tv.nativeapp.i18n.handoffSend
@@ -842,7 +843,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
             uiLanguage = { if (latestPrefs.language == "system") java.util.Locale.getDefault().language else latestPrefs.language },
             propsLookup = { k -> vm.streamProps(k) },
             vlcNatives = com.ultratv.tv.nativeapp.ui.player.engine.VlcNatives,
-            audioTuning = { vm.audioTuning.state.value },
+            audioTuning = { vm.audioTuning.values(it) },
         )
     }
     val state by session.state.collectAsState()
@@ -1998,7 +1999,7 @@ internal fun ErrorPanel(
         PlayErrorCase.FORMAT -> D.errFormat to D.errFormatHint
         PlayErrorCase.DECODER -> D.errDecoder to D.errDecoderHint
         PlayErrorCase.AUDIO_OUTPUT -> D.errAudioOutput to D.errAudioOutputHint
-        PlayErrorCase.NO_PICTURE -> D.errNoPicture to D.errDecoderHint
+        PlayErrorCase.NO_PICTURE -> D.errNoPicture to D.errNoPictureHint
         PlayErrorCase.START_TIMEOUT -> D.errStartTimeout to D.errStartTimeoutHint
         PlayErrorCase.DRM_UNSUPPORTED -> D.errDrmUnsupported to D.errDrmUnsupportedHint
         PlayErrorCase.DRM_LICENSE -> D.errDrmLicense to D.errDrmLicenseHint
@@ -2156,9 +2157,12 @@ private fun PlayerSidePanel(
     val decoderName = if (state.combo.decoder == DecoderMode.SOFTWARE) D.software else D.hardware
     val x = stats
     val X = com.ultratv.tv.nativeapp.ui.player.playerExtras()
-    val tuning by vm.audioTuning.state.collectAsState()
+    val tuningRevision by vm.audioTuning.revision.collectAsState()
+    // En direct, la page montre et change le décalage de la chaîne en cours.
+    val tuningKey = session.tuningKey
+    val tuning = remember(tuningRevision, tuningKey) { vm.audioTuning.values(tuningKey) }
     // Lecture tunnelisée : le moteur refuse le décalage, la page le dit.
-    val delaySupported = remember(e) { e?.setAudioDelay(vm.audioTuning.state.value.delayMs) ?: true }
+    val delaySupported = remember(e, tuningKey) { e?.setAudioDelay(vm.audioTuning.values(tuningKey).delayMs) ?: true }
     val model = PlayerSettingsModel(
         title = title,
         audio = audio.map { SettingsChoice(it.id, it.label) }, audioSelected = audio.firstOrNull { it.selected }?.id,
@@ -2194,7 +2198,8 @@ private fun PlayerSidePanel(
                 colon = if (X.lang == com.ultratv.tv.nativeapp.i18n.AppLang.French) " : " else ": ",
             ),
             delayTitle = X.soundDelay, delayMs = tuning.delayMs,
-            delayHint = if (delaySupported) X.soundDelayHint else X.soundDelayTunnel, delaySupported = delaySupported,
+            delayHint = if (!delaySupported) X.soundDelayTunnel else if (tuningKey != null) X.soundDelayHintLive else X.soundDelayHint,
+            delaySupported = delaySupported, live = tuningKey != null,
             voiceTitle = X.voice, voice = tuning.voice,
             voices = listOf(VoiceBoost.OFF to X.off, VoiceBoost.LIGHT to X.voiceLight, VoiceBoost.STRONG to X.voiceStrong).map { (v, l) -> SettingsChoice(v, l) },
         ),
@@ -2227,7 +2232,7 @@ private fun PlayerSidePanel(
         onStatsOnVideo = onStats,
         onClose = onClose,
         onExtra = onExtra,
-        onDelay = { ms -> vm.audioTuning.setDelayMs(ms); session.applyAudioTuning() },
+        onDelay = { ms -> vm.audioTuning.setDelayMs(ms, session.tuningKey); session.applyAudioTuning() },
         onVoice = { v -> vm.audioTuning.setVoice(v); session.applyAudioTuning() },
     )
     PlayerSettingsSheet(model, actions, initial) {

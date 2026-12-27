@@ -38,6 +38,13 @@ class NoLeakTest {
         }
     }
 
+    @Test fun errorPanel_sansImage_nAccuseNiLaResolutionNiLeSon() {
+        rule.setContent { ErrorPanel(PlayErrorKind.NO_PICTURE, canNext = false, D = DesignStrings(AppLang.French), onRetry = {}, onNext = {}, onClose = {}) }
+        rule.onAllNodes(hasText("Aucune image reçue")).assertCountEquals(1)
+        rule.onAllNodes(hasText("Aucune image lisible", substring = true)).assertCountEquals(1)
+        rule.onAllNodes(hasText("4K", substring = true)).assertCountEquals(0)
+    }
+
     @Test fun messagesDeSynchro_toutesLesErreurs_toutesLesLangues_sansUrl() {
         val msgs = mutableListOf<String>()
         rule.setContent { for (lang in langs) for (kind in SyncErrorKind.entries) msgs += stringsFor(lang).sync.messageFor(kind) }

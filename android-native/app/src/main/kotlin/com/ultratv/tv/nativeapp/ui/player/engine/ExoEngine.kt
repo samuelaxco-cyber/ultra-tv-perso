@@ -200,7 +200,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             }
         }
         renderers.voice.level = config.voiceBoost
-        renderers.delayUs = if (tunneled) 0L else com.ultratv.tv.nativeapp.data.player.AudioDelay.clamp(config.audioDelayMs) * 1_000L
+        renderers.delayUs = if (tunneled) 0L else com.ultratv.tv.nativeapp.data.player.AudioDelay.clamp(config.audioDelayMs, config.isLive) * 1_000L
         // Débit initial : ExoPlayer démarre à ~1-2 Mb/s sans mesure (donc la variante la plus basse, 240p-360p) ; voir [TrackPolicy].
         val bandwidth = androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(ctx)
             .setInitialBitrateEstimate(TrackPolicy.initialBitrateEstimate(config.maxVideoBitrateBps, config.maxQuality)).build()
@@ -410,7 +410,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
 
     override fun setAudioDelay(ms: Int): Boolean {
         if (released || tunneled) return false
-        renderers.delayUs = com.ultratv.tv.nativeapp.data.player.AudioDelay.clamp(ms) * 1_000L
+        renderers.delayUs = com.ultratv.tv.nativeapp.data.player.AudioDelay.clamp(ms, config.isLive) * 1_000L
         return true
     }
 

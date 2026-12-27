@@ -39,6 +39,17 @@ class AudioRealignTest {
         assertEquals(10 * s, r.audio(-15 * s))
     }
 
+    @Test fun releve_seulementPourUnSignalDecale() {
+        fun lignes(ecart: Long): List<String> {
+            var ms = 0L; val tr = SignalTrace { ms }
+            return (0 until 1_600).mapNotNull { ms += 40; tr.audio(it * 40_000L - ecart); tr.video(it * 40_000L) }
+        }
+        assertEquals(emptyList<String>(), lignes(800_000L))
+        val l = lignes(28 * s)
+        assertEquals(2, l.size)
+        assertTrue(l[0], l[0].startsWith("live signal trace v0=0 a0=-28000 audioBefore=1 gap@ms: n1=28000@0 n15=28000@560"))
+    }
+
     @Test fun fluxNormal_rienNeChange() {
         val r = AudioRealign(); r.feed(0, -800_000L)
         assertEquals(0L, r.shiftUs)

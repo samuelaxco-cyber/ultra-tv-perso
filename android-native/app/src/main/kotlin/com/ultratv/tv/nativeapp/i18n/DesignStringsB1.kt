@@ -137,6 +137,7 @@ val DesignStrings.errAudioOutput get() = tx(R.string.ds_err_audio_output)
 val DesignStrings.errAudioOutputHint get() = tx(R.string.ds_err_audio_output_hint)
 val DesignStrings.errDecoderHint get() = tx(R.string.ds_err_decoder_hint)
 val DesignStrings.errNoPicture get() = tx(R.string.ds_err_no_picture)
+val DesignStrings.errNoPictureHint get() = tx(R.string.ds_err_no_picture_hint)
 
 // Fiches film / série : titre retiré de la source depuis l'accueil, épisodes impossibles à charger.
 val DesignStrings.detailNotFound get() = tx(R.string.dt_not_found)

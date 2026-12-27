@@ -71,23 +71,68 @@ class AudioRealign {
     }
 }
 
+/**
+ * Relevé d'un signal au son mal daté, pour le journal : ordre d'arrivée et écart image − son (heures d'origine) à quelques
+ * images repères. Sert à comprendre un recalage incomplet ou absent ; muet sur une chaîne normale. Logique pure.
+ */
+internal class SignalTrace(private val now: () -> Long = { System.nanoTime() / 1_000_000L }) {
+    private var startMs = -1L
+    private var firstAudioUs = C.TIME_UNSET
+    private var lastAudioUs = C.TIME_UNSET
+    private var firstVideoUs = C.TIME_UNSET
+    private var audioBefore = 0
+    private var frames = 0
+    private var wide = false
+    private val marks = StringBuilder()
+
+    fun reset() { startMs = -1L; firstAudioUs = C.TIME_UNSET; lastAudioUs = C.TIME_UNSET; firstVideoUs = C.TIME_UNSET; audioBefore = 0; frames = 0; wide = false; marks.setLength(0) }
+
+    fun audio(timeUs: Long) {
+        if (startMs < 0) startMs = now()
+        if (firstAudioUs == C.TIME_UNSET) firstAudioUs = timeUs
+        if (firstVideoUs == C.TIME_UNSET) audioBefore++
+        lastAudioUs = timeUs
+    }
+
+    /** Ligne à écrire, aux repères [REPORT] d'un signal décalé ; sinon null. */
+    fun video(timeUs: Long): String? {
+        if (startMs < 0) startMs = now()
+        if (firstVideoUs == C.TIME_UNSET) firstVideoUs = timeUs
+        if (++frames !in MARKS) return null
+        val gap = if (lastAudioUs == C.TIME_UNSET) null else timeUs - lastAudioUs
+        if (gap == null || kotlin.math.abs(gap) >= AudioRealign.MIN_US) wide = true
+        marks.append(" n").append(frames).append('=').append(gap?.div(1_000L) ?: "-").append('@').append(now() - startMs)
+        if (frames !in REPORT || !wide) return null
+        return "live signal trace v0=${firstVideoUs / 1_000L} a0=${if (firstAudioUs == C.TIME_UNSET) "-" else "${firstAudioUs / 1_000L}"} audioBefore=$audioBefore gap@ms:$marks"
+    }
+
+    private companion object {
+        val MARKS = setOf(1, 15, 50, 125, 500, 1_500)
+        val REPORT = setOf(125, 1_500)
+    }
+}
+
 /** Extracteur MPEG-TS d'un direct, avec [AudioRealign] ; [onShift] reçoit l'écart corrigé, en ms. */
 @UnstableApi
 internal class RealigningExtractor(delegate: Extractor, private val onShift: (Long) -> Unit) : ForwardingExtractor(delegate) {
     private val realign = AudioRealign()
+    private val trace = SignalTrace()
 
-    override fun seek(position: Long, timeUs: Long) { realign.reset(); super.seek(position, timeUs) }
+    override fun seek(position: Long, timeUs: Long) { realign.reset(); trace.reset(); super.seek(position, timeUs) }
 
     override fun init(output: ExtractorOutput) = super.init(object : ForwardingExtractorOutput(output) {
         override fun track(id: Int, type: Int): TrackOutput {
             val t = super.track(id, type)
             return when (type) {
                 C.TRACK_TYPE_AUDIO -> object : ForwardingTrackOutput(t) {
-                    override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) =
+                    override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
+                        trace.audio(timeUs)
                         super.sampleMetadata(realign.audio(timeUs), flags, size, offset, cryptoData)
+                    }
                 }
                 C.TRACK_TYPE_VIDEO -> object : ForwardingTrackOutput(t) {
                     override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
+                        trace.video(timeUs)?.let { com.ultratv.tv.nativeapp.RemoteLog.info("play", it) }
                         if (realign.video(timeUs)) onShift(realign.gapUs / 1_000L)
                         super.sampleMetadata(realign.picture(timeUs), flags, size, offset, cryptoData)
                     }

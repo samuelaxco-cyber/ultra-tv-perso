@@ -150,7 +150,7 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
 
     /** Positif : le son arrive plus tard (même convention que LibVLC). */
     override fun setAudioDelay(ms: Int): Boolean {
-        audioDelayMs = com.ultratv.tv.nativeapp.data.player.AudioDelay.clamp(ms)
+        audioDelayMs = com.ultratv.tv.nativeapp.data.player.AudioDelay.clamp(ms, config.isLive)
         postAudioDelay()
         return true
     }

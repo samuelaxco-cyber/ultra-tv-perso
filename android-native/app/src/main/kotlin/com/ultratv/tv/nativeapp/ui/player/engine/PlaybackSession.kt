@@ -168,7 +168,7 @@ class PlaybackSession(
      */
     private val vlcNatives: NativeLibraryGate = NativeLibraryGate.Ready,
     /** Réglages du son (décalage, voix) donnés à chaque moteur créé. */
-    private val audioTuning: () -> com.ultratv.tv.nativeapp.data.player.AudioTuning.Values = { com.ultratv.tv.nativeapp.data.player.AudioTuning.Values() },
+    private val audioTuning: (String?) -> com.ultratv.tv.nativeapp.data.player.AudioTuning.Values = { com.ultratv.tv.nativeapp.data.player.AudioTuning.Values() },
 ) {
     private val _state = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> = _state.asStateFlow()
@@ -183,6 +183,8 @@ class PlaybackSession(
     private val isProtected get() = props?.isProtected == true
     private var startJob: Job? = null
     private var key: String? = null
+    /** Chaîne dont le décalage du son s'applique (direct seulement) ; null = réglage général (films, séries). */
+    val tuningKey: String? get() = if (isLive) key else null
     private var resumeMs = 0L
     private var tried = mutableSetOf<Combo>()
     private var sameRetries = 0
@@ -755,7 +757,7 @@ class PlaybackSession(
             deinterlace = isLive && key?.let { memory.interlaced(it) } == true,
             platformAudioFirst = isLive && key?.let { liveEngineMemo.prefersPlatformAudio(it) } == true,
             audioOff = isLive && key?.let { liveEngineMemo.prefersVideoOnly(it) } == true,
-            audioDelayMs = audioTuning().delayMs, voiceBoost = audioTuning().voice)
+            audioDelayMs = audioTuning(tuningKey).delayMs, voiceBoost = audioTuning(tuningKey).voice)
         val e = runCatching { engineFactory(c.engine, cfg) }.getOrElse { onError(PlayErrorKind.UNKNOWN); return }
         if (isProtected && !e.supportsProtected) {
             runCatching { e.release() }
@@ -793,7 +795,7 @@ class PlaybackSession(
     /** Réglages du son changés (ou moteur réutilisé) : appliqués au moteur en place, sans relancer la lecture. */
     fun applyAudioTuning() {
         val e = engine ?: return
-        val t = audioTuning()
+        val t = audioTuning(tuningKey)
         e.setAudioDelay(t.delayMs)
         e.setVoiceBoost(t.voice)
     }

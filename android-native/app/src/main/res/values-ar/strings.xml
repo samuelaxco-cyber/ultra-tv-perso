@@ -960,6 +960,7 @@
     <string name="pex_sound">الصوت</string>
     <string name="pex_sound_delay">تأخير الصوت</string>
     <string name="pex_sound_delay_hint">إذا تأخر الصوت عن الشفاه: −. وإذا سبقها: +.</string>
+    <string name="pex_sound_delay_hint_live">إذا تأخر الصوت عن الشفاه: −. وإذا سبقها: +. لهذه القناة فقط.</string>
     <string name="pex_sound_delay_tunnel">غير متاح مع التشغيل النفقي.</string>
     <string name="pex_voice">أصوات أوضح</string>
     <string name="pex_voice_light">قليلا</string>
@@ -2052,7 +2053,8 @@
     <string name="ds_err_audio_output">تعذّر بدء إخراج الصوت</string>
     <string name="ds_err_audio_output_hint">تحقّق من اتصال الصوت وحاول مرة أخرى.</string>
     <string name="ds_err_decoder_hint">الدقّة أو الترميز يتجاوزان قدرة هذا الجهاز. جرّب نسخة أقلّ جودة من القناة (HD بدل 4K).</string>
-    <string name="ds_err_no_picture">الصوت يعمل لكن بلا صورة</string>
+    <string name="ds_err_no_picture">لم تصل أي صورة</string>
+    <string name="ds_err_no_picture_hint">لا تصل أي صورة قابلة للقراءة حاليًا. أعد المحاولة لاحقًا أو اختر نسخة أخرى.</string>
     <string name="syncerr_rate_limited">طلبات كثيرة — المزوّد يحدّ من الوصول، أعد المحاولة بعد بضع دقائق</string>
     <string name="syncerr_invalid_response">ردّ الخادم بشيء غير قائمة التشغيل — تحقّق من العنوان</string>
     <string name="syncerr_account_expired">انتهى الاشتراك — جدّده لدى مزوّدك</string>
