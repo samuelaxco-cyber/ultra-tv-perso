@@ -4,6 +4,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.84] — 2026-12-27 (Android) — Voix plus fortes : aussi quand le canal central est vide
+
+- Voix plus fortes, films en 5.1 ou 7.1 : quand le canal central est presque vide (certains doublages), la voix est maintenant cherchée à gauche et à droite et montée. Avant, elle baissait avec le reste du son. L'ajustement prend quelques secondes.
+- Diagnostic : le niveau du son avant et après ce réglage est noté une fois par lecture.
+
+### In English
+- Louder voices, 5.1 or 7.1 movies: when the center channel is nearly empty (some dubs), the voice is now picked up from left and right and raised. Previously it was lowered with the rest. It takes a few seconds to adjust.
+- Diagnostics: sound level before and after this setting is logged once per playback.
+
 ## [1.5.83] — 2026-12-27 (Android) — Plus de coupure au début des films, accueil en français, retour à la même place
 
 - Films et séries sur la TV, avec « fréquence automatique » : l'écran change de fréquence pendant le chargement, et non plus environ 2 secondes après le début. Le film part quand la TV a repris l'image.

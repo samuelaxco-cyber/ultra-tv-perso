@@ -69,6 +69,43 @@ class VoiceBoostTest {
         for (c in 0 until 6) if (c == 2) assertTrue(f[c] > 0.5f) else assertTrue(f[c] < 0.2f)
     }
 
+    /** Gain (dB) de l'avant et part prise dans l'avant après 6 s d'une voix à 1 kHz dans l'avant et [centre] au milieu. */
+    private fun frontGain(centre: Double): Pair<Double, Float> {
+        val m = VoiceMix(6, rate)
+        val f = FloatArray(6)
+        var ein = 0.0
+        var eout = 0.0
+        for (i in 0 until rate * 6) {
+            val x = 0.1 * sin(2 * PI * 1_000 * i / rate)
+            f.fill(0f); f[0] = x.toFloat(); f[1] = x.toFloat(); f[2] = (x * centre).toFloat()
+            m.process(f, VoiceBoost.STRONG)
+            if (i > rate * 5) { ein += x * x; eout += (f[0] * f[0]).toDouble() }
+        }
+        return 20 * log10(sqrt(eout / ein)) to m.front
+    }
+
+    @Test fun cinqPointUn_centreVide_laVoixDeLavantMonte() {
+        val (gain, front) = frontGain(centre = 0.0)
+        assertTrue("avant $gain", gain > 7.0)
+        assertTrue(front > 0.9f)
+    }
+
+    @Test fun cinqPointUn_centrePlein_lavantBaisse() {
+        for (c in listOf(0.3, 1.0)) {
+            val (gain, front) = frontGain(c)
+            assertEquals(-6.0, gain, 0.2)
+            assertEquals(0f, front, 0f)
+        }
+    }
+
+    @Test fun mesurePourLeJournal() {
+        val m = VoiceMeter(2, 2)
+        val f = floatArrayOf(0.1f, 0f)
+        m.before(f); assertTrue(!m.after(floatArrayOf(1f, 0f)))
+        m.before(f); assertTrue(m.after(floatArrayOf(1f, 0f)))
+        assertEquals("in=[-20 -120] out=[0 -120]", m.report())
+    }
+
     @Test fun jamaisAuDelaDeUn() {
         for (ch in listOf(1, 2, 6, 8)) {
             val m = VoiceMix(ch, rate)
