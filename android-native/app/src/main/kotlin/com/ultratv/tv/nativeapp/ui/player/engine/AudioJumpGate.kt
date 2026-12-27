@@ -55,10 +55,28 @@ internal object TimestampJumpLog {
 
 /**
  * Sortie audio qui ré-annonce le recul de position au moment où il se produit vraiment (voir [AudioJumpGate]).
+ *
+ * Elle porte aussi deux réglages de l'utilisateur :
+ *  - décalage du son ([delayUs]) : la position rendue est avancée du décalage, l'image passe donc plus tôt et le son
+ *    paraît plus tard (négatif : l'inverse). La porte, elle, ne voit que la position BRUTE ;
+ *  - « voix plus fortes » ([ownDecode]) : la sortie refuse les formats compressés que l'app sait décoder, pour que le
+ *    son ne parte pas brut vers la télé (aucun processeur ne s'y appliquerait). Sinon, rien ne change.
+ *
  * Tout le reste est délégué à la sortie de Media3. Appelée sur le fil de lecture d'ExoPlayer uniquement.
  */
 @UnstableApi
-internal class JumpTolerantAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
+internal class JumpTolerantAudioSink(
+    sink: AudioSink,
+    private val delayUs: () -> Long = { 0L },
+    private val ownDecode: () -> Boolean = { false },
+    private val decodable: (String) -> Boolean = ::appDecodes,
+) : ForwardingAudioSink(sink) {
+    /** Décalage appliqué au dernier relevé ; [Long.MIN_VALUE] : aucun relevé depuis le dernier vidage. */
+    private var appliedDelayUs = Long.MIN_VALUE
+    /** La sortie joue en ce moment un format compressé (brut vers la télé) que l'app saurait décoder. */
+    @Volatile var bypassing = false
+        private set
+
     private val gate = AudioJumpGate()
     private var listener: AudioSink.Listener? = null
 
@@ -71,11 +89,32 @@ internal class JumpTolerantAudioSink(sink: AudioSink) : ForwardingAudioSink(sink
         val p = super.getCurrentPositionUs(sourceEnded)
         // Annoncé AVANT que le moteur audio ne compare la position (il lit son autorisation juste après cet appel).
         if (gate.onPosition(p)) listener?.onPositionDiscontinuity()
-        return p
+        if (p == AudioSink.CURRENT_POSITION_NOT_SET) return p
+        val d = delayUs()
+        // Décalage diminué en pleine lecture : la position recule, le moteur audio doit l'accepter.
+        if (d < appliedDelayUs) listener?.onPositionDiscontinuity()
+        appliedDelayUs = d
+        return p + d
     }
 
-    override fun flush() { gate.reset(); super.flush() }
-    override fun reset() { gate.reset(); super.reset() }
+    override fun flush() { gate.reset(); appliedDelayUs = Long.MIN_VALUE; super.flush() }
+    override fun reset() { gate.reset(); appliedDelayUs = Long.MIN_VALUE; super.reset() }
+
+    override fun supportsFormat(format: androidx.media3.common.Format): Boolean =
+        !(ownDecode() && compressed(format)) && super.supportsFormat(format)
+
+    override fun getFormatSupport(format: androidx.media3.common.Format): Int =
+        if (ownDecode() && compressed(format)) AudioSink.SINK_FORMAT_UNSUPPORTED else super.getFormatSupport(format)
+
+    override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+        super.configure(audioSinkConfig)
+        bypassing = compressed(audioSinkConfig.format)
+    }
+
+    private fun compressed(format: androidx.media3.common.Format): Boolean {
+        val mime = format.sampleMimeType ?: return false
+        return mime != androidx.media3.common.MimeTypes.AUDIO_RAW && decodable(mime)
+    }
 
     private inner class GateListener(private val inner: AudioSink.Listener) : AudioSink.Listener {
         override fun onPositionDiscontinuity() { gate.onDiscontinuity(); inner.onPositionDiscontinuity() }
@@ -92,3 +131,8 @@ internal class JumpTolerantAudioSink(sink: AudioSink) : ForwardingAudioSink(sink
         override fun onAudioSessionIdChanged(audioSessionId: Int) = inner.onAudioSessionIdChanged(audioSessionId)
     }
 }
+
+/** Le décodeur FFmpeg de l'app sait lire ce format : lui seul permet de le refuser en sortie sans perdre le son. */
+@UnstableApi
+private fun appDecodes(mime: String): Boolean =
+    runCatching { androidx.media3.decoder.ffmpeg.FfmpegLibrary.supportsFormat(mime) }.getOrDefault(false)

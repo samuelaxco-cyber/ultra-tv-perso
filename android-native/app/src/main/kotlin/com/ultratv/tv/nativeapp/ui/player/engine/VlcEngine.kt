@@ -27,6 +27,8 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
     private val libVlc: LibVLC
     private val mp: MediaPlayer
     private var firstFrame = false
+    @Volatile private var audioDelayMs = config.audioDelayMs
+    @Volatile private var voice = config.voiceBoost
 
     /**
      * Direct : 2 s (borné par le tampon minimum) — 1 s (1.2.37) laissait trop peu de marge sur un fournisseur irrégulier
@@ -84,14 +86,14 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
             if (released) return@setEventListener
             when (e.type) {
                 MediaPlayer.Event.Buffering -> _events.tryEmit(if (e.buffering >= 100f) EngineEvent.Ready else EngineEvent.Buffering)
-                MediaPlayer.Event.Playing -> { cache.onPlaying(true); _events.tryEmit(EngineEvent.Ready); requestRefresh() }
+                MediaPlayer.Event.Playing -> { cache.onPlaying(true); applySavedAudioDelay(); _events.tryEmit(EngineEvent.Ready); requestRefresh() }
                 MediaPlayer.Event.Paused, MediaPlayer.Event.Stopped -> cache.onPlaying(false)
                 MediaPlayer.Event.TimeChanged -> cache.onTime(e.timeChanged)
                 MediaPlayer.Event.LengthChanged -> cache.onLength(e.lengthChanged)
                 MediaPlayer.Event.Vout -> {
                     voutCount = e.voutCount
                     cache.onVout(e.voutCount)
-                    if (e.voutCount > 0 && !firstFrame) { firstFrame = true; _events.tryEmit(EngineEvent.FirstFrame); postAutoSelect(); applySavedDelay() }
+                    if (e.voutCount > 0 && !firstFrame) { firstFrame = true; _events.tryEmit(EngineEvent.FirstFrame); postAutoSelect(); applySavedDelay(); applySavedAudioDelay() }
                 }
                 // Les pistes arrivent au fil de l'analyse du flux (souvent APRÈS la première image) : on réessaie à chaque ajout.
                 MediaPlayer.Event.ESAdded -> if (!released) { postAutoSelect(); requestRefresh() }
@@ -101,6 +103,8 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
                 MediaPlayer.Event.EncounteredError -> { cache.onPlaying(false); _events.tryEmit(EngineEvent.Error(if (firstFrame) PlayErrorKind.NETWORK else PlayErrorKind.FORMAT)) }
             }
         }
+        // L'égaliseur appartient au lecteur : il reste en place d'un média à l'autre.
+        if (voice != com.ultratv.tv.nativeapp.data.player.VoiceBoost.OFF) commands.post { applyVoice() }
     }
 
     @Volatile private var audioManual = false
@@ -138,6 +142,36 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
     }
 
     private fun applySavedDelay() { if (config.subtitleStyle.delayMs != 0) setSubtitleDelay(config.subtitleStyle.delayMs) }
+
+    /** LibVLC remet le décalage à zéro à chaque média : réappliqué après chaque ouverture. */
+    private fun applySavedAudioDelay() { if (audioDelayMs != 0) postAudioDelay() }
+
+    private fun postAudioDelay() { commands.post { if (!released) mp.setAudioDelay(audioDelayMs * 1000L) } }
+
+    /** Positif : le son arrive plus tard (même convention que LibVLC). */
+    override fun setAudioDelay(ms: Int): Boolean {
+        audioDelayMs = com.ultratv.tv.nativeapp.data.player.AudioDelay.clamp(ms)
+        postAudioDelay()
+        return true
+    }
+
+    override fun setVoiceBoost(v: com.ultratv.tv.nativeapp.data.player.VoiceBoost): Boolean {
+        if (voice == v) return true
+        voice = v
+        commands.post { applyVoice() }
+        return true
+    }
+
+    /** Fil du moteur seulement. « Non » : aucun égaliseur. */
+    private fun applyVoice() {
+        if (released) return
+        val level = voice
+        if (level == com.ultratv.tv.nativeapp.data.player.VoiceBoost.OFF) { mp.setEqualizer(null); return }
+        val eq = MediaPlayer.Equalizer.create()
+        eq.setPreAmp(VlcVoiceEq.preAmp(level))
+        for (i in 0 until MediaPlayer.Equalizer.getBandCount()) eq.setAmp(i, VlcVoiceEq.amp(level, MediaPlayer.Equalizer.getBandFrequency(i)))
+        mp.setEqualizer(eq)
+    }
 
     /** Les options `--freetype-*` se fixent à la création de LibVLC : appliquées au prochain démarrage du moteur. */
     override fun applySubtitleStyle(style: com.ultratv.tv.nativeapp.data.subtitles.SubtitleStyle): Boolean = false
@@ -359,5 +393,24 @@ class VlcEngine(private val ctx: Context, override val config: EngineConfig) : P
 
     private companion object {
         const val VIDEO_CUT_WAIT_MS = 300L
+    }
+}
+
+/** Égaliseur « voix plus fortes » de LibVLC (pur, testé) : bandes de la voix montées, le reste un peu baissé. */
+internal object VlcVoiceEq {
+    /** Gain neutre de l'égaliseur de VLC (préréglage « flat ») : son filtre divise l'entrée par 4, 0 dB baisserait tout de 12 dB. */
+    const val NEUTRAL_DB = 12f
+
+    fun preAmp(level: com.ultratv.tv.nativeapp.data.player.VoiceBoost): Float = when (level) {
+        com.ultratv.tv.nativeapp.data.player.VoiceBoost.OFF -> NEUTRAL_DB
+        com.ultratv.tv.nativeapp.data.player.VoiceBoost.LIGHT -> NEUTRAL_DB - 1f
+        com.ultratv.tv.nativeapp.data.player.VoiceBoost.STRONG -> NEUTRAL_DB - 2f
+    }
+
+    /** Gain de la bande centrée sur [hz] (s'ajoute à [preAmp]). */
+    fun amp(level: com.ultratv.tv.nativeapp.data.player.VoiceBoost, hz: Float): Float = if (hz < 300f || hz > 6_000f) 0f else when (level) {
+        com.ultratv.tv.nativeapp.data.player.VoiceBoost.OFF -> 0f
+        com.ultratv.tv.nativeapp.data.player.VoiceBoost.LIGHT -> 4f
+        com.ultratv.tv.nativeapp.data.player.VoiceBoost.STRONG -> 8f
     }
 }

@@ -12,7 +12,15 @@ data class ReminderEvent(
     val channelName: String,
     val programmeTitle: String,
     val startMs: Long,
-)
+) {
+    /** Alerte d'équipe sans chaîne trouvée dans le guide : rien à lire, on propose l'espace Sport. */
+    val withoutChannel: Boolean get() = isWithoutChannel(providerId, channelRemoteId)
+
+    companion object {
+        fun isWithoutChannel(providerId: Long, channelRemoteId: String) =
+            providerId < 0 && channelRemoteId.startsWith(com.ultratv.tv.nativeapp.data.sport.TeamAlertLogic.NO_CHANNEL_PREFIX)
+    }
+}
 
 object ReminderBus {
     private val _events = MutableSharedFlow<ReminderEvent>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)

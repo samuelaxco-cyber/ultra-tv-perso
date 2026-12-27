@@ -956,6 +956,13 @@
     <string name="pex_position">الموضع</string>
     <string name="pex_delay">التأخير</string>
     <string name="pex_delay_vlc_only">VLC فقط</string>
+    <string name="pex_sound">الصوت</string>
+    <string name="pex_sound_delay">تأخير الصوت</string>
+    <string name="pex_sound_delay_hint">إذا تأخر الصوت عن الشفاه: −. وإذا سبقها: +.</string>
+    <string name="pex_sound_delay_tunnel">غير متاح مع التشغيل النفقي.</string>
+    <string name="pex_voice">أصوات أوضح</string>
+    <string name="pex_voice_light">قليلا</string>
+    <string name="pex_voice_strong">كثيرا</string>
     <string name="pex_audio_langs">لغات الصوت</string>
     <string name="pex_text_langs">لغات الترجمة</string>
     <string name="pex_lang_order_hint">اختر بترتيب التفضيل</string>
@@ -2216,6 +2223,10 @@
     <string name="sport_my_team_points">%1$d نقطة</string>
     <string name="sport_my_team_no_game">لا مباراة مقررة حاليًا</string>
     <string name="sport_my_team_hidden">النتيجة مخفية</string>
+    <string name="sport_team_alert">نبهني عندما يلعب فريقي</string>
+    <string name="sport_team_alert_hint">قبل المباراة بدقيقة، مع زر لفتح القناة.</string>
+    <string name="sport_team_alert_no_channel">لم يتم العثور على قناة في دليلك</string>
+    <string name="sport_team_alert_open">فتح الرياضة</string>
     <string name="cat_list_new">الجديد</string>
     <string name="cat_list_popular">الأكثر شعبية</string>
     <string name="cat_list_top">الأعلى تقييمًا</string>

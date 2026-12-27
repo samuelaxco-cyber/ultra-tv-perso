@@ -226,6 +226,7 @@ class LivePreviewViewModel @Inject constructor(
     val previewPrefs: LivePreviewPrefs,
     private val memoryPrefs: com.ultratv.tv.nativeapp.data.memory.MemoryPrefs,
     @ApplicationContext private val appCtx: Context,
+    private val audioTuning: com.ultratv.tv.nativeapp.data.player.AudioTuning,
 ) : ViewModel() {
     val userPrefs: StateFlow<UserPrefs?> = prefs.flow.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val subtitles: StateFlow<SubtitleSettings> = subtitleStore.flow.stateIn(viewModelScope, SharingStarted.Eagerly, SubtitleSettings())
@@ -259,6 +260,7 @@ class LivePreviewViewModel @Inject constructor(
             uiLanguage = { (shared.env ?: fallback).uiLanguage() },
             propsLookup = { k -> channelDao.streamProps(k) },
             vlcNatives = com.ultratv.tv.nativeapp.ui.player.engine.VlcNatives,
+            audioTuning = { audioTuning.state.value },
         )
     }
 

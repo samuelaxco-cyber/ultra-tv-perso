@@ -102,3 +102,7 @@ fun DesignStrings.sportMyTeamRecord(record: String) = tx(R.string.sport_my_team_
 fun DesignStrings.sportMyTeamPoints(n: Int) = tx(R.string.sport_my_team_points, n)
 val DesignStrings.sportMyTeamNoGame get() = tx(R.string.sport_my_team_no_game)
 val DesignStrings.sportMyTeamHidden get() = tx(R.string.sport_my_team_hidden)
+val DesignStrings.sportTeamAlert get() = tx(R.string.sport_team_alert)
+val DesignStrings.sportTeamAlertHint get() = tx(R.string.sport_team_alert_hint)
+val DesignStrings.sportTeamAlertNoChannel get() = tx(R.string.sport_team_alert_no_channel)
+val DesignStrings.sportTeamAlertOpen get() = tx(R.string.sport_team_alert_open)

@@ -903,6 +903,13 @@
     <string name="pex_position">Posición</string>
     <string name="pex_delay">Desfase</string>
     <string name="pex_delay_vlc_only">Solo VLC</string>
+    <string name="pex_sound">Sonido</string>
+    <string name="pex_sound_delay">Retraso del audio</string>
+    <string name="pex_sound_delay_hint">La voz llega después de los labios: −. La voz llega antes: +.</string>
+    <string name="pex_sound_delay_tunnel">No disponible con la reproducción en túnel.</string>
+    <string name="pex_voice">Voces más altas</string>
+    <string name="pex_voice_light">Un poco</string>
+    <string name="pex_voice_strong">Mucho</string>
     <string name="pex_audio_langs">Idiomas de audio</string>
     <string name="pex_text_langs">Idiomas de subtítulos</string>
     <string name="pex_lang_order_hint">Elige por orden de preferencia</string>
@@ -2147,6 +2154,10 @@
     <string name="sport_my_team_points">%1$d puntos</string>
     <string name="sport_my_team_no_game">Ningún partido programado por ahora</string>
     <string name="sport_my_team_hidden">Resultado oculto</string>
+    <string name="sport_team_alert">Avisarme cuando juegue mi equipo</string>
+    <string name="sport_team_alert_hint">Un minuto antes del partido, con un botón para abrir el canal.</string>
+    <string name="sport_team_alert_no_channel">Ningún canal encontrado en tu guía</string>
+    <string name="sport_team_alert_open">Abrir Deportes</string>
     <string name="cat_list_new">Novedades</string>
     <string name="cat_list_popular">Populares</string>
     <string name="cat_list_top">Mejor valorados</string>

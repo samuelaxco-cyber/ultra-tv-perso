@@ -23,6 +23,8 @@ class PlaybackSessionZapTest {
     private class FakeEngine(override val kind: EngineKind, override val config: EngineConfig, private val canReuse: Boolean) : PlayerEngine {
         val loads = mutableListOf<String>()
         var released = false
+        val delays = mutableListOf<Int>()
+        override fun setAudioDelay(ms: Int): Boolean { delays += ms; return true }
         override val view: View = View(ApplicationProvider.getApplicationContext())
         override val events: Flow<EngineEvent> = MutableSharedFlow()
         override val reusable: Boolean get() = canReuse
@@ -53,12 +55,28 @@ class PlaybackSessionZapTest {
         manualEngine = false, manualDecoder = false, manualBuffer = false,
     )
 
+    private var tuning = com.ultratv.tv.nativeapp.data.player.AudioTuning.Values()
+
     private fun session(isLive: Boolean, reusable: Boolean, created: MutableList<FakeEngine>, s: () -> ResolvedPlayback = { settings() }) =
         PlaybackSession(
             ctx, TestScope(UnconfinedTestDispatcher()), FrameLayout(ctx), s, InMemoryChannelPlaybackMemory(), NetworkMonitor(ctx),
             isLive = isLive, autoFrameRate = false, userAgent = "test",
             engineFactory = { k, c -> FakeEngine(k, c, reusable).also { created += it } },
+            audioTuning = { tuning },
         )
+
+    @Test
+    fun reglagesDuSon_donnesAuNouveauMoteurEtAuMoteurReutilise() {
+        val created = mutableListOf<FakeEngine>()
+        val s = session(isLive = true, reusable = true, created)
+        tuning = com.ultratv.tv.nativeapp.data.player.AudioTuning.Values(150, com.ultratv.tv.nativeapp.data.player.VoiceBoost.LIGHT)
+        s.start("http://a/1", "1:a")
+        assertEquals(150, created[0].config.audioDelayMs)
+        assertEquals(com.ultratv.tv.nativeapp.data.player.VoiceBoost.LIGHT, created[0].config.voiceBoost)
+        tuning = tuning.copy(delayMs = -50)
+        s.start("http://a/2", "1:b")
+        assertEquals(-50, created[0].delays.last())
+    }
 
     @Test
     fun start_zapEnDirect_reutiliseLeMoteurEnPlace() {

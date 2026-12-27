@@ -164,6 +164,7 @@ import com.ultratv.tv.nativeapp.ui.player.osd.OsdProgress
 import com.ultratv.tv.nativeapp.ui.player.osd.OsdRecent
 import com.ultratv.tv.nativeapp.ui.player.osd.OsdStage
 import com.ultratv.tv.nativeapp.ui.player.osd.liveOsdStrings
+import com.ultratv.tv.nativeapp.data.player.VoiceBoost
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -209,6 +210,7 @@ class PlayerViewModel @Inject constructor(
     private val handoffSender: com.ultratv.tv.nativeapp.data.config.HandoffSender,
     private val mediaServer: com.ultratv.tv.nativeapp.data.mediaserver.MediaServerClient,
     private val copies: com.ultratv.tv.nativeapp.ui.player.zap.LiveCopyFinder,
+    val audioTuning: com.ultratv.tv.nativeapp.data.player.AudioTuning,
 ) : ViewModel() {
 
     /** Dernière copie prise à la place d'une source en panne : absente de la file de zapping, le bandeau la lit ici. */
@@ -840,6 +842,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
             uiLanguage = { if (latestPrefs.language == "system") java.util.Locale.getDefault().language else latestPrefs.language },
             propsLookup = { k -> vm.streamProps(k) },
             vlcNatives = com.ultratv.tv.nativeapp.ui.player.engine.VlcNatives,
+            audioTuning = { vm.audioTuning.state.value },
         )
     }
     val state by session.state.collectAsState()
@@ -2151,6 +2154,10 @@ private fun PlayerSidePanel(
     val engineName = if (state.combo.engine == EngineKind.EXO) D.engineExo else D.engineVlc
     val decoderName = if (state.combo.decoder == DecoderMode.SOFTWARE) D.software else D.hardware
     val x = stats
+    val X = com.ultratv.tv.nativeapp.ui.player.playerExtras()
+    val tuning by vm.audioTuning.state.collectAsState()
+    // Lecture tunnelisée : le moteur refuse le décalage, la page le dit.
+    val delaySupported = remember(e) { e?.setAudioDelay(vm.audioTuning.state.value.delayMs) ?: true }
     val model = PlayerSettingsModel(
         title = title,
         audio = audio.map { SettingsChoice(it.id, it.label) }, audioSelected = audio.firstOrNull { it.selected }?.id,
@@ -2179,6 +2186,17 @@ private fun PlayerSidePanel(
             handoff = D.handoffSend, statsOnVideo = D.onVideo,
         ),
         extras = extras,
+        sound = SoundModel(
+            label = X.sound,
+            summary = soundSummary(
+                tuning, off = X.off, voiceTitle = X.voice, light = X.voiceLight, strong = X.voiceStrong,
+                colon = if (X.lang == com.ultratv.tv.nativeapp.i18n.AppLang.French) " : " else ": ",
+            ),
+            delayTitle = X.soundDelay, delayMs = tuning.delayMs,
+            delayHint = if (delaySupported) X.soundDelayHint else X.soundDelayTunnel, delaySupported = delaySupported,
+            voiceTitle = X.voice, voice = tuning.voice,
+            voices = listOf(VoiceBoost.OFF to X.off, VoiceBoost.LIGHT to X.voiceLight, VoiceBoost.STRONG to X.voiceStrong).map { (v, l) -> SettingsChoice(v, l) },
+        ),
     )
     val actions = PlayerSettingsActions(
         onAudio = { id -> session.selectAudio(id) },
@@ -2208,6 +2226,8 @@ private fun PlayerSidePanel(
         onStatsOnVideo = onStats,
         onClose = onClose,
         onExtra = onExtra,
+        onDelay = { ms -> vm.audioTuning.setDelayMs(ms); session.applyAudioTuning() },
+        onVoice = { v -> vm.audioTuning.setVoice(v); session.applyAudioTuning() },
     )
     PlayerSettingsSheet(model, actions, initial) {
         StatsRows(session, D)

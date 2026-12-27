@@ -154,22 +154,28 @@ fun HomeScreen(
     // Défilement de « À la une » seulement au niveau d'animation complet : le ViewModel ne prépare alors qu'un titre sinon.
     vm.setHeroRotating(heroAnim.autoHero)
     val heroes by vm.heroes.collectAsStateWithLifecycle()
-    // « À la une » qui défile toutes les 9 s (sans focus volé : seul le contenu change, OK ouvre le titre affiché).
+    // « À la une » qui défile toutes les 7 s (sans focus volé : seul le contenu change, OK ouvre le titre affiché).
     var heroIdx by rememberSaveable { mutableStateOf(0) }
-    // Défilement automatique en PAUSE tant que le focus est dans le bloc « À la une » ; un changement manuel (‹ ›,
-    // ⏪ ⏩, balayage, pastille) relance le minuteur à zéro ([heroManual] change la clé de l'effet).
-    var heroHeld by remember { mutableStateOf(false) }
-    var heroManual by remember { mutableStateOf(0) }
+    // Le bandeau tourne même quand le focus y est (à l'ouverture, il est sur « Regarder » : il ne tournait donc jamais sur la
+    // TV). Chaque touche faite dans le bandeau redonne un temps d'affichage complet au titre montré. Horloge hors de
+    // l'état Compose : une touche ne recompose pas l'accueil.
+    val heroClock = remember { HeroClock() }
     val listState = rememberLazyListState()
-    LaunchedEffect(heroes.size, heroAnim.autoHero, heroHeld, heroManual) {
-        if (heroes.size < 2 || !heroAnim.autoHero || heroHeld) return@LaunchedEffect
-        // Bloc « À la une » sorti de l'écran (défilement vers les rangées) : il ne tourne plus — chaque changement
-        // recomposait tout l'accueil et décodait une grande image (saccades sur Fire Stick).
-        while (true) { kotlinx.coroutines.delay(HERO_ROTATE_MS); if (listState.firstVisibleItemIndex == 0) heroIdx = heroStep(heroIdx, heroes.size, 1) }
+    LaunchedEffect(heroes.size, heroAnim.autoHero) {
+        if (heroes.size < 2 || !heroAnim.autoHero) return@LaunchedEffect
+        heroClock.touch(android.os.SystemClock.uptimeMillis())
+        while (true) {
+            val left = heroClock.leftMs(android.os.SystemClock.uptimeMillis())
+            if (left > 0) { kotlinx.coroutines.delay(left); continue }
+            // Bloc « À la une » sorti de l'écran (défilement vers les rangées) : il ne tourne plus — chaque changement
+            // recomposait tout l'accueil et décodait une grande image (saccades sur Fire Stick).
+            if (listState.firstVisibleItemIndex == 0) heroIdx = heroStep(heroIdx, heroes.size, 1)
+            heroClock.touch(android.os.SystemClock.uptimeMillis())
+        }
     }
     val heroCountNow = heroes.size
-    val stepHero: (Int) -> Unit = remember(heroCountNow) { { d -> if (heroCountNow > 1) { heroIdx = heroStep(heroIdx, heroCountNow, d); heroManual++ } } }
-    val holdHero: (Boolean) -> Unit = remember { { held -> heroHeld = held } }
+    val touchHero: () -> Unit = remember { { heroClock.touch(android.os.SystemClock.uptimeMillis()) } }
+    val stepHero: (Int) -> Unit = remember(heroCountNow) { { d -> if (heroCountNow > 1) { heroIdx = heroStep(heroIdx, heroCountNow, d); touchHero() } } }
     // Notes IMDb / RT et synopsis de repli : State NON déballé ici, lu seulement par les pastilles et le synopsis du hero.
     val heroExtras = vm.heroExtras.collectAsStateWithLifecycle()
     val rows by vm.rows.collectAsStateWithLifecycle()
@@ -271,7 +277,7 @@ fun HomeScreen(
         rows = rows, providerCount = providers.size, clock = clock, sportOn = sportOn, sportLive = sportLive,
         heroFocusDone = heroFocusDone, onHeroFocused = onHeroFocused,
         playHistory = playHistory, openPoster = openPoster, playChannel = playChannel, onShortcut = onShortcut, onGoSport = onGoSport,
-        onWatchHero = watchHero, onInfoHero = openHero, onHeroStep = stepHero, onHeroBlockFocus = holdHero,
+        onWatchHero = watchHero, onInfoHero = openHero, onHeroStep = stepHero, onHeroActivity = touchHero,
         homeLayout = homeLayout, onHomeLayout = saveLayout, listState = listState, onRemoveHistory = removeHistory,
         emptyTop = {
             when (slot) {
@@ -309,7 +315,8 @@ internal fun HomeTvContent(
     emptyTop: @Composable () -> Unit,
     sportRow: @Composable (Modifier, PaddingValues) -> Unit,
     onHeroStep: (Int) -> Unit = {},
-    onHeroBlockFocus: (Boolean) -> Unit = {},
+    /** Touche ou arrivée du focus dans le bandeau : le titre montré repart pour un temps complet. */
+    onHeroActivity: () -> Unit = {},
     /** Disposition des rangées ; null = pas de menu de rangée (rendus de test). */
     homeLayout: HomeLayout? = null,
     onHomeLayout: (HomeLayout) -> Unit = {},
@@ -428,7 +435,7 @@ internal fun HomeTvContent(
                                 HeroNow(
                                     hero, heroIndex, heroAt, heroExtras, onWatch = onWatchHero, onInfo = onInfoHero, takeFocus = !heroFocusDone, onFocused = onHeroFocused, onFocusTop = scrollTop,
                                     count = heroCount, modifier = Modifier.weight(1f).fillMaxHeight(),
-                                    onStep = onHeroStep, onBlockFocus = onHeroBlockFocus,
+                                    onStep = onHeroStep, onActivity = onHeroActivity,
                                 )
                                 if (embedShortcuts) {
                                     val gridModifier = Modifier.width(420.design).fillMaxHeight()
@@ -752,27 +759,27 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 private fun HeroNow(
     first: HeroItem, firstIndex: Int, at: (() -> Pair<HeroItem, Int>?)?, extras: State<Map<String, HeroExtras>>,
     onWatch: (HeroItem) -> Unit, onInfo: (HeroItem) -> Unit, takeFocus: Boolean, onFocused: () -> Unit, onFocusTop: () -> Unit,
-    count: Int, modifier: Modifier, onStep: (Int) -> Unit, onBlockFocus: (Boolean) -> Unit,
+    count: Int, modifier: Modifier, onStep: (Int) -> Unit, onActivity: () -> Unit,
 ) {
     val (h, i) = at?.invoke() ?: (first to firstIndex)
-    Hero(h, extras, onWatch, onInfo, takeFocus, onFocused, onFocusTop, index = i, count = count, modifier = modifier, onStep = onStep, onBlockFocus = onBlockFocus)
+    Hero(h, extras, onWatch, onInfo, takeFocus, onFocused, onFocusTop, index = i, count = count, modifier = modifier, onStep = onStep, onActivity = onActivity)
 }
 
 @Composable
 private fun Hero(
     h: HeroItem, extras: State<Map<String, HeroExtras>>, onWatch: (HeroItem) -> Unit, onInfo: (HeroItem) -> Unit,
     takeFocus: Boolean, onFocused: () -> Unit, onFocusTop: () -> Unit, index: Int = 0, count: Int = 1, modifier: Modifier = Modifier,
-    onStep: (Int) -> Unit = {}, onBlockFocus: (Boolean) -> Unit = {},
+    onStep: (Int) -> Unit = {}, onActivity: () -> Unit = {},
 ) = com.ultratv.tv.nativeapp.ui.design.NoTextWrap {
     // Bandeau de hauteur fixe : pas de ligne de plus (les boutons « Regarder / Plus d'infos » étaient écrasés).
-    HeroBody(h, extras, onWatch, onInfo, takeFocus, onFocused, onFocusTop, index, count, modifier, onStep, onBlockFocus)
+    HeroBody(h, extras, onWatch, onInfo, takeFocus, onFocused, onFocusTop, index, count, modifier, onStep, onActivity)
 }
 
 @Composable
 private fun HeroBody(
     h: HeroItem, extras: State<Map<String, HeroExtras>>, onWatch: (HeroItem) -> Unit, onInfo: (HeroItem) -> Unit,
     takeFocus: Boolean, onFocused: () -> Unit, onFocusTop: () -> Unit, index: Int, count: Int, modifier: Modifier,
-    onStep: (Int) -> Unit, onBlockFocus: (Boolean) -> Unit,
+    onStep: (Int) -> Unit, onActivity: () -> Unit,
 ) {
     val D = LocalDs.current
     val requester = remember { FocusRequester() }
@@ -796,8 +803,9 @@ private fun HeroBody(
     // ⏪ / Précédent et ⏩ / Suivant changent de page tant que le focus est dans le bloc (les flèches gardent la navigation).
     Box(
         modifier.clip(RoundedCornerShape(32.design)).background(Ux.Tone)
-            .onFocusChanged { onBlockFocus(it.hasFocus) }
+            .onFocusChanged { if (it.hasFocus) onActivity() }
             .onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown) onActivity()
                 val step = if (paged) heroKeyStep(e.nativeKeyEvent.keyCode) else null
                 if (step != null && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onStep(step)
                 step != null

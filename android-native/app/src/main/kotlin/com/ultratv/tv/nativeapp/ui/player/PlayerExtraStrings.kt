@@ -47,6 +47,16 @@ class PlayerExtraStrings(val lang: AppLang) {
     val position get() = tx(R.string.pex_position)
     val delay get() = tx(R.string.pex_delay)
     val delayVlcOnly get() = tx(R.string.pex_delay_vlc_only)
+
+    // Son (décalage, voix)
+    val sound get() = tx(R.string.pex_sound)
+    val soundDelay get() = tx(R.string.pex_sound_delay)
+    val soundDelayHint get() = tx(R.string.pex_sound_delay_hint)
+    val soundDelayTunnel get() = tx(R.string.pex_sound_delay_tunnel)
+    val voice get() = tx(R.string.pex_voice)
+    val voiceLight get() = tx(R.string.pex_voice_light)
+    val voiceStrong get() = tx(R.string.pex_voice_strong)
+
     val audioLangs get() = tx(R.string.pex_audio_langs)
     val textLangs get() = tx(R.string.pex_text_langs)
     val langOrderHint get() = tx(R.string.pex_lang_order_hint)

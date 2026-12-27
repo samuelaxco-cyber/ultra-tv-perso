@@ -27,13 +27,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ultratv.tv.nativeapp.StartupNav
 import com.ultratv.tv.nativeapp.ui.design.Text
 import com.ultratv.tv.nativeapp.data.reminders.ReminderBus
 import com.ultratv.tv.nativeapp.data.reminders.ReminderEvent
 import com.ultratv.tv.nativeapp.i18n.LocalDs
+import com.ultratv.tv.nativeapp.i18n.sportTeamAlertOpen
 import com.ultratv.tv.nativeapp.i18n.startsInOneMin
 import com.ultratv.tv.nativeapp.i18n.watchWord
 import com.ultratv.tv.nativeapp.nav.DeepLinkHandler
+import com.ultratv.tv.nativeapp.nav.Routes
 import com.ultratv.tv.nativeapp.ui.design.DIcon
 import com.ultratv.tv.nativeapp.ui.design.FocusSurface
 import com.ultratv.tv.nativeapp.ui.design.Manrope
@@ -46,7 +49,10 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class ReminderBannerViewModel @Inject constructor(private val links: DeepLinkHandler) : ViewModel() {
-    fun watch(e: ReminderEvent) { viewModelScope.launch { links.playLive(e.providerId, e.channelRemoteId) } }
+    fun watch(e: ReminderEvent) {
+        if (e.withoutChannel) StartupNav.pendingRoute.value = Routes.SPORT
+        else viewModelScope.launch { links.playLive(e.providerId, e.channelRemoteId) }
+    }
 }
 
 /**
@@ -71,11 +77,11 @@ fun ReminderBannerHost(vm: ReminderBannerViewModel = hiltViewModel()) {
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.design)) {
                 Text(D.startsInOneMin, color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 22.spx, maxLines = 1)
-                Text("${e.programmeTitle} · ${e.channelName}", color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (e.withoutChannel) e.programmeTitle else "${e.programmeTitle} · ${e.channelName}", color = Ux.Text2, fontFamily = Manrope, fontSize = 22.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             FocusSurface(onClick = { vm.watch(e); current = null }, shape = RoundedCornerShape(24.design), bg = Ux.Cta, focusedScale = 1f, ringWidth = 4.design, modifier = Modifier.height(48.design)) { _ ->
                 Box(Modifier.padding(horizontal = 20.design).height(48.design), contentAlignment = Alignment.Center) {
-                    Text(D.watchWord, color = Ux.TextOnLight, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 22.spx, maxLines = 1)
+                    Text(if (e.withoutChannel) D.sportTeamAlertOpen else D.watchWord, color = Ux.TextOnLight, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 22.spx, maxLines = 1)
                 }
             }
         }

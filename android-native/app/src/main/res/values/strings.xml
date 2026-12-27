@@ -912,6 +912,13 @@
     <string name="pex_position">Position</string>
     <string name="pex_delay">Offset</string>
     <string name="pex_delay_vlc_only">VLC only</string>
+    <string name="pex_sound">Sound</string>
+    <string name="pex_sound_delay">Audio delay</string>
+    <string name="pex_sound_delay_hint">Lips move before the voice: use −. Voice comes first: use +.</string>
+    <string name="pex_sound_delay_tunnel">Not available with tunneled playback.</string>
+    <string name="pex_voice">Louder voices</string>
+    <string name="pex_voice_light">A little</string>
+    <string name="pex_voice_strong">A lot</string>
     <string name="pex_audio_langs">Audio languages</string>
     <string name="pex_text_langs">Subtitle languages</string>
     <string name="pex_lang_order_hint">Pick in order of preference</string>
@@ -2169,6 +2176,10 @@
     <string name="sport_my_team_points">%1$d pts</string>
     <string name="sport_my_team_no_game">No game scheduled yet</string>
     <string name="sport_my_team_hidden">Score hidden</string>
+    <string name="sport_team_alert">Alert me when my team plays</string>
+    <string name="sport_team_alert_hint">One minute before the game, with a button to open the channel.</string>
+    <string name="sport_team_alert_no_channel">No channel found in your guide</string>
+    <string name="sport_team_alert_open">Open Sports</string>
     <string name="cat_list_new">New releases</string>
     <string name="cat_list_popular">Popular</string>
     <string name="cat_list_top">Top rated</string>

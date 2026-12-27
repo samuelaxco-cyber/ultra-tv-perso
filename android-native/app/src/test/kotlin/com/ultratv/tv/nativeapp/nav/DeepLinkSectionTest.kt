@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Liens profonds de rubrique (contrat Kairo) : ultratv://home|live|guide|movies|series, catégorie du direct facultative. */
+/** Liens profonds de rubrique (contrat Kairo) : ultratv://home|live|guide|movies|series|sport, catégorie du direct facultative. */
 class DeepLinkSectionTest {
     @Test fun rubriques_valides() {
         assertEquals(DeepLink.OpenSection(Routes.HOME), DeepLink.parse("ultratv://home"))
@@ -28,7 +28,7 @@ class DeepLinkSectionTest {
 
     @Test fun constructeurs_aller_retour() {
         assertEquals("ultratv://home", DeepLink.section(Routes.HOME))
-        listOf(Routes.HOME, Routes.LIVE, Routes.GUIDE, Routes.MOVIES, Routes.SERIES).forEach {
+        listOf(Routes.HOME, Routes.LIVE, Routes.GUIDE, Routes.MOVIES, Routes.SERIES, Routes.SPORT).forEach {
             assertEquals(DeepLink.OpenSection(it), DeepLink.parse(DeepLink.section(it)))
         }
     }

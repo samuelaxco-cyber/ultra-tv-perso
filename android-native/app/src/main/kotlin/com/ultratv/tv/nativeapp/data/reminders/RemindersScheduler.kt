@@ -10,11 +10,20 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
+import com.ultratv.tv.nativeapp.data.prefs.UserPreferencesStore
+import com.ultratv.tv.nativeapp.i18n.AppLang
+import com.ultratv.tv.nativeapp.i18n.DesignStrings
+import com.ultratv.tv.nativeapp.i18n.sportTeamAlertNoChannel
+import com.ultratv.tv.nativeapp.i18n.watchWord
+import com.ultratv.tv.nativeapp.nav.DeepLink
+import com.ultratv.tv.nativeapp.nav.Routes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Schedules + fires programme reminders. The DB is the source of truth; this
@@ -78,12 +87,21 @@ class RemindersScheduler @Inject constructor(
         return PendingIntent.getBroadcast(ctx, r.id.toInt(), intent, flags)
     }
 
-    fun postFireNotification(id: Long, channel: String, title: String, providerId: Long = -1, channelRemoteId: String = "") {
+    fun postFireNotification(id: Long, channel: String, title: String, providerId: Long = -1, channelRemoteId: String = "", d: DesignStrings = DesignStrings(AppLang.System)) {
+        val hasChannel = providerId >= 0 && channelRemoteId.isNotEmpty()
+        // Alerte d'équipe sans chaîne trouvée : le match en titre, et l'espace Sport à l'appui.
+        val noChannel = ReminderEvent.isWithoutChannel(providerId, channelRemoteId)
         // Toucher la notification ouvre directement la chaîne (lien profond) ; à défaut, l'application.
-        val openApp = if (providerId >= 0 && channelRemoteId.isNotEmpty())
-            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(com.ultratv.tv.nativeapp.nav.DeepLink.live(providerId, channelRemoteId)))
-                .setPackage(ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val link = when {
+            hasChannel -> DeepLink.live(providerId, channelRemoteId)
+            noChannel -> DeepLink.section(Routes.SPORT)
+            else -> null
+        }
+        val openApp = if (link != null)
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)).setPackage(ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         else ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+        val head = if (noChannel) title else channel
+        val text = if (noChannel) d.sportTeamAlertNoChannel else title
         val tap = if (openApp != null) PendingIntent.getActivity(
             ctx, id.toInt(), openApp,
             (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_IMMUTABLE else 0) or
@@ -91,13 +109,14 @@ class RemindersScheduler @Inject constructor(
         ) else null
         val n = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(ctx.applicationInfo.icon)
-            .setContentTitle(channel)
-            .setContentText(title)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(title))
+            .setContentTitle(head)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .also { if (tap != null) it.setContentIntent(tap) }
+            .also { if (tap != null && hasChannel) it.addAction(0, d.watchWord, tap) }
             .build()
         nm.notify(id.toInt(), n)
     }
@@ -122,6 +141,7 @@ class ReminderReceiver : BroadcastReceiver() {
 
     @Inject lateinit var scheduler: RemindersScheduler
     @Inject lateinit var dao: ReminderDao
+    @Inject lateinit var prefs: UserPreferencesStore
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != RemindersScheduler.ACTION_FIRE) return
@@ -130,7 +150,6 @@ class ReminderReceiver : BroadcastReceiver() {
         val channel = intent.getStringExtra(RemindersScheduler.EXTRA_CHANNEL).orEmpty()
         val providerId = intent.getLongExtra(RemindersScheduler.EXTRA_PROVIDER, -1L)
         val remote = intent.getStringExtra(RemindersScheduler.EXTRA_CHANNEL_REMOTE).orEmpty()
-        scheduler.postFireNotification(id, channel, title, providerId, remote)
         // Application au premier plan : bannière « Commence dans 1 min · Regarder ».
         ReminderBus.emit(ReminderEvent(providerId, remote, channel, title, intent.getLongExtra(RemindersScheduler.EXTRA_START, 0L)))
         // Async cleanup — goAsync() keeps the process alive while we delete the
@@ -144,6 +163,9 @@ class ReminderReceiver : BroadcastReceiver() {
         )
         scope.launch {
             try {
+                // La langue se lit hors du fil principal (l'alarme peut réveiller un processus neuf).
+                val lang = withTimeoutOrNull(3_000) { runCatching { AppLang.fromCode(prefs.flow.first().language) }.getOrNull() }
+                scheduler.postFireNotification(id, channel, title, providerId, remote, DesignStrings(lang ?: AppLang.System))
                 dao.deleteById(id)
             } finally {
                 pending.finish()

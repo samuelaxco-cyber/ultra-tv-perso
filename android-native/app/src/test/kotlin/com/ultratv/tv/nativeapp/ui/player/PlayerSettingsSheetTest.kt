@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
+import com.ultratv.tv.nativeapp.data.player.VoiceBoost
 import com.ultratv.tv.nativeapp.i18n.AppLang
 import com.ultratv.tv.nativeapp.i18n.I18n
 import com.ultratv.tv.nativeapp.i18n.LocalDs
@@ -43,7 +44,7 @@ import java.io.File
 class PlayerSettingsSheetTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
-    internal fun sample(live: Boolean) = PlayerSettingsModel(
+    internal fun sample(live: Boolean, sound: SoundModel? = null) = PlayerSettingsModel(
         title = if (live) "RDS" else "Sonnet",
         audio = listOf(SettingsChoice("a1", "Français · AAC 5.1"), SettingsChoice("a2", "English · AAC 5.1"), SettingsChoice("a3", "English · AAC stéréo")),
         audioSelected = "a1", subtitleValue = "Désactivés",
@@ -57,6 +58,14 @@ class PlayerSettingsSheetTest {
         canExternal = true, handoff = emptyList(),
         labels = SettingsLabels("Audio", "Sous-titres", "Format", "Vitesse", "Lecteur", "Statistiques", "Moteur de lecture", "Décodage", "Mémoire tampon",
             "Revenir en automatique", "Lecteur externe", "Envoyer vers", "sur la vidéo"),
+        sound = sound,
+    )
+
+    internal fun sound(delayMs: Int = 100) = SoundModel(
+        label = "Son", summary = "+100 ms · Voix plus fortes : Un peu",
+        delayTitle = "Décalage du son", delayMs = delayMs, delayHint = "La voix arrive après les lèvres : −. La voix arrive avant : +.", delaySupported = true,
+        voiceTitle = "Voix plus fortes", voice = VoiceBoost.LIGHT,
+        voices = listOf(SettingsChoice(VoiceBoost.OFF, "Non"), SettingsChoice(VoiceBoost.LIGHT, "Un peu"), SettingsChoice(VoiceBoost.STRONG, "Beaucoup")),
     )
 
     private val picked = mutableListOf<String>()
@@ -68,14 +77,17 @@ class PlayerSettingsSheetTest {
         onBackToAuto = { picked += "auto" }, onExternal = { picked += "ext" }, onHandoff = {}, onStatsOnVideo = {}, onClose = { closed++ },
     )
 
-    private fun show(live: Boolean, start: SettingsPage) {
+    private fun show(live: Boolean, start: SettingsPage, sound: SoundModel? = null, rtl: Boolean = false, a: PlayerSettingsActions = actions) {
         I18n.init(ApplicationProvider.getApplicationContext())
         rule.setContent {
             CompositionLocalProvider(LocalDs provides designStringsFor(AppLang.French), LocalStrings provides stringsFor(AppLang.French), LocalTouch provides false) {
                 val overlays = androidx.compose.runtime.remember { com.ultratv.tv.nativeapp.ui.common.OverlayHost() }
-                CompositionLocalProvider(com.ultratv.tv.nativeapp.ui.common.LocalOverlayHost provides overlays) {
+                CompositionLocalProvider(
+                    com.ultratv.tv.nativeapp.ui.common.LocalOverlayHost provides overlays,
+                    androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
+                ) {
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF3A5A7A), Color(0xFF1B2735), Color(0xFF6B4A3A))))) {
-                        PlayerSettingsSheet(sample(live), actions, start)
+                        PlayerSettingsSheet(sample(live, sound), a, start)
                         com.ultratv.tv.nativeapp.ui.common.OverlayLayer(overlays)
                     }
                 }
@@ -117,6 +129,31 @@ class PlayerSettingsSheetTest {
         assertEquals(1, closed)
     }
 
+    private val soundActions = PlayerSettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, onDelay = { picked += "delay:$it" }, onVoice = { picked += "voice:$it" })
+
+    @Test fun son_reglagesAuDPad_leMenuResteOuvert_retourSurSon() {
+        show(live = false, start = SettingsPage.MAIN, sound = sound(), a = soundActions)
+        rule.onNodeWithText("Son").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        key(Key.Enter)
+        key(Key.DirectionRight)
+        assertEquals("delay:150", picked.last())
+        key(Key.DirectionLeft)
+        assertEquals("delay:50", picked.last())
+        key(Key.Enter)
+        assertEquals("delay:0", picked.last())
+        key(Key.DirectionDown); key(Key.Enter)
+        assertEquals(true, picked.last().startsWith("voice:"))
+        key(Key.Back)
+        rule.onNodeWithText("Son").assertIsFocused()
+        rule.onNodeWithText("Automatique · ExoPlayer · Matériel").assertExists()
+    }
+
+    @Test fun son_enArabe_lesFlechesSuiventLeMiroir() {
+        show(live = false, start = SettingsPage.SOUND, sound = sound(), rtl = true, a = soundActions)
+        key(Key.DirectionRight)
+        assertEquals("delay:50", picked.last())
+    }
+
     @Test fun ouvertSurAudio_unChoixFerme() {
         show(live = true, start = SettingsPage.AUDIO)
         rule.onNodeWithText("Français · AAC 5.1").assertIsFocused()
@@ -139,13 +176,13 @@ class PlayerSettingsSheetTest {
 class PlayerSettingsSheetRenderTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
-    private fun render(name: String, live: Boolean, start: SettingsPage, focus: String) {
+    private fun render(name: String, live: Boolean, start: SettingsPage, focus: String, sound: SoundModel? = null) {
         I18n.init(ApplicationProvider.getApplicationContext())
         val t = PlayerSettingsSheetTest()
         rule.setContent {
             CompositionLocalProvider(LocalDs provides designStringsFor(AppLang.French), LocalStrings provides stringsFor(AppLang.French), LocalTouch provides false) {
                 Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF3A5A7A), Color(0xFF1B2735), Color(0xFF6B4A3A))))) {
-                    PlayerSettingsSheet(t.sample(live), t.noActions, start) {}
+                    PlayerSettingsSheet(t.sample(live, sound), t.noActions, start) {}
                 }
             }
         }
@@ -159,5 +196,6 @@ class PlayerSettingsSheetRenderTest {
 
     @Test fun liste() = render("player-settings-main", live = false, start = SettingsPage.MAIN, focus = "Lecteur")
     @Test fun lecteur() = render("player-settings-player", live = false, start = SettingsPage.PLAYER, focus = "VLC")
+    @Test fun son() = render("player-settings-sound", live = false, start = SettingsPage.SOUND, focus = "+100 ms", sound = PlayerSettingsSheetTest().sound())
     @Test fun audio() = render("player-settings-audio", live = true, start = SettingsPage.AUDIO, focus = "English · AAC 5.1")
 }

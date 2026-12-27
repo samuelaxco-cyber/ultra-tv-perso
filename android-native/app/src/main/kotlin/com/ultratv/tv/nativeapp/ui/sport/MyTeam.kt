@@ -1,5 +1,7 @@
 package com.ultratv.tv.nativeapp.ui.sport
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +31,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,6 +69,8 @@ import com.ultratv.tv.nativeapp.i18n.sportMyTeamRank
 import com.ultratv.tv.nativeapp.i18n.sportMyTeamRecord
 import com.ultratv.tv.nativeapp.i18n.sportMyTeamSaved
 import com.ultratv.tv.nativeapp.i18n.sportMyTeamWin
+import com.ultratv.tv.nativeapp.i18n.sportTeamAlert
+import com.ultratv.tv.nativeapp.i18n.sportTeamAlertHint
 import com.ultratv.tv.nativeapp.ui.common.EpgClock
 import com.ultratv.tv.nativeapp.ui.common.ModalFocusScope
 import com.ultratv.tv.nativeapp.ui.common.Toaster
@@ -75,6 +80,7 @@ import com.ultratv.tv.nativeapp.ui.design.FocusSurface
 import com.ultratv.tv.nativeapp.ui.design.Icons
 import com.ultratv.tv.nativeapp.ui.design.Manrope
 import com.ultratv.tv.nativeapp.ui.design.Sora
+import com.ultratv.tv.nativeapp.ui.design.SwitchPrefRow
 import com.ultratv.tv.nativeapp.ui.design.Text
 import com.ultratv.tv.nativeapp.ui.design.Ux
 import com.ultratv.tv.nativeapp.ui.design.designT
@@ -229,6 +235,7 @@ internal fun MyTeamPill(D: DesignStrings, team: FavoriteTeam?, onClick: () -> Un
 internal fun MyTeamPicker(
     D: DesignStrings, leagues: List<com.ultratv.tv.nativeapp.data.sport.League>, current: FavoriteTeam?,
     pick: PickState, onLeague: (String) -> Unit, onChoose: (FavoriteTeam?) -> Unit, onClose: () -> Unit,
+    alertOn: Boolean = true, onAlert: (Boolean) -> Unit = {},
 ) {
     val touch = LocalTouch.current
     val (league, teams) = pick
@@ -238,6 +245,8 @@ internal fun MyTeamPicker(
         Column(Modifier.fillMaxSize().padding(horizontal = if (touch) 16.dp else 72.design, vertical = 44.design), verticalArrangement = Arrangement.spacedBy(22.design)) {
             Text(D.sportMyTeam, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.ExtraBold, fontSize = (if (touch) 32 else 48).spx, maxLines = 1)
             Text(D.sportMyTeamHint, color = Ux.Text2, fontFamily = Manrope, fontSize = 21.spx, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Sans équipe, rien à annoncer. Le premier focus reste sur la ligue : l'interrupteur est juste au-dessus.
+            if (current != null) SwitchPrefRow(D.sportTeamAlert, alertOn, hint = D.sportTeamAlertHint, onChange = onAlert)
             LazyRow(Modifier.focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.design), contentPadding = PaddingValues(vertical = 6.design)) {
                 items(leagues.size) { i ->
                     val l = leagues[i]
@@ -281,10 +290,24 @@ private fun TeamChoice(name: String, badge: String?, selected: Boolean, onClick:
 internal fun MyTeamPickerHost(D: DesignStrings, leagues: List<com.ultratv.tv.nativeapp.data.sport.League>, vm: MyTeamViewModel) {
     val pick by vm.pick.collectAsStateWithLifecycle()
     val current by vm.team.collectAsStateWithLifecycle()
-    if (pick.first == null) return
+    val alertOn by vm.alertOn.collectAsStateWithLifecycle()
+    // Android 13+ : sans cette permission, l'alerte ne s'afficherait que dans l'appli ouverte.
+    val ctx = LocalContext.current
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val askNotifications = {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) runCatching { notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+    }
+    // Équipe choisie avant l'arrivée de cette option (active par défaut) : demandée à l'ouverture du sélecteur.
+    val open = pick.first != null
+    androidx.compose.runtime.LaunchedEffect(open) { if (open && current != null && alertOn) askNotifications() }
+    if (!open) return
     MyTeamPicker(
         D, leagues, current, pick, onLeague = vm::showPicker,
-        onChoose = { t -> vm.setTeam(t); vm.closePicker(); if (t != null) Toaster.ok(D.sportMyTeamSaved(t.name)) },
+        onChoose = { t -> vm.setTeam(t); vm.closePicker(); if (t != null) { if (alertOn) askNotifications(); Toaster.ok(D.sportMyTeamSaved(t.name)) } },
         onClose = vm::closePicker,
+        alertOn = alertOn,
+        onAlert = { on -> vm.setAlert(on); if (on) askNotifications() },
     )
 }

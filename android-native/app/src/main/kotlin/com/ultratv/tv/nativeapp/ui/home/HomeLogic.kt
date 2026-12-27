@@ -472,7 +472,15 @@ const val HERO_CANDIDATES = 20
 /** Au plus ce nombre de films sans image paysage voient leur fiche TMDB résolue en arrière-plan pour en trouver une. */
 const val HERO_RESOLVE_MAX = 8
 /** Durée d'affichage de chaque titre « à la une ». */
-const val HERO_ROTATE_MS = 9_000L
+const val HERO_ROTATE_MS = 7_000L
+
+/** Minuteur du bandeau : le titre montré reste [stayMs] après la dernière action (changement de titre, touche, focus). */
+internal class HeroClock(private val stayMs: Long = HERO_ROTATE_MS) {
+    private var lastMs = 0L
+    fun touch(nowMs: Long) { lastMs = nowMs }
+    /** Temps restant avant le titre suivant ; 0 = c'est le moment. */
+    fun leftMs(nowMs: Long): Long = (stayMs - (nowMs - lastMs)).coerceIn(0L, stayMs)
+}
 
 /**
  * Nombre de titres « à la une » à préparer : [HERO_POOL] quand le bandeau défile, UN SEUL sinon (animations réduites ou

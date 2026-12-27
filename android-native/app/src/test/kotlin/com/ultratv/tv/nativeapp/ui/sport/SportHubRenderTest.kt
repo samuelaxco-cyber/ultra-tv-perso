@@ -212,4 +212,12 @@ class SportHubRenderTest {
             MyTeamPicker(LocalDs.current, LeaguePrefs.DEFAULT.visible(), team, "nhl" to teams, {}, {}, {})
         }
     }
+
+    @Test fun monEquipe_selecteur_alerte() {
+        val team = com.ultratv.tv.nativeapp.data.sport.FavoriteTeam("nhl", "Montreal Canadiens")
+        val teams = listOf("Boston Bruins", "Montreal Canadiens", "Ottawa Senators", "Toronto Maple Leafs").map { it to null as String? }
+        capture("sport-mon-equipe-selecteur-alerte.png") {
+            MyTeamPicker(LocalDs.current, LeaguePrefs.DEFAULT.visible(), team, "nhl" to teams, {}, {}, {}, alertOn = false, onAlert = {})
+        }
+    }
 }

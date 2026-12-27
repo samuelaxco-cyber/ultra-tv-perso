@@ -61,6 +61,8 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     }
 
     private val player: ExoPlayer
+    /** Lecture tunnelisée réellement demandée au sélecteur : le son ne peut alors pas être décalé. */
+    private val tunneled = TrackPolicy.tunnelingEffective(config.tunneling, config.textureView, config.decoder)
     private val renderers: AudioOnlyFfmpegRenderersFactory
     // TextureView : le type de surface d'une PlayerView ne se règle qu'à l'inflation (attribut app:surface_type).
     private val playerView: AspectPlayerView = (
@@ -194,6 +196,8 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
                 DecoderMode.AUTO -> setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             }
         }
+        renderers.voice.level = config.voiceBoost
+        renderers.delayUs = if (tunneled) 0L else com.ultratv.tv.nativeapp.data.player.AudioDelay.clamp(config.audioDelayMs) * 1_000L
         // Débit initial : ExoPlayer démarre à ~1-2 Mb/s sans mesure (donc la variante la plus basse, 240p-360p) ; voir [TrackPolicy].
         val bandwidth = androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(ctx)
             .setInitialBitrateEstimate(TrackPolicy.initialBitrateEstimate(config.maxVideoBitrateBps, config.maxQuality)).build()
@@ -280,7 +284,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             .build()
         // Lecture tunnelisée : le décodeur reçoit audio et vidéo synchronisés par le matériel (utile sur Google TV / Fire TV).
         // Paramètre propre au sélecteur par défaut (absent des paramètres génériques) ; voir [TrackPolicy.tunnelingEffective].
-        trackSelector.setParameters(trackSelector.buildUponParameters().setTunnelingEnabled(TrackPolicy.tunnelingEffective(config.tunneling, config.textureView, config.decoder)))
+        trackSelector.setParameters(trackSelector.buildUponParameters().setTunnelingEnabled(tunneled))
     }
 
     /** « fr » → fr, fra, fre : les flux étiquettent en 639-1, 639-2/T ou 639-2/B. */
@@ -398,6 +402,29 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         player.setMediaItem(cur.buildUpon().setSubtitleConfigurations(listOf(sub)).build(), pos)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
         player.prepare()
+        return true
+    }
+
+    override fun setAudioDelay(ms: Int): Boolean {
+        if (released || tunneled) return false
+        renderers.delayUs = com.ultratv.tv.nativeapp.data.player.AudioDelay.clamp(ms) * 1_000L
+        return true
+    }
+
+    override fun setVoiceBoost(v: com.ultratv.tv.nativeapp.data.player.VoiceBoost): Boolean {
+        if (released) return false
+        val off = com.ultratv.tv.nativeapp.data.player.VoiceBoost.OFF
+        val was = renderers.voice.level
+        renderers.voice.level = v
+        // Son parti brut vers la télé : aucun processeur ne l'atteint. Pistes re-préparées, la sortie refusant alors ce
+        // format (voir [JumpTolerantAudioSink]). Au retour à « Non », le son brut revient à la prochaine lecture.
+        if (was == off && v != off && renderers.sink?.bypassing == true &&
+            player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED
+        ) {
+            player.stop()
+            if (config.isLive) player.seekToDefaultPosition()
+            player.prepare()
+        }
         return true
     }
 
@@ -701,6 +728,12 @@ private const val MAX_DROPPED_FRAMES_TO_NOTIFY = 50
 private class AudioOnlyFfmpegRenderersFactory(ctx: android.content.Context) : DefaultRenderersFactory(ctx) {
     /** Réduction en stéréo de l'AAC multicanal seulement (voir [StereoDownmixProcessor]) ; le moteur lui dit quelle piste joue. */
     val downmix = StereoDownmixProcessor(ctx.applicationContext)
+    /** « Voix plus fortes », après la réduction en stéréo. */
+    val voice = VoiceBoostProcessor()
+    /** Décalage du son lu par la sortie sur le fil de lecture. */
+    @Volatile var delayUs = 0L
+    var sink: JumpTolerantAudioSink? = null
+        private set
 
     /** Sortie audio de Media3, avec le recul de position des flux aux horodatages qui repartent en arrière (voir [JumpTolerantAudioSink]). */
     override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? =
@@ -709,9 +742,11 @@ private class AudioOnlyFfmpegRenderersFactory(ctx: android.content.Context) : De
             androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                .setAudioProcessors(arrayOf(downmix))
+                .setAudioProcessors(arrayOf<androidx.media3.common.audio.AudioProcessor>(downmix, voice))
                 .build(),
-        )
+            delayUs = { delayUs },
+            ownDecode = { voice.level != com.ultratv.tv.nativeapp.data.player.VoiceBoost.OFF },
+        ).also { sink = it }
 
     override fun buildVideoRenderers(
         context: android.content.Context,

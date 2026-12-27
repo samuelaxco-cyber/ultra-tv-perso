@@ -50,6 +50,18 @@ class HeroCarouselLogicTest {
         assertEquals(0, heroStep(4, 5, 0 - 4))
     }
 
+    @Test fun `minuteur - un temps complet apres chaque action, puis titre suivant`() {
+        val c = HeroClock(7_000L)
+        c.touch(10_000L)
+        assertEquals(7_000L, c.leftMs(10_000L))
+        assertEquals(1_000L, c.leftMs(16_000L))
+        c.touch(16_000L)
+        assertEquals(7_000L, c.leftMs(16_000L))
+        assertEquals(0L, c.leftMs(23_000L))
+        assertEquals(0L, c.leftMs(60_000L))
+        assertEquals(7_000L, c.leftMs(15_000L))
+    }
+
     @Test fun `touches media precedente et suivante, fleches ignorees`() {
         assertEquals(-1, heroKeyStep(KeyEvent.KEYCODE_MEDIA_REWIND))
         assertEquals(-1, heroKeyStep(KeyEvent.KEYCODE_MEDIA_PREVIOUS))
@@ -76,7 +88,7 @@ class HeroCarouselFocusTest {
     @get:Rule val rule = createComposeRule()
 
     private val steps = mutableListOf<Int>()
-    private val holds = mutableListOf<Boolean>()
+    private var activity = 0
 
     private fun hero(i: Int) = HeroItem(kind = HeroItem.Kind.MOVIE, id = i.toLong(), title = "Titre $i", year = 2024, genre = null, rating = null, backdrop = null, poster = null, plot = null)
 
@@ -98,7 +110,7 @@ class HeroCarouselFocusTest {
                         heroFocusDone = false, onHeroFocused = {},
                         playHistory = {}, openPoster = {}, playChannel = {}, onShortcut = {}, onGoSport = {},
                         onWatchHero = {}, onInfoHero = {}, emptyTop = {}, sportRow = { _, _ -> },
-                        onHeroStep = { steps += it }, onHeroBlockFocus = { holds += it },
+                        onHeroStep = { steps += it }, onHeroActivity = { activity++ },
                     )
                 }
             }
@@ -112,8 +124,9 @@ class HeroCarouselFocusTest {
         show()
         val D = DesignStrings(AppLang.French)
         rule.onNodeWithText(D.watch).assertIsFocused()
-        assertEquals(true, holds.last())
-        press(Key.DirectionRight); rule.onNodeWithText(D.homeMoreInfo).assertIsFocused()
+        val onArrival = activity
+        org.junit.Assert.assertTrue("l'arrivée du focus relance le minuteur", onArrival > 0)
+        press(Key.DirectionRight); org.junit.Assert.assertTrue("une touche relance le minuteur", activity > onArrival); rule.onNodeWithText(D.homeMoreInfo).assertIsFocused()
         press(Key.DirectionRight); rule.onNodeWithContentDescription(D.heroPrevPage).assertIsFocused()
         press(Key.Enter); assertEquals(listOf(-1), steps)
         press(Key.DirectionRight); rule.onNodeWithContentDescription(D.heroNextPage).assertIsFocused()

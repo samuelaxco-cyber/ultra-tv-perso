@@ -95,6 +95,10 @@ data class EngineConfig(
     val platformAudioFirst: Boolean = false,
     /** Direct sans piste audio : dernier repli d'une chaîne dont le son ne sort avec aucun décodeur (l'image fige sinon). */
     val audioOff: Boolean = false,
+    /** Décalage du son (ms) : positif = le son arrive plus tard (voir [com.ultratv.tv.nativeapp.data.player.AudioDelay]). */
+    val audioDelayMs: Int = 0,
+    /** « Voix plus fortes » au lancement du moteur. */
+    val voiceBoost: com.ultratv.tv.nativeapp.data.player.VoiceBoost = com.ultratv.tv.nativeapp.data.player.VoiceBoost.OFF,
 )
 
 /**
@@ -182,6 +186,10 @@ interface PlayerEngine {
     fun applySubtitleStyle(style: com.ultratv.tv.nativeapp.data.subtitles.SubtitleStyle): Boolean = false
     /** Décale les sous-titres ; faux si le moteur ne sait pas (Media3). */
     fun setSubtitleDelay(ms: Int): Boolean = false
+    /** Décale le son, sans relancer la lecture ; faux si impossible (lecture tunnelisée, moteur sans ce réglage). */
+    fun setAudioDelay(ms: Int): Boolean = false
+    /** « Voix plus fortes » ; faux si le moteur ne sait pas. */
+    fun setVoiceBoost(v: com.ultratv.tv.nativeapp.data.player.VoiceBoost): Boolean = false
     /** Ajoute un fichier de sous-titres (SRT) à la lecture en cours et l'active ; faux si non pris en charge. */
     fun addExternalSubtitle(path: String): Boolean = false
     /** Coupe / rétablit le son (aperçu du Direct muet) sans toucher au flux. */

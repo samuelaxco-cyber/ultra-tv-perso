@@ -29,13 +29,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.ultratv.tv.nativeapp.data.player.AudioDelay
+import com.ultratv.tv.nativeapp.data.player.AudioTuning
+import com.ultratv.tv.nativeapp.data.player.VoiceBoost
 import com.ultratv.tv.nativeapp.ui.common.ModalFocusScope
 import com.ultratv.tv.nativeapp.ui.player.engine.AspectMode
 import com.ultratv.tv.nativeapp.ui.player.engine.BufferPreset
@@ -63,7 +74,22 @@ import com.ultratv.tv.nativeapp.ui.design.spx
  * Retour ferme le menu, comme avant.
  */
 
-internal enum class SettingsPage { MAIN, AUDIO, ASPECT, SPEED, PLAYER, STATS }
+internal enum class SettingsPage { MAIN, AUDIO, SOUND, ASPECT, SPEED, PLAYER, STATS }
+
+/** Page « Son » : décalage (synchro des lèvres) et voix plus fortes, textes déjà traduits. */
+internal class SoundModel(
+    val label: String,
+    /** Valeur affichée sous la ligne du menu. */
+    val summary: String,
+    val delayTitle: String, val delayMs: Int, val delayHint: String, val delaySupported: Boolean,
+    val voiceTitle: String, val voice: VoiceBoost, val voices: List<SettingsChoice<VoiceBoost>>,
+)
+
+/** « +100 ms · Voix plus fortes : Un peu » ; [off] quand rien n'est réglé. */
+internal fun soundSummary(v: AudioTuning.Values, off: String, voiceTitle: String, light: String, strong: String, colon: String): String = listOfNotNull(
+    v.delayMs.takeIf { it != 0 }?.let(AudioDelay::label),
+    when (v.voice) { VoiceBoost.OFF -> null; VoiceBoost.LIGHT -> voiceTitle + colon + light; VoiceBoost.STRONG -> voiceTitle + colon + strong },
+).joinToString(" · ").ifEmpty { off }
 
 internal data class SettingsChoice<T>(val value: T, val label: String)
 
@@ -92,6 +118,8 @@ internal class PlayerSettingsModel(
     val labels: SettingsLabels,
     /** Actions sorties de la barre du lecteur (favori, enregistrer, veille, raccourcis…), sous les réglages. */
     val extras: List<SettingsExtra> = emptyList(),
+    /** Ligne « Son », sous « Audio » ; null : pas de ligne. */
+    val sound: SoundModel? = null,
 )
 
 /** Action du menu : [newGroup] = petit espace avant (début des raccourcis vers les autres écrans). */
@@ -103,11 +131,15 @@ internal class PlayerSettingsActions(
     val onBackToAuto: () -> Unit, val onExternal: () -> Unit, val onHandoff: (Int) -> Unit, val onStatsOnVideo: () -> Unit,
     val onClose: () -> Unit,
     val onExtra: (String) -> Unit = {},
+    /** Nouveau décalage du son (ms), déjà borné. */
+    val onDelay: (Int) -> Unit = {},
+    val onVoice: (VoiceBoost) -> Unit = {},
 )
 
 internal fun speedLabel(v: Float): String = if (v % 1f == 0f) "${v.toInt()}x" else "${v}x"
 
 private const val I_AUDIO = "M4 6h16M4 12h10M4 18h6"
+private const val I_SOUND = "M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"
 private const val I_SUBS = "M4 6h16v12H4zM8 14h3M13 14h3"
 private const val I_FORMAT = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
 private const val I_SPEED = "M12 12l4-4M4 18a9 9 0 1 1 16 0"
@@ -138,11 +170,12 @@ internal fun PlayerSettingsSheet(
                 .padding(start = 48.design, end = 48.design, top = 56.design, bottom = 48.design),
             verticalArrangement = Arrangement.spacedBy(28.design),
         ) {
-            SheetHeader(model.title, if (page == SettingsPage.MAIN) null else pageTitle(page, L))
+            SheetHeader(model.title, if (page == SettingsPage.MAIN) null else pageTitle(page, model))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.design)) {
                 when (page) {
                     SettingsPage.MAIN -> MainPage(model, lastPage, ::open, actions)
                     SettingsPage.AUDIO -> ChoicePage(model.audio, model.audioSelected) { actions.onAudio(it); done() }
+                    SettingsPage.SOUND -> model.sound?.let { SoundPage(it, actions) }
                     SettingsPage.ASPECT -> ChoicePage(model.aspects, model.aspect) { actions.onAspect(it); done() }
                     SettingsPage.SPEED -> ChoicePage(model.speeds, model.speed) { actions.onSpeed(it); done() }
                     SettingsPage.PLAYER -> PlayerPage(model, actions)
@@ -156,10 +189,10 @@ internal fun PlayerSettingsSheet(
     }
 }
 
-private fun pageTitle(p: SettingsPage, L: SettingsLabels) = when (p) {
-    SettingsPage.MAIN -> ""; SettingsPage.AUDIO -> L.audio; SettingsPage.ASPECT -> L.format; SettingsPage.SPEED -> L.speed
+private fun pageTitle(p: SettingsPage, m: PlayerSettingsModel) = m.labels.let { L -> when (p) {
+    SettingsPage.MAIN -> ""; SettingsPage.AUDIO -> L.audio; SettingsPage.SOUND -> m.sound?.label.orEmpty(); SettingsPage.ASPECT -> L.format; SettingsPage.SPEED -> L.speed
     SettingsPage.PLAYER -> L.player; SettingsPage.STATS -> L.stats
-}
+} }
 
 /** Titre de l'œuvre (petit) puis, dans une page, « ‹ Audio » (gros). Sur la liste, le titre de l'œuvre est le titre. */
 @Composable
@@ -183,6 +216,7 @@ private fun MainPage(m: PlayerSettingsModel, focusOn: SettingsPage, open: (Setti
     val audio = m.audio.firstOrNull { it.value == m.audioSelected }?.label ?: "—"
     val aspect = m.aspects.firstOrNull { it.value == m.aspect }?.label ?: "—"
     SettingRow(I_AUDIO, L.audio, audio, focusOn == SettingsPage.AUDIO) { open(SettingsPage.AUDIO) }
+    m.sound?.let { SettingRow(I_SOUND, it.label, it.summary, focusOn == SettingsPage.SOUND) { open(SettingsPage.SOUND) } }
     SettingRow(I_SUBS, L.subtitles, m.subtitleValue, false, a.onSubtitles)
     SettingRow(I_FORMAT, L.format, aspect, focusOn == SettingsPage.ASPECT) { open(SettingsPage.ASPECT) }
     m.speed?.let { SettingRow(I_SPEED, L.speed, speedLabel(it), focusOn == SettingsPage.SPEED) { open(SettingsPage.SPEED) } }
@@ -241,6 +275,54 @@ private fun <T> ChoicePage(options: List<SettingsChoice<T>>, selected: T?, onPic
     options.forEachIndexed { i, o ->
         ChoiceRow(o.label, o.value == selected, { onPick(o.value) }, heightPx = 72, fontPx = 24, bg = Ux.Surface, selectedBg = Ux.Surface2,
             modifier = if (i == sel) Modifier.firstFocus() else Modifier)
+    }
+}
+
+/** « Son » : le menu reste ouvert pendant les réglages, l'effet s'entend tout de suite. */
+@Composable
+private fun SoundPage(s: SoundModel, a: PlayerSettingsActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(26.design)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.design)) {
+            GroupTitle(s.delayTitle)
+            DelayStepper(s, a)
+            Text(s.delayHint, color = Ux.Text3, fontFamily = Manrope, fontSize = 19.spx, maxLines = 3)
+        }
+        SegGroup(s.voiceTitle, s.voices, s.voice, null, first = false, a.onVoice)
+    }
+}
+
+/**
+ * « −  +100 ms  + » : un seul arrêt de la télécommande (◄ ► changent la valeur, OK remet à zéro). Au doigt, − et +
+ * se touchent, et la valeur remet à zéro. En arabe la rangée est en miroir : les flèches suivent ce qu'on voit.
+ */
+@Composable
+private fun DelayStepper(s: SoundModel, a: PlayerSettingsActions) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    fun step(n: Int) { if (s.delaySupported) a.onDelay(AudioDelay.step(s.delayMs, n)) }
+    FocusSurface(
+        onClick = { if (s.delaySupported) a.onDelay(0) }, shape = RoundedCornerShape(20.design), bg = Ux.Surface, focusedScale = 1f, ringWidth = 0.dp,
+        modifier = Modifier.fillMaxWidth().height(92.design).firstFocus().onPreviewKeyEvent { ev ->
+            if (ev.key != Key.DirectionLeft && ev.key != Key.DirectionRight) false
+            else {
+                if (ev.type == KeyEventType.KeyDown) step(if ((ev.key == Key.DirectionRight) != rtl) 1 else -1)
+                true
+            }
+        },
+    ) { f ->
+        val ink = if (!s.delaySupported) Ux.Text3 else if (f) Ux.TextOnLight else Ux.Text
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.design), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            StepButton("−", ink) { step(-1) }
+            Text(AudioDelay.label(s.delayMs), color = ink, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 28.spx, maxLines = 1)
+            StepButton("+", ink) { step(1) }
+        }
+    }
+}
+
+/** Cible tactile de 72 px, jamais focalisable : la télécommande passe par la rangée. */
+@Composable
+private fun StepButton(sign: String, ink: Color, onClick: () -> Unit) {
+    Box(Modifier.size(88.design).focusProperties { canFocus = false }.clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(sign, color = ink, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 40.spx, maxLines = 1)
     }
 }
 

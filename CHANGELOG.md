@@ -4,6 +4,26 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.74] — 2026-12-26 (Android) — Carrousel automatique, réglages du son, alerte quand votre équipe joue
+
+### Accueil
+- Le grand bandeau change de titre tout seul toutes les 7 secondes, même quand la sélection est sur « Regarder » (avant, il ne bougeait pas sur la TV). Une touche faite dans le bandeau redonne 7 secondes au titre affiché. Il reste fixe quand les animations sont réduites, ou quand on descend vers les rangées.
+
+### Son
+- Nouvelle page « Son » dans les réglages du lecteur, gardée pour tout ce que vous regardez sur cet appareil.
+- Décalage du son, par pas de 50 ms, quand les lèvres et la voix ne vont pas ensemble. Indisponible avec la lecture tunnelisée.
+- Voix plus fortes (« Un peu » ou « Beaucoup ») : les dialogues montent, le reste baisse légèrement. Sur « Non », le son n'est pas touché.
+
+### Sport
+- « M'avertir quand mon équipe joue » (Sport, Mon équipe) : une minute avant le match, un message avec un bouton pour ouvrir la chaîne. Sans chaîne trouvée dans le guide, le message ouvre la rubrique Sport.
+- Un rappel que vous annulez n'est pas reposé, et vos propres rappels ne sont jamais modifiés.
+- La notification d'un rappel a maintenant un bouton « Regarder ».
+
+### In English
+- The home banner now moves to the next title every 7 seconds, even while "Watch" is selected.
+- New "Sound" page in the player settings: audio delay for lip sync, and louder voices.
+- Get an alert one minute before your favourite team plays, with a button to open the channel.
+
 ## [1.5.73] — 2026-12-26 (Android) — Direct : autre source quand une chaîne tombe en panne ; accueil plus rapide
 
 ### Direct

@@ -167,6 +167,8 @@ class PlaybackSession(
      * l'appli ; rien à attendre par défaut, moteurs factices des tests).
      */
     private val vlcNatives: NativeLibraryGate = NativeLibraryGate.Ready,
+    /** Réglages du son (décalage, voix) donnés à chaque moteur créé. */
+    private val audioTuning: () -> com.ultratv.tv.nativeapp.data.player.AudioTuning.Values = { com.ultratv.tv.nativeapp.data.player.AudioTuning.Values() },
 ) {
     private val _state = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> = _state.asStateFlow()
@@ -513,6 +515,7 @@ class PlaybackSession(
             tried = mutableSetOf(combo); firstFrame = false; launchedAtNs = System.nanoTime()
             _state.value = SessionState(Phase.LOADING, null, combo, presetOverride ?: s.bufferPreset, false, protectedNow)
             armSurfaceWatch(e)
+            applyAudioTuning()
             if (!isStalkerUrl) { loadOn(e); armStartup(e) }
             else openJob = scope.launch {
                 // Lien frais à chaque ouverture ; en-têtes d'un autre portail (zap entre sources) : moteur recréé.
@@ -751,7 +754,8 @@ class PlaybackSession(
             maxQuality = s.maxQuality, maxVideoHeight = s.maxVideoHeight, maxVideoBitrateBps = PlaybackAdapter.scaleBitrate(s.maxVideoBitrateBps, adapter.level), tunneling = s.tunneling,
             deinterlace = isLive && key?.let { memory.interlaced(it) } == true,
             platformAudioFirst = isLive && key?.let { liveEngineMemo.prefersPlatformAudio(it) } == true,
-            audioOff = isLive && key?.let { liveEngineMemo.prefersVideoOnly(it) } == true)
+            audioOff = isLive && key?.let { liveEngineMemo.prefersVideoOnly(it) } == true,
+            audioDelayMs = audioTuning().delayMs, voiceBoost = audioTuning().voice)
         val e = runCatching { engineFactory(c.engine, cfg) }.getOrElse { onError(PlayErrorKind.UNKNOWN); return }
         if (isProtected && !e.supportsProtected) {
             runCatching { e.release() }
@@ -784,6 +788,14 @@ class PlaybackSession(
         val b = if (preset != null) BufferPlanner.resolve(preset, CustomBuffer(), s.heapClassMb, s.lowRam) else s.buffer
         // Film, épisode : débit d'un film 4K, sans l'exigence de réactivité du zapping. Un tampon choisi à la main n'est pas touché.
         return if (!isLive && preset == null && !s.manualBuffer) BufferPlanner.forFilm(b, s.heapClassMb, s.lowRam) else b
+    }
+
+    /** Réglages du son changés (ou moteur réutilisé) : appliqués au moteur en place, sans relancer la lecture. */
+    fun applyAudioTuning() {
+        val e = engine ?: return
+        val t = audioTuning()
+        e.setAudioDelay(t.delayMs)
+        e.setVoiceBoost(t.voice)
     }
 
     private fun applyQualityLimit(level: Int) {

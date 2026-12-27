@@ -68,6 +68,7 @@ class UltraTvApp : Application(), SingletonImageLoader.Factory, Configuration.Pr
 
     @Inject lateinit var memoryPrefs: dagger.Lazy<com.ultratv.tv.nativeapp.data.memory.MemoryPrefs>
     @Inject lateinit var memoryManager: dagger.Lazy<com.ultratv.tv.nativeapp.data.memory.MemoryManager>
+    @Inject lateinit var teamAlerts: dagger.Lazy<com.ultratv.tv.nativeapp.data.sport.TeamAlerts>
 
     // Gestionnaire d'exceptions : une tâche de fond qui échoue est journalisée, elle ne tue plus l'appli au démarrage.
     private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundTasks.handler("app"))
@@ -306,6 +307,13 @@ class UltraTvApp : Application(), SingletonImageLoader.Factory, Configuration.Pr
         // Base migrée depuis la version 17 : ordre précalculé du Direct rempli en tâche de fond, après le premier écran
         // (sans effet une fois fait ; le Direct le lance aussi tout de suite s'il est ouvert avant).
         startTask("liveOrder") { afterFirstScreen(); runCatching { liveOrderBackfill.get().ensure(delayMs = 4_000) } }
+
+        // Alertes « mon équipe joue » : bien après l'accueil (plafond si l'on démarre ailleurs), pour ne rien alourdir.
+        startTask("teamAlerts") {
+            kotlinx.coroutines.withTimeoutOrNull(60_000) { StartupNav.homeReady.first { it } }
+            kotlinx.coroutines.delay(12_000)
+            runCatching { teamAlerts.get().start(bgScope) }
+        }
 
         // Chiffre les mots de passe fournisseurs hérités (clair -> AES-GCM Keystore).
         startTask("secrets") { runCatching { secretsMigrator.get().migrate() } }

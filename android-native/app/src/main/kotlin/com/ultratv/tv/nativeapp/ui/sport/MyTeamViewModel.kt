@@ -37,7 +37,12 @@ typealias PickState = Pair<String?, List<Pair<String, String?>>?>
 class MyTeamViewModel @Inject constructor(
     private val repo: LeagueRepository,
     private val profiles: ProfileRepository,
+    private val alerts: com.ultratv.tv.nativeapp.data.sport.TeamAlerts,
 ) : ViewModel() {
+    /** « M'avertir quand mon équipe joue » (réglage de l'appareil). */
+    val alertOn: StateFlow<Boolean> = alerts.enabled
+    fun setAlert(on: Boolean) = alerts.setEnabled(on)
+
     val team: StateFlow<FavoriteTeam?> = profiles.currentSportTeam.map(FavoriteTeam::decode).distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
