@@ -4,6 +4,23 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.87] — 2026-12-27 (Android) — Sport : NHL et UFC seulement, statistiques de hockey corrigées
+
+- Onglet Sport, rangée « Sport en direct » de l'accueil et chaîne sport de Google TV : NHL et UFC seulement. Le bouton « Mes ligues » disparaît.
+- Feuille d'un match de hockey : vraies statistiques (tirs, avantage numérique, mises au jeu, mises en échec, tirs bloqués, punitions, revirements), buts avec marqueur, passes, période et temps, score par période.
+- Temps de jeu du hockey bien affiché (« 3e · 5:23 », fin de période, prolongation, tirs de barrage).
+- Classement de la NHL : Est et Ouest, défaites en prolongation.
+- UFC : prochains galas avec leur date et carte des combats avec les vainqueurs.
+- Horaire de la NHL beaucoup plus léger à charger.
+
+### In English
+- Sports tab, the home "Live sports" row and the Google TV sports channel: NHL and UFC only. The "My leagues" button is gone.
+- Hockey match sheet: real statistics (shots, power play, faceoffs, hits, blocked shots, penalties, takeaways and giveaways), goals with scorer, assists, period and time, and score by period.
+- Hockey game time displayed properly ("3rd · 5:23", end of period, overtime, shootout).
+- NHL standings: East and West, overtime losses.
+- UFC: upcoming events with their date, and the fight card with winners.
+- Much lighter NHL schedule loading.
+
 ## [1.5.86] — 2026-12-27 (Android) — Films : son légèrement décalé selon les fois
 
 - Films sur la télé : le son attend que la télé ait fini de changer de fréquence avant de s'ouvrir, puis part calé sur l'image. Il pouvait auparavant perdre une fraction de seconde pendant ce changement et rester décalé.
