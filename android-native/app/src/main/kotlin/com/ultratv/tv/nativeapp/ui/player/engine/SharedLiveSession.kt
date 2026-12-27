@@ -171,15 +171,19 @@ class SharedLiveSession(
         return LiveAdoption(s, playing)
     }
 
-    /** Zapping dans le plein écran : l'aperçu montrera cette chaîne au retour. */
-    fun onFullscreenChannel(key: String?) { if (owner == LiveOwner.FULLSCREEN) _channelKey.value = key }
+    /** Ligne de la liste pour la chaîne du plein écran : autre que la chaîne lue après un changement de copie. */
+    private var fullscreenRow: String? = null
+
+    /** Zapping dans le plein écran : l'aperçu montrera cette chaîne au retour. [row] : sa ligne dans la liste (copie de secours). */
+    fun onFullscreenChannel(key: String?, row: String? = key) { if (owner == LiveOwner.FULLSCREEN) { _channelKey.value = key; fullscreenRow = row } }
 
     /** Retour du plein écran vers la liste : le flux continue dans l'aperçu (aucun rechargement). */
     fun demote() {
         val s = session ?: return
         if (owner != LiveOwner.FULLSCREEN) return
         owner = LiveOwner.PREVIEW
-        rowKey = _channelKey.value
+        rowKey = fullscreenRow ?: _channelKey.value
+        fullscreenRow = null
         s.muted = previewMutedNow()
         s.previewMode = gateAudioOnPicture
         s.waitForSurface = true
@@ -201,7 +205,7 @@ class SharedLiveSession(
         orphanJob?.cancel(); orphanJob = null
         session?.release()
         session = null
-        owner = LiveOwner.NONE; rowKey = null; promoted = false; pendingAdoption = false
+        owner = LiveOwner.NONE; rowKey = null; fullscreenRow = null; promoted = false; pendingAdoption = false
         _channelKey.value = null
     }
 

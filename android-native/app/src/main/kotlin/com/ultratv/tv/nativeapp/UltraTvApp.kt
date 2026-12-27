@@ -214,6 +214,8 @@ class UltraTvApp : Application(), SingletonImageLoader.Factory, Configuration.Pr
         com.ultratv.tv.nativeapp.perf.PerfTelemetry.markAppCreate()
         // Appli figée (télécommande sans effet) : pile du fil principal envoyée aussitôt (voir MainThreadWatchdog).
         com.ultratv.tv.nativeapp.perf.MainThreadWatchdog.start()
+        // Blocages courts des 90 premières secondes : résumé des piles (voir StallSampler).
+        com.ultratv.tv.nativeapp.perf.StallSampler.start()
         // Canal de mise à jour (Stable / Pré-version) : lu avant la première recherche de mise à jour.
         com.ultratv.tv.nativeapp.update.UpdateChannel.init(this)
 

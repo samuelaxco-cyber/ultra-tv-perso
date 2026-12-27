@@ -14,7 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -91,7 +93,9 @@ class HomeRenderTest {
         )
     }
 
-    private fun render(light: Boolean, file: String, sport: Boolean) {
+    private lateinit var texts: com.ultratv.tv.nativeapp.i18n.DesignStrings
+
+    private fun render(light: Boolean, file: String, sport: Boolean, staged: Boolean = false) {
         I18n.init(ApplicationProvider.getApplicationContext())
         Ux.themeLight = light
         val data = rows()
@@ -102,8 +106,9 @@ class HomeRenderTest {
             plot = "Six heures pour ramener tout l'équipage sur Terre.", runtimeMin = 126,
         )
         rule.setContent {
+            texts = designStringsFor(lang)
             CompositionLocalProvider(
-                LocalDs provides designStringsFor(lang), LocalStrings provides stringsFor(lang), LocalTouch provides false,
+                LocalDs provides texts, LocalStrings provides stringsFor(lang), LocalTouch provides false,
                 androidx.compose.ui.platform.LocalLayoutDirection provides if (lang.rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
             ) {
                 // Mode clavier (télécommande) : sans lui, les éléments cliquables ne prennent pas le focus.
@@ -122,6 +127,7 @@ class HomeRenderTest {
                             playHistory = {}, openPoster = {}, playChannel = {}, onShortcut = {}, onGoSport = {},
                             onWatchHero = {}, onInfoHero = {},
                             emptyTop = {}, sportRow = { _, _ -> },
+                            stagedStart = staged,
                         )
                     }
                 }
@@ -138,6 +144,14 @@ class HomeRenderTest {
     @Test fun capture_tv_fr_sombre() { render(light = false, file = "home-tv-fr.png", sport = true) }
 
     @Test fun capture_tv_fr_clair() { render(light = true, file = "home-tv-fr-light.png", sport = false) }
+
+    @Test fun `composition par etapes - tout est affiche, focus sur Regarder`() {
+        render(light = false, file = "home-tv-fr-etapes.png", sport = false, staged = true)
+        val D = texts
+        rule.onNodeWithText(D.watch).assertIsFocused()
+        rule.onNodeWithText(D.tvGuide).assertExists()
+        rule.onNodeWithText(D.continueWatching).assertExists()
+    }
 
     @Test fun capture_dimensions() {
         render(light = false, file = "home-tv-fr.png", sport = true)

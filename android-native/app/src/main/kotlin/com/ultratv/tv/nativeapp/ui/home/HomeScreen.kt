@@ -257,7 +257,16 @@ fun HomeScreen(
         team != null
     } else false
 
+    // Premier accueil du processus, liste tout en haut : composé par étapes. Au retour d'une fiche, tout d'un coup
+    // (défilement et focus à restaurer). Lecture sans observation : un défilement ne recompose pas l'écran.
+    val stagedStart = remember {
+        HomeStaging.takeFirstDisplay(
+            androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
+        )
+    }
+
     HomeTvContent(
+        stagedStart = stagedStart,
         slot = slot, hero = h, heroIndex = 0, heroAt = heroAt, heroCount = heroes.size, heroExtras = heroExtras,
         rows = rows, providerCount = providers.size, clock = clock, sportOn = sportOn, sportLive = sportLive,
         heroFocusDone = heroFocusDone, onHeroFocused = onHeroFocused,
@@ -312,6 +321,8 @@ internal fun HomeTvContent(
     heroAt: (() -> Pair<HeroItem, Int>?)? = null,
     /** « Retirer » de « Continuer à regarder » et des dernières chaînes (menu de la rangée) ; null = entrée absente. */
     onRemoveHistory: ((WatchHistoryEntity) -> Unit)? = null,
+    /** Première image allégée puis une étape par image dessinée (voir [HomeStaging]). */
+    stagedStart: Boolean = false,
 ) {
     val D = LocalDs.current
     // Pivot VERTICAL seulement (haut de l'élément focalisé à 30 % de l'écran, comme le pivot TV de Compose) ; les
@@ -344,6 +355,16 @@ internal fun HomeTvContent(
     val embedShortcuts = slot == HomeTopSlot.HERO && hero != null && HomeSectionId.SHORTCUTS in rows.order
     val order = remember(rows, embedShortcuts) { if (embedShortcuts) rows.order.filter { it != HomeSectionId.SHORTCUTS } else rows.order }
     val sportAnchor = if (HomeSectionId.CHANNELS in order) HomeSectionId.CHANNELS else order.lastOrNull()
+    var stage by remember { mutableStateOf(if (stagedStart) 0 else HomeStaging.LAST) }
+    val stagingReady = HomeStaging.ready(slot, hero != null, rows.order)
+    LaunchedEffect(stagingReady) {
+        while (stagingReady && stage < HomeStaging.LAST) {
+            androidx.compose.runtime.withFrameNanos { }
+            stage++
+        }
+    }
+    // Seules les entrées composées sont limitées : menu de rangée et « Sport en direct » voient la liste complète.
+    val composed = if (stage >= HomeStaging.LAST) order else order.take(HomeStaging.rowsAllowed(stage, order.size))
     // Menu d'une rangée (appui long sur OK / touche Menu) : bloc visé, puis focus rendu à la rangée (même déplacée).
     val shownBlocks = remember(order) { movableShown(order) }
     var menuFor by remember { mutableStateOf<HomeBlock?>(null) }
@@ -409,18 +430,22 @@ internal fun HomeTvContent(
                                     count = heroCount, modifier = Modifier.weight(1f).fillMaxHeight(),
                                     onStep = onHeroStep, onBlockFocus = onHeroBlockFocus,
                                 )
-                                if (embedShortcuts) ShortcutGrid(rows.shortcuts, sportTile, onShortcut, Modifier.width(420.design).fillMaxHeight())
+                                if (embedShortcuts) {
+                                    val gridModifier = Modifier.width(420.design).fillMaxHeight()
+                                    // Place réservée avant les raccourcis : rien ne bouge à leur arrivée.
+                                    if (HomeStaging.shortcutsVisible(stage)) ShortcutGrid(rows.shortcuts, sportTile, onShortcut, gridModifier) else Box(gridModifier)
+                                }
                             }
                         } else if (slot != HomeTopSlot.NONE) emptyTop()
                     }
                 }
             }
-            if (teamRow != null) item(key = "my-team", contentType = "my-team") {
+            if (teamRow != null && HomeStaging.teamVisible(stage)) item(key = "my-team", contentType = "my-team") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides inheritedSpec) {
                     Box(Modifier.padding(start = HomeStart)) { teamRow() }
                 }
             }
-            items(order, key = { it.name }, contentType = { it.contentType }) { id ->
+            items(composed, key = { it.name }, contentType = { it.contentType }) { id ->
                 CompositionLocalProvider(LocalBringIntoViewSpec provides inheritedSpec) {
                     Box(Modifier.padding(start = HomeStart)) {
                         // Rubrique Sport activée : « Sport en direct » juste sous la rangée « Direct » (à défaut, en dernier).

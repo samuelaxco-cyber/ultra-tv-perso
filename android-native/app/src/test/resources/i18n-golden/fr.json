@@ -365,6 +365,7 @@
   "DesignStrings.getNone()": "Aucun",
   "DesignStrings.getNoticeExo()": "Lecture avec ExoPlayer",
   "DesignStrings.getNoticeNoSound()": "Son indisponible sur cette copie. Essayez une autre version de la chaîne.",
+  "DesignStrings.getNoticeOtherCopy()": "Source en panne : passage à une autre source de la chaîne",
   "DesignStrings.getNoticeRetry()": "Reconnexion\u2026",
   "DesignStrings.getNoticeSoftware()": "Décodage logiciel",
   "DesignStrings.getNoticeVlc()": "Lecture avec VLC",

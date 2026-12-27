@@ -208,7 +208,38 @@ class PlayerViewModel @Inject constructor(
     private val recScheduler: com.ultratv.tv.nativeapp.data.recording.RecordingScheduler,
     private val handoffSender: com.ultratv.tv.nativeapp.data.config.HandoffSender,
     private val mediaServer: com.ultratv.tv.nativeapp.data.mediaserver.MediaServerClient,
+    private val copies: com.ultratv.tv.nativeapp.ui.player.zap.LiveCopyFinder,
 ) : ViewModel() {
+
+    /** Dernière copie prise à la place d'une source en panne : absente de la file de zapping, le bandeau la lit ici. */
+    private val copyChannel = kotlinx.coroutines.flow.MutableStateFlow<com.ultratv.tv.nativeapp.data.db.ChannelEntity?>(null)
+    private var freshCopy: String? = null
+    /** Copie en lecture → ligne de la liste choisie par la personne (le retour à la liste garde sa place). */
+    private var copyRow: Pair<String, String>? = null
+
+    fun listedKey(item: PlaybackContext.Item): String = "${item.providerId}:${item.remoteId}".let { k -> copyRow?.takeIf { it.first == k }?.second ?: k }
+
+    /**
+     * Source en panne : passe à la meilleure autre copie de la chaîne et rend son adresse, ou null. La file de zapping ne
+     * bouge pas (haut / bas continuent depuis la chaîne choisie). Zapping survenu pendant la recherche : rien ne change.
+     */
+    suspend fun switchCopy(): String? {
+        val before = playback.current.value?.takeIf { it.kind == "LIVE" } ?: return null
+        val copy = copies.next(before.providerId, before.remoteId) ?: return null
+        val now = playback.current.value
+        if (now?.kind != "LIVE" || now.providerId != before.providerId || now.remoteId != before.remoteId) return null
+        val row = listedKey(before)
+        setLive(copy, copy.streamUrl)
+        copyChannel.value = copy; freshCopy = copy.remoteId
+        copyRow = "${copy.providerId}:${copy.remoteId}" to row
+        return copy.streamUrl
+    }
+
+    /** L'élément [item] vient-il d'un changement de copie (et non d'un zapping) ? Répond vrai une seule fois. */
+    fun takeCopySwitch(item: PlaybackContext.Item?): Boolean = (freshCopy != null && item?.remoteId == freshCopy).also { if (item != null) freshCopy = null }
+
+    /** « Réessayer » : les copies écartées redeviennent possibles. */
+    fun forgetCopyFailures() = copies.forgetFailures()
 
     /**
      * Rapport de lecture vers le serveur Jellyfin / Emby de l'élément en cours (reprise « Continuer à regarder » côté serveur).
@@ -346,6 +377,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun setLive(target: com.ultratv.tv.nativeapp.data.db.ChannelEntity, url: String) {
+        copyRow = null
         playback.set(PlaybackContext.Item(
             providerId = target.providerId, kind = "LIVE", remoteId = target.remoteId, title = target.title, poster = target.logo, streamUrl = url,
             badge = TitleCleaner.prefixBadge(target.name, TitleCleaner.clean(target.name, live = true).title),
@@ -456,9 +488,9 @@ class PlayerViewModel @Inject constructor(
      * lignes recalculées et l'écran du lecteur redessiné à chaque minute et à chaque programme reçu.
      */
     val currentChannel: StateFlow<com.ultratv.tv.nativeapp.data.db.ChannelEntity?> =
-        kotlinx.coroutines.flow.combine(zapQueue.state, browsedEntries, playback.current) { z, b, cur ->
+        kotlinx.coroutines.flow.combine(zapQueue.state, browsedEntries, playback.current, copyChannel) { z, b, cur, copy ->
             val id = cur?.remoteId ?: return@combine null
-            z?.channels?.firstOrNull { it.remoteId == id } ?: b?.firstOrNull { it.channel.remoteId == id }?.channel
+            z?.channels?.firstOrNull { it.remoteId == id } ?: b?.firstOrNull { it.channel.remoteId == id }?.channel ?: copy?.takeIf { it.remoteId == id }
         }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Catégories LIVE actives (colonne de gauche du tiroir). */
@@ -845,7 +877,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
     }
     val zapPreview by zap.preview.collectAsState()
     val zapRecent by zap.recent.collectAsState()
-    LaunchedEffect(item) { zap.onPlaying(item) }
+    LaunchedEffect(item) { zap.onPlaying(item, sameChannel = vm.takeCopySwitch(item)) }
     LaunchedEffect(zapPreview != null) { if (zapPreview != null) zap.loadRecent() }
     // [B2·timeshift] pause du direct : tampon disque via un relais local (une seule connexion fournisseur).
     val ts: com.ultratv.tv.nativeapp.ui.player.timeshift.TimeshiftViewModel = hiltViewModel()
@@ -973,9 +1005,14 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
             Toaster.show(when (n) { Notice.USING_VLC -> D.noticeVlc; Notice.USING_EXO -> D.noticeExo; Notice.USING_SOFTWARE -> D.noticeSoftware; Notice.RETRYING -> D.noticeRetry; Notice.NO_SOUND -> D.noticeNoSound })
         }
     }
+    // Source en panne (figée, muette, coupée) : autre copie de la même chaîne, sans rien demander.
+    DisposableEffect(session) {
+        session.otherCopy = { vm.switchCopy()?.let { currentUrl = it; Toaster.show(D.noticeOtherCopy); true } ?: false }
+        onDispose { session.otherCopy = null }
+    }
     // Aperçu promu : le flux de l'URL d'ouverture joue déjà — aucun `start` (ni arrêt, ni rechargement).
     val skipFirstStart = remember { booleanArrayOf(adoption?.playing == true) }
-    if (adoption != null && shared != null) LaunchedEffect(item?.remoteId) { shared.onFullscreenChannel(item?.let { "${it.providerId}:${it.remoteId}" }) }
+    if (adoption != null && shared != null) LaunchedEffect(item?.remoteId) { shared.onFullscreenChannel(item?.let { "${it.providerId}:${it.remoteId}" }, item?.let { vm.listedKey(it) }) }
     LaunchedEffect(currentUrl) {
         val it = vm.current.value
         val resume = vm.prepareResume()
@@ -1700,7 +1737,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
                         BufferingReload(session, D, rootFocus)
                         if (state.phase == Phase.ERROR) ErrorPanel(
                             kind = state.error ?: PlayErrorKind.UNKNOWN, http = state.errorHttp, canNext = isLive, D = D,
-                            onRetry = { session.retryByUser() }, onNext = { scope.launch { vm.zap(true)?.let { currentUrl = it } } }, onClose = leave,
+                            onRetry = { vm.forgetCopyFailures(); session.retryByUser() }, onNext = { scope.launch { vm.zap(true)?.let { currentUrl = it } } }, onClose = leave,
                             onVlc = if (state.combo.engine != EngineKind.VLC && !state.isProtected) ({ session.switchTo(Combo(EngineKind.VLC, DecoderMode.AUTO)) }) else null,
                         )
                         if (overlayVisible && state.phase != Phase.ERROR && !drawerOpen && panel == Panel.None) run {
@@ -1746,7 +1783,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
         BufferingReload(session, D, rootFocus)
         if (state.phase == Phase.ERROR) ErrorPanel(
             kind = state.error ?: PlayErrorKind.UNKNOWN, http = state.errorHttp, canNext = isLive, D = D,
-            onRetry = { session.retryByUser() },
+            onRetry = { vm.forgetCopyFailures(); session.retryByUser() },
             onNext = { scope.launch { vm.zap(true)?.let { currentUrl = it } } },
             onClose = leave,
             onVlc = if (state.combo.engine != EngineKind.VLC && !state.isProtected) ({ session.switchTo(Combo(EngineKind.VLC, DecoderMode.AUTO)) }) else null,

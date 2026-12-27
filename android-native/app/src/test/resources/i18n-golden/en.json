@@ -365,6 +365,7 @@
   "DesignStrings.getNone()": "None",
   "DesignStrings.getNoticeExo()": "Playing with ExoPlayer",
   "DesignStrings.getNoticeNoSound()": "No sound on this copy. Try another version of the channel.",
+  "DesignStrings.getNoticeOtherCopy()": "Source down: switched to another source of the channel",
   "DesignStrings.getNoticeRetry()": "Reconnecting\u2026",
   "DesignStrings.getNoticeSoftware()": "Software decoding",
   "DesignStrings.getNoticeVlc()": "Playing with VLC",

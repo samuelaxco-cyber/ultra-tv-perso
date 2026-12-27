@@ -257,6 +257,43 @@ data class HomeRows(
 }
 
 /**
+ * Mêmes rangées, en reprenant de [prev] chaque liste au contenu égal : Compose compare les listes par instance, une liste
+ * neuve mais identique recomposait sa rangée. Tout égal : [prev] lui-même.
+ */
+internal fun HomeRows.reusing(prev: HomeRows): HomeRows {
+    if (this == prev) return prev
+    return copy(
+        resume = resume.kept(prev.resume),
+        watchlist = watchlist.kept(prev.watchlist),
+        availableNow = availableNow.kept(prev.availableNow),
+        recommended = recommended.kept(prev.recommended),
+        trending = trending.kept(prev.trending),
+        popular = popular.kept(prev.popular),
+        upNext = upNext.kept(prev.upNext),
+        traktLists = traktLists.keptItems(prev.traktLists),
+        recentChannels = recentChannels.kept(prev.recentChannels),
+        libraries = libraries.keptItems(prev.libraries),
+        latestMovies = latestMovies.kept(prev.latestMovies),
+        latestSeries = latestSeries.kept(prev.latestSeries),
+        newEpisodes = newEpisodes.kept(prev.newEpisodes),
+        because = because.kept(prev.because),
+        topMovies = topMovies.kept(prev.topMovies),
+        topSeries = topSeries.kept(prev.topSeries),
+        family = family.kept(prev.family),
+        familySeries = familySeries.kept(prev.familySeries),
+        channels = channels.kept(prev.channels),
+        shortcuts = shortcuts.kept(prev.shortcuts),
+        top10 = top10.kept(prev.top10),
+    )
+}
+
+private fun <T> List<T>.kept(prev: List<T>): List<T> = if (this == prev) prev else this
+
+/** Listes de listes (Trakt, serveurs) : reprend aussi chaque élément égal. */
+private fun <T> List<T>.keptItems(prev: List<T>): List<T> =
+    if (this == prev) prev else map { x -> prev.firstOrNull { it == x } ?: x }
+
+/**
  * Ordre de la maquette, réordonné / filtré par la disposition de l'utilisateur ([HomeRows.layout]) ;
  * une rangée vide n'est jamais affichée (ni titre ni espace).
  */

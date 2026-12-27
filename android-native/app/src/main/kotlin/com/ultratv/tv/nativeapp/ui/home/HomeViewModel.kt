@@ -3,6 +3,7 @@ package com.ultratv.tv.nativeapp.ui.home
 import com.ultratv.tv.nativeapp.data.versions.bestCopies
 import kotlinx.coroutines.flow.take
 import com.ultratv.tv.nativeapp.data.repo.atMostEvery
+import com.ultratv.tv.nativeapp.data.repo.settle
 import com.ultratv.tv.nativeapp.data.repo.snapshotWhile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -523,14 +525,14 @@ class HomeViewModel @Inject constructor(
     /** Favorites en premier ; sans favori, des chaînes avec logo. [favorite] dit lequel des deux. */
     val favoriteChannels: StateFlow<List<ChannelEntity>> = pid
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else catalog.favoriteChannels(id, 40).atMostEvery(1_000).snapshotWhile(syncing).visibleChannels().map { it.take(12) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // Chaînes de repli observées SEULEMENT quand il n'y a aucun favori (avant : toujours abonnées).
     val channels: StateFlow<List<ChannelEntity>> = combine(pid, favoriteChannels) { id, fav -> id to fav }
         .flatMapLatest { (id, fav) ->
             if (fav.isNotEmpty() || id == null) flowOf(fav) else catalog.channelsWithLogo(id, 40).atMostEvery(1_000).snapshotWhile(syncing).visibleChannels().map { it.take(12) }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val showingFavorites: StateFlow<Boolean> = favoriteChannels.map { it.isNotEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -545,7 +547,7 @@ class HomeViewModel @Inject constructor(
                 delay(60_000)
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /**
      * Toutes les rangées de l'accueil en UNE valeur immuable, construite hors du fil principal (titres nettoyés,
@@ -618,7 +620,12 @@ class HomeViewModel @Inject constructor(
             becauseTitle = (a[11] as Pair<String, List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>>).first,
             because = (a[11] as Pair<String, List<com.ultratv.tv.nativeapp.ui.catalog.PosterItem>>).second.map { catalogPosterOf(it, isShow = false) }.distinctKeys { it.key },
         )
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+    }.distinctUntilChanged()
+        // Au démarrage les sources arrivent une à une : une rafale ne recompose l'accueil qu'une fois.
+        .settle(ROWS_QUIET_MS, ROWS_MAX_WAIT_MS)
+        // Liste au contenu inchangé = même instance : la rangée n'est pas recomposée.
+        .runningReduce { prev, next -> next.reusing(prev) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeRows.EMPTY)
 
     /**
@@ -664,3 +671,7 @@ class HomeViewModel @Inject constructor(
 /** « Dernières chaînes regardées » : entrées lues dans l'historique avant filtre, puis affichées. */
 private const val RECENT_CHANNELS_READ = 60
 private const val RECENT_CHANNELS_SHOWN = 12
+
+/** Regroupement des émissions de [HomeViewModel.rows] : silence attendu, puis attente maximale. */
+private const val ROWS_QUIET_MS = 200L
+private const val ROWS_MAX_WAIT_MS = 700L

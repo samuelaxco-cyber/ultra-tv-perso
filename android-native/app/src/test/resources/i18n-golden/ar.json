@@ -365,6 +365,7 @@
   "DesignStrings.getNone()": "بدون",
   "DesignStrings.getNoticeExo()": "التشغيل عبر ExoPlayer",
   "DesignStrings.getNoticeNoSound()": "الصوت غير متاح في هذه النسخة. جرّب نسخة أخرى من القناة.",
+  "DesignStrings.getNoticeOtherCopy()": "المصدر معطل: تم الانتقال إلى مصدر آخر للقناة",
   "DesignStrings.getNoticeRetry()": "إعادة الاتصال\u2026",
   "DesignStrings.getNoticeSoftware()": "فك الترميز البرمجي",
   "DesignStrings.getNoticeVlc()": "التشغيل عبر VLC",

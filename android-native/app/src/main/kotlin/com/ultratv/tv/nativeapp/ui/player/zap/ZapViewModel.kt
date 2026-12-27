@@ -55,11 +55,15 @@ class ZapViewModel @Inject constructor(
 
     val isEntering: Boolean get() = entry.isActive
 
-    /** À appeler à chaque changement de chaîne live : alimente les récentes et la « chaîne précédente ». */
-    fun onPlaying(item: PlaybackContext.Item?) {
+    /**
+     * À appeler à chaque changement de chaîne live : alimente les récentes et la « chaîne précédente ». [sameChannel] : autre
+     * copie de la chaîne regardée (panne de source) — ce n'est pas un zapping, « précédente » ne doit pas y renvoyer.
+     */
+    fun onPlaying(item: PlaybackContext.Item?, sameChannel: Boolean = false) {
         if (item == null || item.kind != "LIVE") return
         val ref = ChannelRef(item.providerId, item.remoteId)
         if (ref == currentRef) return
+        if (sameChannel) { currentRef = ref; return }
         previous = currentRef ?: previous
         currentRef = ref
         viewModelScope.launch { recents.record(ref) }

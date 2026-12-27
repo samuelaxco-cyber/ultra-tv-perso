@@ -196,6 +196,20 @@ class SharedLiveSessionTest {
         assertEquals(1, live().size)
     }
 
+    /** Source en panne remplacée par une autre copie : le retour garde la ligne choisie dans la liste, sur la copie qui joue. */
+    @Test
+    fun copieDeSecours_leRetourGardeLaLigneChoisie() {
+        shared.preview("1:a", "1:a", "http://a", true, create)
+        firstFrame()
+        shared.openFullscreen("1:a", create)
+        shared.adopt("1:a")!!.session.start("http://a2", "1:a2")
+        shared.onFullscreenChannel("1:a2", row = "1:a")
+        shared.demote()
+        assertEquals("1:a2", shared.channelKey.value)
+        assertEquals("1:a", shared.rowKey)
+        assertEquals(1, live().size)
+    }
+
     @Test
     fun sortieDuPleinEcranSansRetour_libereTout() {
         shared.preview("1:a", "1:a", "http://a", true, create)

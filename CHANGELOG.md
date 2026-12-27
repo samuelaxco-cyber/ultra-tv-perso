@@ -4,6 +4,23 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.73] — 2026-12-26 (Android) — Direct : autre source quand une chaîne tombe en panne ; accueil plus rapide
+
+### Direct
+- Quand une chaîne se fige à répétition, reste sans son ou ne démarre pas, l'appli passe toute seule à une autre source de la même chaîne, si le fournisseur en a une. Un court message l'annonce. La chaîne suivante et la précédente ne changent pas.
+- Les sources du même nom passent en premier, de la meilleure qualité à la moins bonne. Une source en panne est laissée de côté pendant 15 minutes ; après quatre changements de suite, l'écran d'erreur s'affiche comme avant.
+- Rien ne change si le fournisseur refuse la connexion (déjà utilisée sur un autre appareil), si Internet est coupé, pendant un différé, ou si l'autre source est verrouillée par le code parental.
+
+### Accueil
+- Au démarrage, les rangées arrivaient une à une et redessinaient l'écran à chaque fois. Elles sont maintenant regroupées, et une rangée qui n'a pas changé n'est plus redessinée.
+- Sur la TV, le premier affichage se fait en quelques étapes très courtes au lieu d'un seul gros bloc.
+- Les blocages courts du démarrage notent maintenant leur cause au journal.
+
+### In English
+- Live TV: when a channel keeps freezing, has no sound or will not start, the app switches by itself to another source of the same channel, if there is one.
+- No switch when the provider refuses the connection, when offline, in time-shift, or when the other source is locked by parental control.
+- TV home screen: rows are grouped at startup and unchanged rows are no longer redrawn.
+
 ## [1.5.72] — 2026-12-26 (Android) — Pause après deux secondes : le deuxième signal aussi
 
 ### Lecture

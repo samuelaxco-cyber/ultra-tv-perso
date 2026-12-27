@@ -75,6 +75,8 @@ internal const val PICTURE_AFTER_SURFACE_MS = 5_000L
 internal const val SURFACE_REATTACH_MS = 2_000L
 /** Relevés de la surface de l'hôte courant tant qu'aucune image n'est arrivée. */
 internal const val SURFACE_POLL_MS = 250L
+/** Reconnexion (en 2 min) à partir de laquelle une autre copie de la chaîne est essayée. */
+private const val COPY_ATTEMPT = 4
 /** Durée maximale de la surveillance de la surface d'un même lancement. */
 internal const val SURFACE_WATCH_MAX_MS = 30_000L
 
@@ -310,6 +312,33 @@ class PlaybackSession(
     private var hdrDiagJob: Job? = null
     private var vodDiagJob: Job? = null
     private val reconnectAllowed get() = isLive && liveReconnect
+    /**
+     * Autre copie de la même chaîne (plein écran seulement, fixé par le lecteur) : vrai si une copie a été trouvée, le lecteur
+     * lance alors son adresse par un nouveau [start]. Null (aperçu, tests) : comportement d'avant.
+     */
+    var otherCopy: (suspend () -> Boolean)? = null
+
+    /**
+     * Changer de copie a-t-il un sens ? Pas en aperçu, en différé, en flux protégé, sans réseau, appli quittée, ni après un
+     * refus du fournisseur (connexion unique déjà prise, trop de demandes) : insister couperait l'autre écran.
+     */
+    private fun copyUseful(kind: PlayErrorKind): Boolean = otherCopy != null && reconnectAllowed && !previewMode && !waitForSurface && !isProtected &&
+        com.ultratv.tv.nativeapp.ui.common.AppForeground.visible && !refusedByServer(kind, lastHttp) &&
+        network.sample.value.type != com.ultratv.tv.nativeapp.adaptive.NetType.NONE
+
+    /** Demande une autre copie au lecteur ; vrai = trouvée, plus rien à faire ici. */
+    private suspend fun toOtherCopy(kind: PlayErrorKind, why: String): Boolean {
+        if (!copyUseful(kind)) return false
+        val found = try { otherCopy?.invoke() == true } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { false }
+        com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live copy failed ($why) engine=${combo.engine.name} http=${lastHttp ?: "-"} -> ${if (found) "other copy" else "no other copy"}")
+        return found
+    }
+
+    /** Panne d'un direct qui jouait : une autre copie d'abord, sinon [otherwise] (sans délai si aucune copie n'est possible). */
+    private fun otherCopyOr(why: String, otherwise: () -> Unit) {
+        if (!copyUseful(PlayErrorKind.NETWORK)) { otherwise(); return }
+        reconnectJob = scope.launch { if (!toOtherCopy(PlayErrorKind.NETWORK, why)) otherwise() }
+    }
 
     /** Son coupé (aperçu du Direct) : appliqué au moteur en place ET à chaque moteur recréé (repli, nouvelle tentative). */
     var muted: Boolean = false
@@ -1160,6 +1189,8 @@ class PlaybackSession(
                 launch(combo)
                 return@launch
             }
+            // Flux qui n'arrive pas : une autre copie vaut mieux qu'un autre moteur sur la même source muette.
+            if (kind == PlayErrorKind.START_TIMEOUT && toOtherCopy(kind, "start timeout")) return@launch
             val next = fallbackAfter(kind)
             // Décodeur matériel disponible : on le relance une fois au lieu de passer en logiciel (Fire Stick).
             if (next == null && softwareSkipped && sameRetries < 1 && (kind == PlayErrorKind.DECODER || kind == PlayErrorKind.NO_PICTURE)) {
@@ -1181,6 +1212,7 @@ class PlaybackSession(
                 launch(next)
                 return@launch
             }
+            if (kind != PlayErrorKind.START_TIMEOUT && toOtherCopy(kind, kind.name.lowercase())) return@launch
             releaseEngine()
             // Portail Stalker qui refuse la lecture : message dédié (MAC peut-être utilisée sur un autre appareil).
             presenceJob?.cancel()
@@ -1197,9 +1229,11 @@ class PlaybackSession(
      * Direct dont le son ne démarre jamais alors que l'image est là : l'audio du système d'abord (il lit parfois ce que FFmpeg
      * ne lit pas), l'image seule ensuite. Faux si les deux ont déjà été essayés pour cette chaîne.
      */
-    private fun nextSilentStep(): Boolean {
+    private suspend fun nextSilentStep(): Boolean {
         val k = key ?: return false
         if (combo.engine != EngineKind.EXO) return false
+        // Son introuvable même par l'audio du système : une autre copie avant de se résoudre à l'image sans le son.
+        if (liveEngineMemo.prefersPlatformAudio(k) && !liveEngineMemo.prefersVideoOnly(k) && toOtherCopy(PlayErrorKind.UNKNOWN, "no sound")) return true
         val step = when {
             !liveEngineMemo.prefersPlatformAudio(k) -> { liveEngineMemo.preferPlatformAudio(k); "platform audio first" }
             !liveEngineMemo.prefersVideoOnly(k) -> { liveEngineMemo.preferVideoOnly(k); "video only (no audio track)" }
@@ -1273,22 +1307,30 @@ class PlaybackSession(
             LiveRecoveryPolicy.Decision.GiveUp -> {
                 android.util.Log.i("UltraPlay", "live reconnect limit reached engine=${combo.engine} -> error")
                 com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live reconnect limit reached engine=${combo.engine.name} cause=${cause.name.lowercase()}")
-                releaseEngine()
-                _state.value = _state.value.copy(phase = Phase.ERROR, error = PlayErrorKind.NETWORK, errorHttp = lastHttp)
-                armComeback(refusedByServer(PlayErrorKind.NETWORK, lastHttp))
+                otherCopyOr("reconnect limit") {
+                    releaseEngine()
+                    _state.value = _state.value.copy(phase = Phase.ERROR, error = PlayErrorKind.NETWORK, errorHttp = lastHttp)
+                    armComeback(refusedByServer(PlayErrorKind.NETWORK, lastHttp))
+                }
                 return
             }
-            LiveRecoveryPolicy.Decision.SwitchToVlc -> {
+            LiveRecoveryPolicy.Decision.SwitchToVlc -> { otherCopyOr("exo failures ${cause.name.lowercase()}") {
                 val line = "live exo failures repeated cause=${cause.name.lowercase()} -> VLC (session)"
                 android.util.Log.i("UltraPlay", line); com.ultratv.tv.nativeapp.RemoteLog.warn("play", line)
                 key?.let { liveEngineMemo.preferVlc(it) }
                 _notices.tryEmit(Notice.USING_VLC)
                 vlcBySession = true; val target = Combo(EngineKind.VLC, combo.decoder)
                 reconnectJob = scope.launch { delay(500); launch(target) }
-                return
-            }
+            }; return }
             is LiveRecoveryPolicy.Decision.Reconnect -> d
         }
+        // VLC pas permis (Stalker, moteur imposé) ou déjà en place : à la 4e panne en 2 min, une autre copie avant d'insister.
+        if (wait.attempt == COPY_ATTEMPT && cause != LiveRecoveryPolicy.Cause.ENDED) otherCopyOr("repeated ${cause.name.lowercase()}") { reconnectAfter(cause, stuck, wait) }
+        else reconnectAfter(cause, stuck, wait)
+    }
+
+    /** Recharge la même adresse après le délai de [wait] (suite de [reconnectLive]). */
+    private fun reconnectAfter(cause: LiveRecoveryPolicy.Cause, stuck: Boolean, wait: LiveRecoveryPolicy.Decision.Reconnect) {
         val reconnects = wait.attempt
         if (isStalkerUrl) {
             val line = StalkerPlayLog.reconnect(reconnects, lastHttp, if (playedSinceMs == 0L) 0L else System.currentTimeMillis() - playedSinceMs)

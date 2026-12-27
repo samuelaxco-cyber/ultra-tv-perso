@@ -296,7 +296,7 @@ fun LiveScreen(onPlay: (url: String, title: String) -> Unit, vm: LiveViewModel =
                 onPlay = { c -> if ("${c.providerId}:${c.remoteId}" in locked) pinPrompt = c else play(c) },
                 onActions = { actionsFor = it },
                 emptyText = if (selected == CATEGORY_FAVORITES) D.noFavorites else D.noChannels, categoryName = name, first = firstChannel,
-                returnToKey = refocusKey ?: if (holdAfterReturn) playingKey else null)
+                returnToKey = refocusKey ?: if (holdAfterReturn) (shared?.rowKey ?: playingKey) else null)
         }
 
         // ── Aperçu ──
