@@ -4,6 +4,19 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.83] — 2026-12-27 (Android) — Plus de coupure au début des films, accueil en français, retour à la même place
+
+- Films et séries sur la TV, avec « fréquence automatique » : l'écran change de fréquence pendant le chargement, et non plus environ 2 secondes après le début. Le film part quand la TV a repris l'image.
+- Accueil : au retour d'une fiche ou du lecteur, la même rangée et la même affiche sont retrouvées (TV et téléphone).
+- Accueil : les suggestions ne proposent plus les versions anglaises ; la copie française est préférée quand elle existe. Reprises, watchlist, « à suivre » et listes personnelles restent complètes. Un titre dont la playlist n'indique pas la langue reste proposé.
+- Voix plus fortes : le niveau « Beaucoup » est nettement renforcé (15 dB d'écart entre la voix et le reste, au lieu de 8).
+
+### In English
+- Movies and series on TV with automatic frame rate: the display now switches while loading instead of about 2 seconds after the start.
+- Home: coming back from a title or the player returns to the same row and poster (TV and phone).
+- Home: with the app in French, suggestions no longer include English versions, and the French copy is preferred. Resume, watchlist, up next and personal lists stay complete.
+- Louder voices: the "A lot" level is clearly stronger (15 dB between voice and the rest, up from 8).
+
 ## [1.5.82] — 2026-12-27 (Android) — Classements par notes tenus à jour
 
 - Classements par notes : les nouvelles notes sont reprises peu après le lancement, à chaque retour sur l'accueil, puis régulièrement tant qu'il est affiché. Avant, une appli laissée ouverte ou ouverte brièvement pouvait garder un ancien classement.

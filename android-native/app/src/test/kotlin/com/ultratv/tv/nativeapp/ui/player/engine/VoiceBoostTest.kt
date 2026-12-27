@@ -56,17 +56,17 @@ class VoiceBoostTest {
             val voice = gainDb(1_000.0, level)
             val bass = gainDb(50.0, level)
             val treble = gainDb(14_000.0, level)
-            assertTrue("voix $voice", voice > if (level == VoiceBoost.LIGHT) 2.0 else 4.5)
+            assertTrue("voix $voice", voice > if (level == VoiceBoost.LIGHT) 2.0 else 7.0)
             assertTrue("graves $bass", bass < 0.0)
             assertTrue("aigus $treble", treble < 0.0)
-            assertTrue(voice - bass > if (level == VoiceBoost.LIGHT) 3.0 else 6.0)
+            assertTrue(voice - bass > if (level == VoiceBoost.LIGHT) 3.0 else 12.0)
         }
     }
 
     @Test fun cinqPointUn_seulLeCentreMonte() {
         val f = FloatArray(6) { 0.2f }
         VoiceMix(6, rate).process(f, VoiceBoost.STRONG)
-        for (c in 0 until 6) if (c == 2) assertTrue(f[c] > 0.35f) else assertTrue(f[c] < 0.2f)
+        for (c in 0 until 6) if (c == 2) assertTrue(f[c] > 0.5f) else assertTrue(f[c] < 0.2f)
     }
 
     @Test fun jamaisAuDelaDeUn() {
@@ -84,7 +84,7 @@ class VoiceBoostTest {
     @Test fun egaliseurVlc_seulesLesBandesDeLaVoix() {
         assertEquals(0f, VlcVoiceEq.amp(VoiceBoost.STRONG, 60f), 0f)
         assertEquals(0f, VlcVoiceEq.amp(VoiceBoost.STRONG, 14_000f), 0f)
-        assertEquals(8f, VlcVoiceEq.amp(VoiceBoost.STRONG, 1_000f), 0f)
+        assertEquals(15f, VlcVoiceEq.amp(VoiceBoost.STRONG, 1_000f), 0f)
         assertEquals(11f, VlcVoiceEq.preAmp(VoiceBoost.LIGHT), 0f)
     }
 }

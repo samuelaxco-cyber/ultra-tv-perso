@@ -67,7 +67,7 @@ class VoiceBoostProcessor : BaseAudioProcessor() {
 /**
  * Mélange « voix plus fortes » (pur, testé).
  *  - Mono / stéréo : la voix est au milieu ((G + D) / 2) ; sa bande (~300 à 3400 Hz) est ajoutée aux deux canaux et le
- *    reste est un peu baissé (Un peu : +3 dB / -1 dB ; Beaucoup : +6 dB / -2 dB, soit +4 et +8 dB d'écart).
+ *    reste est un peu baissé (Un peu : +3 dB / -1 dB ; Beaucoup : +9 dB / -6 dB, soit +4 et +15 dB d'écart).
  *  - 5.1 / 7.1 : seul le canal central (index 2) monte, les autres baissent un peu.
  * Limiteur doux à la sortie ([StereoDownmix.limit]) : jamais au-delà de ±1.
  */
@@ -131,8 +131,8 @@ class VoiceMix(private val channels: Int, rate: Int) {
     companion object {
         private const val LIGHT_VOICE = 1.4125f   // +3 dB
         private const val LIGHT_REST = 0.8913f    // -1 dB
-        private const val STRONG_VOICE = 1.9953f  // +6 dB
-        private const val STRONG_REST = 0.7943f   // -2 dB
+        private const val STRONG_VOICE = 2.8184f  // +9 dB
+        private const val STRONG_REST = 0.5012f   // -6 dB
 
         fun handles(channelCount: Int): Boolean = channelCount == 1 || channelCount == 2 || channelCount == 6 || channelCount == 8
     }

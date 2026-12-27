@@ -32,7 +32,7 @@ internal object DelayBuffer {
 
 /** [inner] (réglages de l'app), avec la réserve comptée par [DelayBuffer]. Sans décalage : [inner] inchangé. */
 @UnstableApi
-internal class DelayLoadControl(private val inner: LoadControl, private val maxBytes: Int, private val delayUs: () -> Long) : LoadControl {
+internal class DelayLoadControl(private val inner: LoadControl, private val maxBytes: Int, private val hold: FrameRateHold? = null, private val delayUs: () -> Long) : LoadControl {
     override fun shouldContinueLoading(p: LoadControl.Parameters): Boolean {
         val d = delayUs()
         if (d == 0L) return inner.shouldContinueLoading(p)
@@ -41,7 +41,11 @@ internal class DelayLoadControl(private val inner: LoadControl, private val maxB
         return inner.shouldContinueLoading(p.with(left)) || DelayBuffer.mustLoad(left, d, inner.getAllocator(p.playerId).totalBytesAllocated, maxBytes)
     }
 
-    override fun shouldStartPlayback(p: LoadControl.Parameters): Boolean {
+    /** Assez de réserve, et départ non retenu par la bascule de fréquence de la télé ([FrameRateHold]). */
+    override fun shouldStartPlayback(p: LoadControl.Parameters): Boolean =
+        enough(p) && (p.rebuffering || hold?.holds() != true)
+
+    private fun enough(p: LoadControl.Parameters): Boolean {
         val d = delayUs()
         if (d == 0L) return inner.shouldStartPlayback(p)
         return inner.shouldStartPlayback(p.with(DelayBuffer.atStart(p.bufferedDurationUs, d, p.rebuffering)))

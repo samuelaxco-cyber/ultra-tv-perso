@@ -26,6 +26,20 @@ class DelayLoadControlTest {
     private val ms = 1_000L
     private val b = BufferPlanner.resolve(BufferPreset.AUTO, CustomBuffer(), heapClassMb = 192, lowRam = true)
 
+    @Test fun `réserve suffisante, départ retenu par la bascule de la télé, reprise après coupure jamais retenue`() {
+        var now = 0L
+        val hold = FrameRateHold { now }.apply { arm(true); measuring(generation) }
+        val lc = DelayLoadControl(media3(), b.maxBytes, hold) { 0L }
+        val full = 30_000 * ms
+        assertFalse(lc.shouldStartPlayback(params(0, full)))
+        assertTrue(lc.shouldStartPlayback(params(0, full, rebuffering = true)))
+        hold.decided(hold.generation, switched = true)
+        assertFalse(lc.shouldStartPlayback(params(0, full)))
+        now += FrameRateHold.SETTLE_MS
+        assertTrue(lc.shouldStartPlayback(params(0, full)))
+        assertFalse(lc.shouldStartPlayback(params(0, 0)))
+    }
+
     private val timeline: Timeline = SinglePeriodTimeline(C.TIME_UNSET, false, true, true, null, MediaItem.fromUri("http://exemple.test/direct"))
     private val period = MediaSource.MediaPeriodId(timeline.getUidOfPeriod(0))
 

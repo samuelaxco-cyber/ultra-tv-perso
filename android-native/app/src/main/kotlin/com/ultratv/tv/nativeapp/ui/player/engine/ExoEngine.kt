@@ -86,11 +86,26 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
 
     private val television = com.ultratv.tv.nativeapp.ui.common.isTelevision(ctx)
 
+    /** Film sur une télé : fréquence de l'écran adaptée AVANT le départ. */
+    private val rateHold = FrameRateHold { android.os.SystemClock.elapsedRealtime() }
+    private var firstFrameWaiting = false
+
+    /** Cadence mesurée pendant le téléchargement (fil de chargement). */
+    private val onDownloadedFps: (Int, Float) -> Unit = { gen, fps ->
+        mainHandler.post {
+            if (gen == rateHold.generation && !released && rateHold.active()) rateHold.decided(gen, FrameRatePolicy.snap(fps)?.let(::applyFrameRate) == true)
+        }
+    }
+
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {
                 Player.STATE_BUFFERING -> _events.tryEmit(EngineEvent.Buffering)
-                Player.STATE_READY -> _events.tryEmit(EngineEvent.Ready)
+                Player.STATE_READY -> {
+                    rateHold.started()
+                    _events.tryEmit(EngineEvent.Ready)
+                    if (firstFrameWaiting) { firstFrameWaiting = false; _events.tryEmit(EngineEvent.FirstFrame) }
+                }
                 Player.STATE_ENDED -> _events.tryEmit(EngineEvent.Ended)
             }
         }
@@ -101,7 +116,12 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             com.ultratv.tv.nativeapp.RemoteLog.warn("play", "paused by system reason=$reason pos=${player.currentPosition} sinceSwitch=${System.currentTimeMillis() - DisplayModeGate.lastSwitchMs} resume=$resume")
             if (resume) player.play()
         }
-        override fun onRenderedFirstFrame() { firstFrameRendered = true; _events.tryEmit(EngineEvent.FirstFrame); applyFrameRate() }
+        override fun onRenderedFirstFrame() {
+            firstFrameRendered = true
+            // Départ retenu (voir [FrameRateHold]) : l'écran de chargement reste jusqu'au vrai départ.
+            if (rateHold.active() && player.playbackState == Player.STATE_BUFFERING) firstFrameWaiting = true
+            else { _events.tryEmit(EngineEvent.FirstFrame); applyFrameRate() }
+        }
         override fun onPlayerError(error: PlaybackException) {
             val status = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
             val cur = player.currentMediaItem?.localConfiguration
@@ -175,7 +195,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
             com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live audio realigned shift=${ms}ms")
         }
         // Extracteurs : MPEG-TS avec sous-titres codés (CEA-608) déclarés et sondés — voir [LiveCaptions].
-        val mediaSources = DefaultMediaSourceFactory(ctx, LiveCaptions.extractorsFactory(ccProbe, tsFlags, onAudioShift)).setDataSourceFactory(dataSources)
+        val mediaSources = DefaultMediaSourceFactory(ctx, LiveCaptions.extractorsFactory(ccProbe, tsFlags, onAudioShift).let { if (config.isLive || !config.autoFrameRate) it else CadenceExtractorsFactory(it, rateHold, onDownloadedFps) }).setDataSourceFactory(dataSources)
             .setDrmSessionManagerProvider { item ->
                 // ClearKey à clés locales : réponse de licence construite sur l'appareil, aucune requête réseau de licence.
                 val local = item.localConfiguration?.tag as? LocalClearKey
@@ -209,7 +229,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(
             ctx, androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(TrackPolicy.MIN_INCREASE_BUFFER_MS, 25_000, 25_000, 0.7f),
         )
-        player = ExoPlayer.Builder(ctx, renderers).setLoadControl(DelayLoadControl(loadControl, b.maxBytes) { renderers.delayUs }).setMediaSourceFactory(mediaSources)
+        player = ExoPlayer.Builder(ctx, renderers).setLoadControl(DelayLoadControl(loadControl, b.maxBytes, rateHold) { renderers.delayUs }).setMediaSourceFactory(mediaSources)
             .setBandwidthMeter(bandwidth).setTrackSelector(trackSelector)
             // Libération : le fil principal n'attend plus (500 ms par défaut) que le fil de lecture d'ExoPlayer ait détruit
             // les décodeurs — voir [release].
@@ -456,7 +476,8 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
         // Flux précédent arrêté et libéré AVANT d'ouvrir le suivant (connexion unique du fournisseur).
         triedAudio.clear(); audioCounters = null; videoCounters = null
         audioManual = false; textManual = false; lastAutoAudio = null; lastAutoText = null; hdrSignalled = false; forcedVideo = null
-        firstFrameRendered = false; fpsMeasured = false; afrFps = null; fpsEstimator.reset(); frameProgress.reset(); displayedProgress.reset()
+        rateHold.arm(!config.isLive && config.autoFrameRate && television && ctx is Activity)
+        firstFrameWaiting = false; firstFrameRendered = false; fpsMeasured = false; afrFps = null; fpsEstimator.reset(); frameProgress.reset(); displayedProgress.reset()
         ccProbe.clear()   // chaîne suivante : les CC vus sur la précédente ne comptent plus
         if (player.mediaItemCount > 0) {
             player.stop()
@@ -675,22 +696,27 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
 
     /** Adapte la fréquence de l'écran à celle de la vidéo (24/25/50 ips…), si l'option est active et la cadence connue. */
     private fun applyFrameRate() {
-        if (!config.autoFrameRate || released || !DisplayModeGate.fullscreen) return   // aperçu du Direct : jamais de bascule
-        val act = (ctx as? Activity) ?: return
-        val fps = detectedFrameRate() ?: return   // inconnue : on ne change rien
-        if (fps == afrFps) return
+        if (rateHold.active()) return   // départ retenu : la mesure du téléchargement décide
+        applyFrameRate(detectedFrameRate() ?: return)   // inconnue : on ne change rien
+    }
+
+    /** Vrai si une bascule vient d'être demandée à l'écran. */
+    private fun applyFrameRate(fps: Float): Boolean {
+        if (!config.autoFrameRate || released || !DisplayModeGate.fullscreen) return false   // aperçu du Direct : jamais de bascule
+        val act = (ctx as? Activity) ?: return false
+        if (fps == afrFps) return false
         afrFps = fps
-        @Suppress("DEPRECATION") val display = act.windowManager.defaultDisplay ?: return
-        val cur = display.mode ?: return
+        @Suppress("DEPRECATION") val display = act.windowManager.defaultDisplay ?: return false
+        val cur = display.mode ?: return false
         // Fréquence actuelle déjà compatible (multiple entier, ex. 50 Hz pour 25 i/s) : pas de bascule HDMI — elle coûte
         // 1 à 3 s d'écran noir. Résolution inchangée : voir [FrameRatePolicy.chooseMode].
         fun info(m: android.view.Display.Mode) = DisplayModeInfo(m.modeId, m.refreshRate, m.physicalWidth, m.physicalHeight)
-        val id = FrameRatePolicy.chooseMode(fps, info(cur), display.supportedModes.map(::info)) ?: return
+        val id = FrameRatePolicy.chooseMode(fps, info(cur), display.supportedModes.map(::info)) ?: return false
         val lp = act.window.attributes
-        if (lp.preferredDisplayModeId != id) {
-            lp.preferredDisplayModeId = id; act.window.attributes = lp; DisplayModeGate.noteSwitch()
-            com.ultratv.tv.nativeapp.RemoteLog.warn("play", "display mode switch fps=$fps from=${cur.refreshRate} to=${display.supportedModes.firstOrNull { it.modeId == id }?.refreshRate}")
-        }
+        if (lp.preferredDisplayModeId == id) return false
+        lp.preferredDisplayModeId = id; act.window.attributes = lp; DisplayModeGate.noteSwitch()
+        com.ultratv.tv.nativeapp.RemoteLog.warn("play", "display mode switch fps=$fps from=${cur.refreshRate} to=${display.supportedModes.firstOrNull { it.modeId == id }?.refreshRate} started=${player.playbackState == Player.STATE_READY}")
+        return true
     }
 
     @Volatile private var released = false

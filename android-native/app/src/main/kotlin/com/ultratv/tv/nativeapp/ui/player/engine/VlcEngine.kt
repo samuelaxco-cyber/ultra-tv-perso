@@ -404,13 +404,13 @@ internal object VlcVoiceEq {
     fun preAmp(level: com.ultratv.tv.nativeapp.data.player.VoiceBoost): Float = when (level) {
         com.ultratv.tv.nativeapp.data.player.VoiceBoost.OFF -> NEUTRAL_DB
         com.ultratv.tv.nativeapp.data.player.VoiceBoost.LIGHT -> NEUTRAL_DB - 1f
-        com.ultratv.tv.nativeapp.data.player.VoiceBoost.STRONG -> NEUTRAL_DB - 2f
+        com.ultratv.tv.nativeapp.data.player.VoiceBoost.STRONG -> NEUTRAL_DB - 6f
     }
 
     /** Gain de la bande centrée sur [hz] (s'ajoute à [preAmp]). */
     fun amp(level: com.ultratv.tv.nativeapp.data.player.VoiceBoost, hz: Float): Float = if (hz < 300f || hz > 6_000f) 0f else when (level) {
         com.ultratv.tv.nativeapp.data.player.VoiceBoost.OFF -> 0f
         com.ultratv.tv.nativeapp.data.player.VoiceBoost.LIGHT -> 4f
-        com.ultratv.tv.nativeapp.data.player.VoiceBoost.STRONG -> 8f
+        com.ultratv.tv.nativeapp.data.player.VoiceBoost.STRONG -> 15f
     }
 }
