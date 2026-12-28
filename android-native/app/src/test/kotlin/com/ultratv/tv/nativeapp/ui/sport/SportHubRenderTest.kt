@@ -284,8 +284,11 @@ class SportHubRenderTest {
 
     // ───────────── résultats et fiche d'équipe ─────────────
 
-    private val finished = LeagueMatch("es-nhl-20", now - min(5 * 60), null, "Montreal Canadiens", "Toronto Maple Leafs", null, null, 4, 3, MatchState.POST, "hk|end|so", null)
-    private val beaten = LeagueMatch("es-nhl-21", now - min(26 * 60), null, "Ottawa Senators", "Boston Bruins", null, null, 1, 5, MatchState.POST, null, null)
+    // L'écran retient les résultats d'hier et d'aujourd'hui d'après l'horloge RÉELLE (pas [now], fixé à 21 h 08) :
+    // 5 h et 10 h plus tôt y sont toujours, quels que soient l'heure et le fuseau de la machine.
+    private val real = System.currentTimeMillis()
+    private val finished = LeagueMatch("es-nhl-20", real - min(5 * 60), null, "Montreal Canadiens", "Toronto Maple Leafs", null, null, 4, 3, MatchState.POST, "hk|end|so", null)
+    private val beaten = LeagueMatch("es-nhl-21", real - min(10 * 60), null, "Ottawa Senators", "Boston Bruins", null, null, 1, 5, MatchState.POST, null, null)
 
     private fun withResults(noSpoiler: Boolean) = HubState(lg = lgState(noSpoiler).copy(allMatches = listOf(game, card, lonely, later, finished, beaten)), all = true, resultsOpen = true)
 
