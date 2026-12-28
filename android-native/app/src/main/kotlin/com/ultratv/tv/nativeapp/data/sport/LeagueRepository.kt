@@ -97,10 +97,16 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
      */
     private suspend fun nhlDays(path: String, now: Long): LeagueResult<List<LeagueMatch>>? = mutex.withLock {
         val days = daysOf(now, -1, 2)
+        val got = readDays(path, days, SCHEDULE_MS, now)
+        if (got.isEmpty()) null else LeagueResult.Ok(windowed(got.flatten(), now), stale = got.size < days.size)
+    }
+
+    /** Journées de la LNH lues en parallèle (une liste par journée réussie). À appeler sous [mutex]. */
+    private suspend fun readDays(path: String, days: List<String>, ttlMs: Long, now: Long): List<List<LeagueMatch>> {
         val answers = coroutineScope {
             days.map { d ->
                 val key = "s/nhl/d/$d"
-                val hit = cached<List<LeagueMatch>>(key, SCHEDULE_MS, now)
+                val hit = cached<List<LeagueMatch>>(key, ttlMs, now)
                 key to when {
                     hit != null -> CompletableDeferred(Answer(hit, asked = false))
                     backingOff(key, now) -> CompletableDeferred(Answer(null, asked = false))
@@ -108,8 +114,60 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
                 }
             }.map { (k, d) -> k to d.await() }
         }
-        val got = answers.mapNotNull { (key, a) -> if (a.asked) (record(key, now, a) as? LeagueResult.Ok)?.value else a.value }
-        if (got.isEmpty()) null else LeagueResult.Ok(windowed(got.flatten(), now), stale = got.size < days.size)
+        return answers.mapNotNull { (key, a) -> if (a.asked) (record(key, now, a) as? LeagueResult.Ok)?.value else a.value }
+    }
+
+    /** Lecture ESPN avec repli sur la dernière valeur connue (marquée ancienne). À appeler sous [mutex]. */
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T : Any> espnOrLast(key: String, path: String, ttlMs: Long, now: Long, parse: (String?) -> T?): LeagueResult<T> =
+        viaEspn(key, path, ttlMs, now, parse) ?: (lastGood[key] as T?)?.let { LeagueResult.Ok(it, true) } ?: LeagueResult.Unavailable
+
+    /** Fiche d'une équipe de la LNH : bilan (teams/{id}) et statistiques de la saison ; les statistiques peuvent manquer. */
+    suspend fun nhlTeam(teamId: String, now: Long = System.currentTimeMillis()): LeagueResult<TeamSheet> = mutex.withLock {
+        if (!TEAM_ID.matches(teamId)) return@withLock LeagueResult.Unavailable
+        val base = "${ESPN_SPORT.getValue("nhl")}/teams/$teamId"
+        val record = espnOrLast("tm/$teamId", base, SCHEDULE_MS, now, TeamSheetParser::record)
+        if (record !is LeagueResult.Ok) return@withLock record
+        val stats = espnOrLast("ts/$teamId", "$base/statistics", SCHEDULE_MS, now) { body -> body?.takeIf { TeamSheetParser.statistics(it) != null } }
+        LeagueResult.Ok(TeamSheetParser.withStatistics(record.value, (stats as? LeagueResult.Ok)?.value), record.stale)
+    }
+
+    /**
+     * Derniers résultats et prochains matchs d'une équipe de la LNH : les tableaux des scores jour par jour (environ 14 Ko
+     * compressés par jour), et non le calendrier de l'équipe (1,5 Mo) ni un mois entier (5,8 Mo). Au plus [TEAM_DAYS_BACK]
+     * jours en arrière et [TEAM_DAYS_AHEAD] en avant ; on s'arrête dès qu'il y en a assez.
+     */
+    suspend fun nhlTeamGames(teamName: String, teamId: String?, now: Long = System.currentTimeMillis()): LeagueResult<TeamGames> = mutex.withLock {
+        val path = ESPN_SPORT.getValue("nhl")
+        fun mine(m: LeagueMatch) = (teamId != null && (m.homeId == teamId || m.awayId == teamId)) || MyTeamLogic.plays(m, teamName)
+        val found = LinkedHashMap<String, LeagueMatch>()
+        var asked = 0
+        var read = 0
+        suspend fun take(offsets: List<Int>, ttlMs: Long) {
+            val days = offsets.flatMap { daysOf(now, it, it) }
+            val got = readDays(path, days, ttlMs, now)
+            asked += days.size; read += got.size
+            for (day in got) for (m in day) if (mine(m)) found[m.id] = m
+        }
+        fun played() = found.values.count { it.state == MatchState.POST }
+        // Aujourd'hui et les jours proches d'abord (déjà en mémoire pour ceux du calendrier).
+        take(listOf(0, -1, -2, -3), SCHEDULE_MS)
+        take((1..TEAM_DAYS_AHEAD).toList(), SCHEDULE_MS)
+        var back = -4
+        while (played() < TEAM_GAMES_RECENT && back >= -TEAM_DAYS_BACK) {
+            // Les journées passées ne changent plus : gardées plus longtemps.
+            take((back downTo maxOf(back - 3, -TEAM_DAYS_BACK)).toList(), TABLE_MS)
+            back -= 4
+        }
+        if (read == 0) return@withLock LeagueResult.Unavailable
+        val all = found.values.sortedBy { it.startMs ?: Long.MAX_VALUE }
+        LeagueResult.Ok(
+            TeamGames(
+                recent = all.filter { it.state == MatchState.POST }.asReversed().take(TEAM_GAMES_RECENT),
+                next = all.filter { it.state == MatchState.PRE || it.state == MatchState.LIVE }.take(TEAM_GAMES_NEXT),
+            ),
+            stale = read < asked,
+        )
     }
 
     /** UFC : lu chez ESPN seulement (le Worker ne la connaît pas) ; en échec, la dernière valeur connue. */
@@ -243,6 +301,11 @@ class LeagueRepository @Inject constructor(private val api: ExtMetaApi, private 
         const val SHEET_DONE_MS = 3_600_000L
         const val COOLDOWN_MS = 30_000L
         const val MAX_ENTRIES = 200
+        const val TEAM_DAYS_BACK = 11
+        const val TEAM_DAYS_AHEAD = 3
+        const val TEAM_GAMES_RECENT = 5
+        const val TEAM_GAMES_NEXT = 3
+        private val TEAM_ID = Regex("^[1-9][0-9]{0,7}$")
         const val ESPN_BACKOFF_MAX_MS = 5 * 60_000L
         private val ESPN_UFC_ID = Regex("^es-ufc-([1-9][0-9]{0,11})$")
         private const val UFC_PATH = "/apis/site/v2/sports/mma/ufc"

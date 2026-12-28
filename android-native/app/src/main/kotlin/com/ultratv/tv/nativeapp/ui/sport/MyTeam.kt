@@ -50,6 +50,7 @@ import com.ultratv.tv.nativeapp.data.sport.TeamOutcome
 import com.ultratv.tv.nativeapp.i18n.DesignStrings
 import com.ultratv.tv.nativeapp.i18n.DisplayFormats
 import com.ultratv.tv.nativeapp.i18n.LocalDs
+import com.ultratv.tv.nativeapp.i18n.sportTeamSheet
 import com.ultratv.tv.nativeapp.i18n.sportLgLive
 import com.ultratv.tv.nativeapp.i18n.sportLgUnavailable
 import com.ultratv.tv.nativeapp.i18n.sportMatchNoChannel
@@ -236,6 +237,8 @@ internal fun MyTeamPicker(
     D: DesignStrings, leagues: List<com.ultratv.tv.nativeapp.data.sport.League>, current: FavoriteTeam?,
     pick: PickState, onLeague: (String) -> Unit, onChoose: (FavoriteTeam?) -> Unit, onClose: () -> Unit,
     alertOn: Boolean = true, onAlert: (Boolean) -> Unit = {},
+    /** Fiche de l'équipe choisie (LNH seulement) ; null = pas de bouton. */
+    onSheet: (() -> Unit)? = null,
 ) {
     val touch = LocalTouch.current
     val (league, teams) = pick
@@ -247,6 +250,7 @@ internal fun MyTeamPicker(
             Text(D.sportMyTeamHint, color = Ux.Text2, fontFamily = Manrope, fontSize = 21.spx, maxLines = 2, overflow = TextOverflow.Ellipsis)
             // Sans équipe, rien à annoncer. Le premier focus reste sur la ligue : l'interrupteur est juste au-dessus.
             if (current != null) SwitchPrefRow(D.sportTeamAlert, alertOn, hint = D.sportTeamAlertHint, onChange = onAlert)
+            if (current != null && onSheet != null) Row { SportPill("${D.sportTeamSheet} · ${current.name}", onSheet) }
             LazyRow(Modifier.focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.design), contentPadding = PaddingValues(vertical = 6.design)) {
                 items(leagues.size) { i ->
                     val l = leagues[i]
@@ -287,7 +291,7 @@ private fun TeamChoice(name: String, badge: String?, selected: Boolean, onClick:
 
 /** Branchement du sélecteur dans l'espace Sport : ouvert par la pastille « Mon équipe ». */
 @Composable
-internal fun MyTeamPickerHost(D: DesignStrings, leagues: List<com.ultratv.tv.nativeapp.data.sport.League>, vm: MyTeamViewModel) {
+internal fun MyTeamPickerHost(D: DesignStrings, leagues: List<com.ultratv.tv.nativeapp.data.sport.League>, vm: MyTeamViewModel, onSheet: (String) -> Unit = {}) {
     val pick by vm.pick.collectAsStateWithLifecycle()
     val current by vm.team.collectAsStateWithLifecycle()
     val alertOn by vm.alertOn.collectAsStateWithLifecycle()
@@ -309,5 +313,6 @@ internal fun MyTeamPickerHost(D: DesignStrings, leagues: List<com.ultratv.tv.nat
         onClose = vm::closePicker,
         alertOn = alertOn,
         onAlert = { on -> vm.setAlert(on); if (on) askNotifications() },
+        onSheet = current?.takeIf { it.league == "nhl" }?.let { t -> { onSheet(t.name) } },
     )
 }

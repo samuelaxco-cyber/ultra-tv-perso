@@ -103,7 +103,9 @@ object SportHubLogic {
     fun liveCards(
         leagueKey: String?, leagueName: String?, kind: SportKind?, matches: List<LeagueMatch>,
         guideLive: List<SportEntry>, entries: List<SportEntry>, alsoOn: Map<Pair<Long, Long>, List<SportEntry>>,
-        nowMs: Long, liveByLeague: Map<String, List<LeagueMatch>> = emptyMap(), programmeLabel: (SportEntry) -> String,
+        nowMs: Long, liveByLeague: Map<String, List<LeagueMatch>> = emptyMap(),
+        /** Chaînes confirmées par match ([HockeyLinks]) : en plus de celles que le guide relie lui-même. */
+        linked: Map<String, List<SportEntry>> = emptyMap(), programmeLabel: (SportEntry) -> String,
     ): List<LiveCardModel> {
         // LNH et UFC se comportent comme « Tout », réduit à cette ligue.
         val focus = leagueKey?.takeIf { it in SportFocus.KEYS }
@@ -121,9 +123,11 @@ object SportHubLogic {
         // « Tout » : le guide mélange toutes les compétitions, donc on rattache les scores des directs de TOUTES les ligues
         // (pas seulement celle chargée pour le classement), chaque match gardant le nom de sa ligue.
         val byEntry = HashMap<String, Pair<LeagueMatch, String>>()
+        val byChannel = HashMap<Long, Pair<LeagueMatch, String>>()
         fun attach(m: LeagueMatch, name: String) {
             if (m.state != MatchState.LIVE) return
-            for (e in LeagueChannels.channelsFor(m, entries)) byEntry.putIfAbsent(entryKey(e), m to name)
+            for (e in channelsOf(m, entries, linked)) byEntry.putIfAbsent(entryKey(e), m to name)
+            for (e in linked[m.id].orEmpty()) byChannel.putIfAbsent(e.channel.id, m to name)
         }
         fun nameOf(m: LeagueMatch) = SportFocus.leagueOf(m)?.let { LeagueCatalog.of(it)?.name } ?: leagueName.orEmpty()
         for (m in liveMatches) attach(m, nameOf(m))
@@ -133,14 +137,15 @@ object SportHubLogic {
         }
         val shown = HashSet<String>()
         val cards = guideLive.filter { focus == null || SportFocus.leagueOf(it) == focus }.mapNotNull { e ->
-            val hit = byEntry[entryKey(e)]
+            // Programme au titre général (« Hockey ») sur une chaîne déjà reliée à un match : même carte.
+            val hit = byEntry[entryKey(e)] ?: byChannel[e.channel.id]?.takeIf { sameGame(it.first, e) }
             val m = hit?.first
             if (m != null && !shown.add(m.id)) return@mapNotNull null // ses chaînes sont déjà sur la première carte
             val league = m?.let(SportFocus::leagueOf) ?: SportFocus.leagueOf(e)
             val lgName = hit?.second?.ifEmpty { null } ?: league?.let { LeagueCatalog.of(it)?.name }
             val line = matchLineOf(e.prog.title)
             val others = alsoOn[SportMatching.entryKey(e)].orEmpty()
-            val same = m?.let { LeagueChannels.channelsFor(it, entries) }.orEmpty()
+            val same = m?.let { channelsOf(it, entries, linked) }.orEmpty()
             val ch = SportMatching.orderChannels((listOf(e) + others + same).distinctBy { it.channel.id })
             // UFC : un événement, pas deux équipes (ni « vs » ni score vides).
             val ufc = league == SportFocus.UFC
@@ -156,20 +161,39 @@ object SportHubLogic {
             .filter { SportFocus.leagueOf(it) != null && it.id !in shown }
             .distinctBy { it.id }
             .map { m ->
-                val ch = LeagueChannels.channelsFor(m, entries)
+                val found = channelsOf(m, entries, linked)
+                val ch = if (linked[m.id].isNullOrEmpty()) found else SportMatching.orderChannels(found)
                 LiveCardModel("m${m.id}", nameOf(m), minuteOf(m), m.home, m.away, m.title, m.homeScore, m.awayScore, m, ch, progressOf(m, ch, null, nowMs))
             }
         return cards + alone
+    }
+
+    /** Chaînes d'un match : celles dont le guide annonce l'affiche, puis les chaînes confirmées par [HockeyLinks]. */
+    fun channelsOf(m: LeagueMatch, entries: List<SportEntry>, linked: Map<String, List<SportEntry>>): List<SportEntry> {
+        val direct = LeagueChannels.channelsFor(m, entries)
+        val more = linked[m.id].orEmpty()
+        return if (more.isEmpty()) direct else (direct + more).distinctBy { it.channel.id }
+    }
+
+    /** Le programme [e] peut-il être la diffusion de [m] ? Il couvre son début et son titre ne nomme aucune autre équipe. */
+    private fun sameGame(m: LeagueMatch, e: SportEntry): Boolean {
+        val start = m.startMs ?: return false
+        if (!HockeySuggestions.covers(start, e.prog.startMs, e.prog.endMs)) return false
+        val ours = listOfNotNull(NhlTeams.find(m.home), NhlTeams.find(m.away))
+        return NhlTeams.mentioned(e.prog.title).all { it in ours }
     }
 
     /**
      * Programmes à venir pour la ligue choisie : ceux du guide qui diffusent un de ses matchs à venir ou en cours, ou dont le
      * titre annonce sa compétition. « Tout » (null) : tous les programmes reconnus, magazines et autres sports compris.
      */
-    fun filterUpcoming(leagueKey: String?, matches: List<LeagueMatch>, entries: List<SportEntry>, days: List<SportDay>): List<SportDay> {
+    fun filterUpcoming(
+        leagueKey: String?, matches: List<LeagueMatch>, entries: List<SportEntry>, days: List<SportDay>,
+        linked: Map<String, List<SportEntry>> = emptyMap(),
+    ): List<SportDay> {
         if (leagueKey == null) return days
         val covered = HashSet<String>()
-        for (m in matches) if (m.state != MatchState.POST) for (e in LeagueChannels.channelsFor(m, entries)) covered.add(entryKey(e))
+        for (m in matches) if (m.state != MatchState.POST) for (e in channelsOf(m, entries, linked)) covered.add(entryKey(e))
         val comp = COMPETITION[leagueKey]
         return days.map { d ->
             SportDay(d.dayStartMs, d.entries.filter { e ->
@@ -179,6 +203,17 @@ object SportHubLogic {
         }.filter { it.entries.isNotEmpty() }
     }
 
+    /** Matchs terminés de la LNH et de l'UFC, d'hier et d'aujourd'hui, les plus récents d'abord. */
+    fun results(leagueKey: String?, matches: List<LeagueMatch>, nowMs: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): List<LeagueMatch> {
+        // Minuit local d'hier (12 h avant minuit d'aujourd'hui tombe toujours la veille, heure d'été comprise).
+        val from = SportLogic.dayStart(SportLogic.dayStart(nowMs, zone) - 12 * 3_600_000L, zone)
+        return matches.filter { m ->
+            val league = SportFocus.leagueOf(m)
+            val start = m.startMs
+            m.state == MatchState.POST && league != null && (leagueKey == null || league == leagueKey) && start != null && start in from..nowMs
+        }.distinctBy { it.id }.sortedByDescending { it.startMs }
+    }
+
     /**
      * Matchs à venir de la ligue choisie qu'aucun programme retenu dans [shown] ne diffuse : le calendrier de la ligue
      * fait foi, un match absent du guide apparaît quand même (sans chaîne confirmée). Seulement ceux qui commencent
@@ -186,6 +221,7 @@ object SportHubLogic {
      */
     fun unlistedMatches(
         leagueKey: String?, matches: List<LeagueMatch>, entries: List<SportEntry>, shown: List<SportDay>, nowMs: Long, untilMs: Long,
+        linked: Map<String, List<SportEntry>> = emptyMap(),
     ): List<LeagueMatch> {
         val shownKeys = HashSet<String>()
         for (d in shown) for (e in d.entries) shownKeys.add(entryKey(e))
@@ -193,7 +229,7 @@ object SportHubLogic {
             // « Tout » (null) : les matchs des deux ligues affichées. Un gala UFC, plus rare, est annoncé des semaines d'avance.
             .filter { it.state == MatchState.PRE && (leagueKey != null || SportFocus.leagueOf(it) != null) }
             .filter { val t = it.startMs; t != null && (t < untilMs || SportFocus.leagueOf(it) == SportFocus.UFC) && t > nowMs - UNSTARTED_GRACE_MS }
-            .filter { m -> LeagueChannels.channelsFor(m, entries).none { entryKey(it) in shownKeys } }
+            .filter { m -> channelsOf(m, entries, linked).none { entryKey(it) in shownKeys } }
             .distinctBy { it.id }
             .sortedBy { it.startMs }
             .toList()

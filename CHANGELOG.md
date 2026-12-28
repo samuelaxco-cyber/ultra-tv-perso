@@ -4,6 +4,27 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.88] — 2026-12-27 (Android) — Tri par date de sortie, chaînes des matchs en direct, résultats et fiches d'équipe
+
+- Films et séries, tri « Date de sortie » : classement au jour près, le plus récent d'abord (avant : l'année seulement). Un titre dont seule l'année est connue passe après les titres datés de la même année.
+- « Ajouts récents » : dates d'ajout en millisecondes ou en texte bien comprises.
+- Sport, en direct : les chaînes trouvées d'après les deux équipes (nom de la chaîne, titre, description) sont maintenant indiquées directement sur les cartes et les matchs d'aujourd'hui, une seule carte par match.
+- Sport, nouvelle liste « Résultats » : matchs terminés d'hier et d'aujourd'hui ; OK ouvre les buts et les statistiques de la partie.
+- Nouvelle fiche d'équipe NHL (depuis le classement, un match ou « Mon équipe ») : bilan, domicile et étranger, buts, tirs, avantage et désavantage numériques, mises au jeu, arrêts, derniers résultats et prochains matchs.
+- Feuille d'un match sur la télé : OK à l'ouverture lance directement la première chaîne.
+- Corrigé : écran figé quelques secondes sur le Fire TV pendant la préparation de la rubrique Sport (1.5.87).
+- Premier démarrage plus long que d'habitude, une seule fois (mise à jour de la base).
+
+### In English
+- Movies and series, "Release date" sort: ordered to the day, newest first (previously by year only). Titles with only a known year come after dated titles of the same year.
+- "Recently added": millisecond and text dates are now understood.
+- Live sports: channels found from both teams (channel name, title, description) now appear directly on the cards and on today's games, with one card per game.
+- New "Results" list in Sports: games finished yesterday and today; OK opens the goals and game statistics.
+- New NHL team page (from the standings, a game or "My team"): record, home and away, goals, shots, power play and penalty kill, faceoffs, saves, latest results and next games.
+- Game page on TV: OK right after opening now plays the first channel.
+- Fixed: screen frozen for a few seconds on Fire TV while the Sports section was being prepared (1.5.87).
+- First start takes longer than usual, once (database update).
+
 ## [1.5.87] — 2026-12-27 (Android) — Sport : NHL et UFC seulement, statistiques de hockey corrigées
 
 - Onglet Sport, rangée « Sport en direct » de l'accueil et chaîne sport de Google TV : NHL et UFC seulement. Le bouton « Mes ligues » disparaît.

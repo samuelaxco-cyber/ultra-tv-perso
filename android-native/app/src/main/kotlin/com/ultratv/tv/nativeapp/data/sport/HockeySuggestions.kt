@@ -1,6 +1,7 @@
 package com.ultratv.tv.nativeapp.data.sport
 
 import com.ultratv.tv.nativeapp.data.db.ChannelEntity
+import com.ultratv.tv.nativeapp.data.db.EpgEntity
 import java.util.GregorianCalendar
 import java.util.TimeZone
 
@@ -14,6 +15,42 @@ data class HockeyChannels(
     /** Origine de chaque chaîne retenue (journal de diagnostic). */
     val origins: Map<Long, HockeyOrigin> = emptyMap(),
 )
+
+/** Relie les matchs de la LNH du jour à leurs chaînes CONFIRMÉES (cartes « En direct » et « À venir »). Fonctions pures. */
+object HockeyLinks {
+    private const val GRACE_MS = 3 * 3_600_000L
+    private const val DAY = 86_400_000L
+    private const val PROGRAMME = 3 * 3_600_000L
+    private const val MAX_MATCHES = 20
+
+    /** Matchs à relier : en direct, ou prévus d'ici la fin de la journée (et un retard de 3 h au plus). */
+    fun wanted(matches: List<LeagueMatch>, nowMs: Long, zone: TimeZone = TimeZone.getDefault()): List<LeagueMatch> {
+        val tomorrow = SportLogic.dayStart(nowMs, zone) + DAY
+        return matches.filter { m ->
+            val start = m.startMs
+            start != null && SportFocus.leagueOf(m) == SportFocus.NHL &&
+                (m.state == MatchState.LIVE || (m.state == MatchState.PRE && start > nowMs - GRACE_MS && start < tomorrow)) &&
+                NhlTeams.find(m.home) != null && NhlTeams.find(m.away) != null
+        }.distinctBy { it.id }.sortedWith(compareBy<LeagueMatch> { if (it.state == MatchState.LIVE) 0 else 1 }.thenBy { it.startMs }).take(MAX_MATCHES)
+    }
+
+    /**
+     * Une entrée par chaîne confirmée : le programme du guide qui nomme les deux équipes, sinon (chaîne reconnue par son
+     * nom) une entrée faite d'après le match. Les chaînes « possibles » ne sont jamais reprises.
+     */
+    fun entriesFor(m: LeagueMatch, r: HockeyChannels, entries: List<SportEntry>): List<SportEntry> {
+        if (r.confirmed.isEmpty()) return emptyList()
+        val start = m.startMs ?: return emptyList()
+        val ours = listOfNotNull(NhlTeams.find(m.home), NhlTeams.find(m.away)).map(NhlTeams::keysOf)
+        val byChannel = entries.filter { HockeySuggestions.covers(start, it.prog.startMs, it.prog.endMs) }.groupBy { it.channel.id }
+        return r.confirmed.map { c ->
+            byChannel[c.id].orEmpty().firstOrNull { e ->
+                val text = NhlTeams.norm("${e.prog.title} . ${e.prog.description.orEmpty()}")
+                ours.all { k -> k.nickIn(text) || k.cityIn(text) }
+            } ?: SportEntry(c, EpgEntity(channelId = c.id, title = m.title, description = null, startMs = start, endMs = start + PROGRAMME), true, true)
+        }
+    }
+}
 
 /**
  * Chaînes d'un match de la LNH, d'après les DEUX équipes lues dans le nom des chaînes et dans le titre et la description

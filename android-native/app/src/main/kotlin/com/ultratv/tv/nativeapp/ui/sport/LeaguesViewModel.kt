@@ -17,6 +17,9 @@ import com.ultratv.tv.nativeapp.data.sport.LiveCardModel
 import com.ultratv.tv.nativeapp.data.sport.SportEntry
 import com.ultratv.tv.nativeapp.data.sport.SportHubLogic
 import com.ultratv.tv.nativeapp.data.sport.StandingRow
+import com.ultratv.tv.nativeapp.data.sport.MyTeamLogic
+import com.ultratv.tv.nativeapp.data.sport.TeamGames
+import com.ultratv.tv.nativeapp.data.sport.TeamSheet
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -50,6 +53,19 @@ data class SheetState(
     val channels: List<SportEntry> = emptyList(),
     /** Programme du guide quand aucun match de la source de scores n'est relié (feuille « programme »). */
     val programme: SportEntry? = null,
+)
+
+/** Fiche d'une équipe de la LNH ouverte : classement, fiche et statistiques, derniers et prochains matchs. */
+@Immutable
+data class TeamState(
+    val name: String,
+    val badge: String? = null,
+    /** Ligne du classement (rang, conférence, bilan) ; null si le classement est indisponible. */
+    val row: StandingRow? = null,
+    val sheet: TeamSheet? = null,
+    val loadingSheet: Boolean = true,
+    val games: TeamGames? = null,
+    val loadingGames: Boolean = true,
 )
 
 @Immutable
@@ -177,7 +193,58 @@ class LeaguesViewModel @Inject constructor(
         else _sheet.value = SheetState(SportHubLogic.guideMatch(c), loading = false, league = c.league.ifEmpty { null }, channels = c.channels, programme = c.channels.firstOrNull())
     }
 
+    private val _team = MutableStateFlow<TeamState?>(null)
+    val team: StateFlow<TeamState?> = _team
+    private var teamJob: kotlinx.coroutines.Job? = null
+
+    /** Fiche d'une équipe de la LNH : rien n'est lu avant l'ouverture. */
+    fun openTeam(name: String, teamId: String? = null, badge: String? = null) {
+        // Fiche déjà ouverte sous la feuille de match : on referme la feuille pour la retrouver.
+        if (_team.value?.name == name && _sheet.value != null) { closeMatch(); return }
+        _team.value = TeamState(name, badge)
+        fun change(f: (TeamState) -> TeamState) = _team.update { cur -> if (cur?.name == name) f(cur) else cur }
+        teamJob?.cancel()
+        teamJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val rows = (repo.table(SportFocus.NHL) as? LeagueResult.Ok)?.value.orEmpty()
+            val row = rows.firstOrNull { teamId != null && it.teamId == teamId } ?: rows.firstOrNull { MyTeamLogic.isTeam(name, it.team) }
+            val id = teamId ?: row?.teamId
+            change { it.copy(row = row, badge = badge ?: row?.badge) }
+            suspend fun loadSheet(id: String) {
+                val r = repo.nhlTeam(id)
+                change { it.copy(sheet = (r as? LeagueResult.Ok)?.value, loadingSheet = false) }
+            }
+            if (id != null) loadSheet(id)
+            val games = (repo.nhlTeamGames(name, id) as? LeagueResult.Ok)?.value
+            change { it.copy(games = games, loadingGames = false) }
+            if (id == null) {
+                // Classement sans identifiant : il est porté par les matchs.
+                val found = (games?.recent.orEmpty() + games?.next.orEmpty()).firstNotNullOfOrNull { m ->
+                    if (m.home != null && MyTeamLogic.isTeam(name, m.home)) m.homeId else m.awayId
+                }
+                if (found != null) loadSheet(found) else change { it.copy(loadingSheet = false) }
+            }
+        }
+    }
+
+    /** Feuille de match ouverte AVANT qu'on en ouvre une autre depuis la fiche : elle revient à la fermeture de la fiche. */
+    private var under: SheetState? = null
+
+    fun closeTeam() {
+        teamJob?.cancel(); _team.value = null
+        under?.let { _sheet.value = it }
+        under = null
+    }
+
+    /** Tout refermer (lecture d'une chaîne). */
+    fun closeAll() { under = null; closeMatch(); closeTeam() }
+
     fun openMatch(m: LeagueMatch, league: String? = null, channels: List<SportEntry> = emptyList()) {
+        if (_team.value != null) {
+            val current = _sheet.value
+            // Ce match est déjà ouvert sous la fiche : on referme la fiche.
+            if (current?.match?.id == m.id) { under = null; teamJob?.cancel(); _team.value = null; return }
+            if (current != null && under == null) under = current
+        }
         _sheet.value = SheetState(m, league = league, channels = channels)
         viewModelScope.launch {
             val r = repo.sheet(m.id, finished = m.state == MatchState.POST)

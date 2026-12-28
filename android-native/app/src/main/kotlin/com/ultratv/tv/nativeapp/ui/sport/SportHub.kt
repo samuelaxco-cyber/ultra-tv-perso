@@ -31,6 +31,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -45,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ultratv.tv.nativeapp.data.db.ChannelEntity
+import com.ultratv.tv.nativeapp.data.sport.HockeyClock
+import com.ultratv.tv.nativeapp.data.sport.MatchState
 import com.ultratv.tv.nativeapp.data.sport.FormLogic
 import com.ultratv.tv.nativeapp.data.sport.LeagueCatalog
 import com.ultratv.tv.nativeapp.data.sport.LeagueMatch
@@ -70,6 +73,8 @@ import com.ultratv.tv.nativeapp.i18n.sportEmptyUpcoming
 import com.ultratv.tv.nativeapp.i18n.sportFullTable
 import com.ultratv.tv.nativeapp.i18n.sportTableEmpty
 import com.ultratv.tv.nativeapp.i18n.sportLgLive
+import com.ultratv.tv.nativeapp.i18n.sportLgResults
+import com.ultratv.tv.nativeapp.i18n.sportSpoilerHidden
 import com.ultratv.tv.nativeapp.i18n.sportLgNotPaired
 import com.ultratv.tv.nativeapp.i18n.sportLgStale
 import com.ultratv.tv.nativeapp.i18n.sportLgTable
@@ -130,6 +135,12 @@ internal data class HubState(
     /** Équipe préférée du profil (pastille « Mon équipe ») et ouverture du sélecteur. */
     val myTeam: com.ultratv.tv.nativeapp.data.sport.FavoriteTeam? = null,
     val onMyTeam: (() -> Unit)? = null,
+    /** Chaînes confirmées des matchs de la LNH (par identifiant de match). */
+    val linked: Map<String, List<SportEntry>> = emptyMap(),
+    /** OK sur une équipe du classement de la LNH. */
+    val onOpenTeam: ((StandingRow) -> Unit)? = null,
+    /** « Résultats » affiché à la place de « À venir » à l'ouverture. */
+    val resultsOpen: Boolean = false,
 )
 
 // ───────────────────────── éléments communs ─────────────────────────
@@ -353,7 +364,8 @@ private fun HubUpcomingRow(
 private fun HubMatchRow(u: UpcomingItem, m: LeagueMatch, D: DesignStrings, locale: Locale, nowMs: Long, hub: HubState, stacked: Boolean) {
     val league = remember(m.id) { SportFocus.leagueOf(m)?.let { LeagueCatalog.of(it)?.name } }
     val title = if (m.home != null && m.away != null) "${m.home} – ${m.away}" else m.title
-    val sub = listOfNotNull(league, D.sportMatchNoChannel.takeIf { (m.startMs ?: 0L) - nowMs < 3 * 86_400_000L }).joinToString(" · ")
+    val channels = hub.linked[m.id].orEmpty()
+    val sub = listOfNotNull(league, D.sportMatchNoChannel.takeIf { channels.isEmpty() && (m.startMs ?: 0L) - nowMs < 3 * 86_400_000L }).joinToString(" · ")
     val timeBlock: @Composable () -> Unit = {
         Column {
             Text(EpgClock.hm(m.startMs ?: u.dayStartMs), color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.spx, maxLines = 1, softWrap = false)
@@ -373,6 +385,7 @@ private fun HubMatchRow(u: UpcomingItem, m: LeagueMatch, D: DesignStrings, local
                 Box(Modifier.width(128.design)) { timeBlock() }
                 titleBlock(Modifier.weight(1f))
             }
+            if (channels.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.design)) { ChanChips(channels, max = 2, fontSp = 16) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.design)) { SportPill(D.sportMatchWatch, open) }
         }
     } else {
@@ -382,7 +395,50 @@ private fun HubMatchRow(u: UpcomingItem, m: LeagueMatch, D: DesignStrings, local
         ) {
             Box(Modifier.width(144.design)) { timeBlock() }
             titleBlock(Modifier.weight(1f))
+            if (channels.isNotEmpty()) Row(Modifier.widthIn(max = 300.design), horizontalArrangement = Arrangement.spacedBy(8.design)) { ChanChips(channels, max = 2, fontSp = 17) }
             SportPill(D.sportMatchWatch, open)
+        }
+    }
+}
+
+// ───────────────────────── résultats (aujourd'hui et hier) ─────────────────────────
+
+/** En-tête de « À venir » : avec des matchs terminés, deux pastilles « À venir » / « Résultats ». */
+@Composable
+private fun UpcomingHead(D: DesignStrings, hub: HubState, results: Int, showResults: Boolean, onShow: (Boolean) -> Unit) {
+    val sub = if (hub.all || hub.lg.selected == SportFocus.UFC) null else D.sportUpcomingSub
+    if (results == 0) SectionHead(D.sportUpcomingShort, sub)
+    else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.design)) {
+        SportPill(D.sportUpcomingShort, { onShow(false) }, active = !showResults)
+        SportPill("${D.sportLgResults} ($results)", { onShow(true) }, active = showResults)
+    }
+}
+
+/** Ligne d'un match terminé : jour, équipes et score final (masqué en mode sans spoiler) ; OK ouvre sa feuille. */
+@Composable
+private fun HubResultRow(m: LeagueMatch, D: DesignStrings, locale: Locale, nowMs: Long, hub: HubState, stacked: Boolean) {
+    val show = SpoilerLogic.showScore(hub.lg.noSpoiler, m.id, hub.lg.revealed)
+    val league = remember(m.id) { SportFocus.leagueOf(m)?.let { LeagueCatalog.of(it)?.name } }
+    val start = m.startMs ?: nowMs
+    val day = shortDay(D, SportLogic.dayStart(start), nowMs, locale)
+    val title = if (m.home != null && m.away != null) "${m.home} – ${m.away}" else m.title
+    val score = if (show && m.hasScore) "${m.homeScore} – ${m.awayScore}" else null
+    // « Final / prol. » dirait le résultat : masqué avec le score.
+    val after = m.progress?.takeIf { show && it.startsWith(HockeyClock.PREFIX) }?.let { D.sportClock(it) }
+    val sub = listOfNotNull(league, after, D.sportSpoilerHidden.takeIf { !show && m.hasScore }).joinToString(" · ")
+    FocusSurface(onClick = { hub.onOpenMatch(m) }, shape = RoundedCornerShape(20.design), bg = Ux.Card, focusedBg = Ux.Cta, focusedScale = 1f, ringWidth = 5.design, modifier = Modifier.fillMaxWidth()) { f ->
+        val c1 = if (f) Ux.TextOnLight else Ux.Text
+        val c2 = if (f) Ux.OnFocus2 else Ux.Text2
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = if (stacked) 22.design else 26.design, vertical = 18.design),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (stacked) 18.design else 24.design),
+        ) {
+            Text(day, color = c2, fontFamily = Manrope, fontSize = 19.spx, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(if (stacked) 128.design else 144.design))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = c1, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 25.spx, maxLines = if (stacked) 3 else 2, overflow = TextOverflow.Ellipsis)
+                if (sub.isNotEmpty()) Text(sub, color = c2, fontFamily = Manrope, fontSize = 18.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (score != null) Text(score, color = c1, fontFamily = Sora, fontWeight = FontWeight.ExtraBold, fontSize = 34.spx, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -401,6 +457,7 @@ private fun MiniTable(D: DesignStrings, hub: HubState, modifier: Modifier = Modi
     val lg = hub.lg
     val key = lg.selected
     val league = key?.let { LeagueCatalog.of(it) }
+    val team = hub.onOpenTeam?.takeIf { key == SportFocus.NHL }
     Column(modifier.clip(RoundedCornerShape(28.design)).background(Ux.Card).padding(28.design), verticalArrangement = Arrangement.spacedBy(18.design)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
             Text(D.sportLgTable, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.spx, maxLines = 1, softWrap = false)
@@ -430,9 +487,9 @@ private fun MiniTable(D: DesignStrings, hub: HubState, modifier: Modifier = Modi
                     // LNH : les premiers de chaque conférence (les 8 premières lignes ne montraient que l'Est).
                     for ((group, teams) in rows.groupBy { it.group }) {
                         Text(D.sportConference(group.orEmpty()), color = Ux.Accent, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.design, top = 10.design))
-                        for (r in teams.take(MINI_ROWS / 2)) MiniRow(r, Zone.NONE)
+                        for (r in teams.take(MINI_ROWS / 2)) MiniRow(r, Zone.NONE, team)
                     }
-                } else for (r in rows.take(MINI_ROWS)) MiniRow(r, StandingZones.of(key, r.rank, rows.size, grouped))
+                } else for (r in rows.take(MINI_ROWS)) MiniRow(r, StandingZones.of(key, r.rank, rows.size, grouped), team)
             }
         }
         Spacer(Modifier.weight(1f, fill = false))
@@ -451,21 +508,31 @@ internal fun Head(text: String, modifier: Modifier, align: TextAlign = TextAlign
     Text(text, color = Ux.Muted, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 16.spx, maxLines = 1, textAlign = align, modifier = modifier)
 
 @Composable
-private fun MiniRow(r: StandingRow, zone: Zone) {
+private fun MiniRow(r: StandingRow, zone: Zone, onOpen: ((StandingRow) -> Unit)? = null) {
+    if (onOpen == null) MiniRowContent(r, zone, false)
+    else FocusSurface(onClick = { onOpen(r) }, shape = RoundedCornerShape(12.design), bg = Color.Transparent, focusedBg = Ux.Cta, focusedScale = 1f, ringWidth = 0.dp, modifier = Modifier.fillMaxWidth()) { f ->
+        MiniRowContent(r, zone, f)
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Ux.Line.copy(alpha = 0.5f)))
+}
+
+@Composable
+private fun MiniRowContent(r: StandingRow, zone: Zone, focused: Boolean) {
+    val c1 = if (focused) Ux.TextOnLight else Ux.Text
+    val c2 = if (focused) Ux.OnFocus2 else Ux.Text2
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
         ZoneBar(zone, Modifier.fillMaxHeight())
         Row(Modifier.weight(1f).padding(start = 2.design, end = 6.design, top = 10.design, bottom = 10.design), verticalAlignment = Alignment.CenterVertically) {
-            Text(r.rank?.toString().orEmpty(), color = Ux.Text2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 21.spx, maxLines = 1, modifier = Modifier.width(36.design))
+            Text(r.rank?.toString().orEmpty(), color = c2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 21.spx, maxLines = 1, modifier = Modifier.width(36.design))
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.design)) {
                 TeamCrest(r.team, r.badge, 34.design)
-                Text(r.team, color = Ux.Text, fontFamily = Manrope, fontSize = 21.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(r.team, color = c1, fontFamily = Manrope, fontSize = 21.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(r.played?.toString().orEmpty(), color = Ux.Text2, fontFamily = Manrope, fontSize = 21.spx, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(54.design))
-            Text(gdText(r.goalDiff), color = Ux.Text2, fontFamily = Manrope, fontSize = 21.spx, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(54.design))
-            Text(r.points?.toString().orEmpty(), color = Ux.Text, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 21.spx, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(64.design))
+            Text(r.played?.toString().orEmpty(), color = c2, fontFamily = Manrope, fontSize = 21.spx, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(54.design))
+            Text(gdText(r.goalDiff), color = c2, fontFamily = Manrope, fontSize = 21.spx, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(54.design))
+            Text(r.points?.toString().orEmpty(), color = c1, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 21.spx, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(64.design))
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Ux.Line.copy(alpha = 0.5f)))
 }
 
 /** Hauteur commune des cartes « En direct » : match (deux équipes) + progression + « Aussi sur » + chaînes. */
@@ -477,7 +544,7 @@ internal fun gdText(v: Int?): String = when { v == null -> ""; v > 0 -> "+$v"; v
 
 /** Données dérivées de l'accueil (calculées une fois par minute / changement de données, pas à chaque image). */
 @Immutable
-private data class HubLists(val live: List<LiveCardModel>, val upcoming: List<UpcomingItem>)
+private data class HubLists(val live: List<LiveCardModel>, val upcoming: List<UpcomingItem>, val results: List<LeagueMatch>)
 
 @Composable
 private fun rememberHubLists(st: SportState, D: DesignStrings, hub: HubState, clock: State<Long>): HubLists {
@@ -488,18 +555,20 @@ private fun rememberHubLists(st: SportState, D: DesignStrings, hub: HubState, cl
     val matches = if (hub.all) hub.lg.allMatches else if (hub.lg.status == LeagueStatus.OK) hub.lg.matches else emptyList()
     val programme = D.sportProgramme
     val liveAll = hub.lg.liveAll
-    return remember(st, hub.lg.selected, hub.all, matches, liveAll, minute, programme) {
+    val linked = hub.linked
+    return remember(st, hub.lg.selected, hub.all, matches, liveAll, minute, programme, linked, hub.lg.allMatches) {
         val now = System.currentTimeMillis()
-        val cards = SportHubLogic.liveCards(leagueKey, league?.name, league?.kind, matches, st.live, st.entries.ifEmpty { st.live + st.upcoming.flatMap { it.entries } }, st.alsoOn, now, liveAll) { e ->
+        val cards = SportHubLogic.liveCards(leagueKey, league?.name, league?.kind, matches, st.live, st.entries.ifEmpty { st.live + st.upcoming.flatMap { it.entries } }, st.alsoOn, now, liveAll, linked) { e ->
             kindOf(e)?.let { kindLabel(D, it) } ?: programme
         }
-        val days = SportHubLogic.filterUpcoming(leagueKey, matches, st.entries, st.upcoming)
+        val days = SportHubLogic.filterUpcoming(leagueKey, matches, st.entries, st.upcoming, linked)
         // Fin de « aujourd'hui et demain » (minuit après-demain, heure locale).
         val until = SportLogic.dayStart(SportLogic.dayStart(now) + 50 * 3_600_000L)
-        val extra = SportHubLogic.unlistedMatches(leagueKey, matches, st.entries, days, now, until)
+        val extra = SportHubLogic.unlistedMatches(leagueKey, matches, st.entries, days, now, until, linked)
             .map { m -> UpcomingItem(SportLogic.dayStart(m.startMs ?: now), null, m) }
         val rows = days.flatMap { d -> d.entries.map { UpcomingItem(d.dayStartMs, it) } }
-        HubLists(cards, if (extra.isEmpty()) rows else (rows + extra).sortedBy { it.startMs })
+        val results = SportHubLogic.results(leagueKey, hub.lg.allMatches, now)
+        HubLists(cards, if (extra.isEmpty()) rows else (rows + extra).sortedBy { it.startMs }, results)
     }
 }
 
@@ -518,6 +587,8 @@ internal fun SportTvContent(
     val locale = remember(D.lang) { com.ultratv.tv.nativeapp.i18n.DisplayFormats.sportLocale(D.lang) }
     val lists = rememberHubLists(st, D, hub, clock)
     val showSections = !st.loading && st.hasSource
+    var resultsChosen by rememberSaveable { mutableStateOf(hub.resultsOpen) }
+    val showResults = resultsChosen && lists.results.isNotEmpty()
     val open: (LiveCardModel) -> Unit = { m ->
         val card = hub.onOpenCard
         when {
@@ -556,8 +627,11 @@ internal fun SportTvContent(
                         }
                         // ── À venir ──
                         Spacer(Modifier.height(0.design))
-                        SectionHead(D.sportUpcomingShort, if (hub.all || hub.lg.selected == SportFocus.UFC) null else D.sportUpcomingSub)
+                        UpcomingHead(D, hub, lists.results.size, showResults) { resultsChosen = it }
                         when {
+                            showResults -> LazyColumn(Modifier.weight(1f, fill = false).focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(12.design), contentPadding = PaddingValues(bottom = 24.design)) {
+                                uniqueItems(lists.results, key = { it.id }, contentType = { "result" }) { m -> HubResultRow(m, D, locale, clock.value, hub, stacked = false) }
+                            }
                             !st.hasGuide -> StateCard(D.sportNoGuideTitle, D.sportNoGuideBody, SportIcons.Trophy, D.sportOpenSync, onGoSettings, Modifier.fillMaxWidth())
                             lists.upcoming.isEmpty() -> Text(D.sportEmptyUpcoming, color = Ux.Text2, fontFamily = Manrope, fontSize = 24.spx)
                             else -> LazyColumn(Modifier.weight(1f, fill = false).focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(12.design), contentPadding = PaddingValues(bottom = 24.design)) {
@@ -592,6 +666,8 @@ internal fun SportTouchContent(
     val locale = remember(D.lang) { com.ultratv.tv.nativeapp.i18n.DisplayFormats.sportLocale(D.lang) }
     val lists = rememberHubLists(st, D, hub, clock)
     val showSections = !st.loading && st.hasSource
+    var resultsChosen by rememberSaveable { mutableStateOf(hub.resultsOpen) }
+    val showResults = resultsChosen && lists.results.isNotEmpty()
     val open: (LiveCardModel) -> Unit = { m ->
         val card = hub.onOpenCard
         when {
@@ -625,8 +701,9 @@ internal fun SportTouchContent(
                 item(key = "live-h") { SectionHead(D.sportLgLive, if (lists.live.isNotEmpty()) D.sportLiveCount(lists.live.size) else null, dot = true) }
                 if (lists.live.isEmpty()) item(key = "live-empty") { Text(D.sportEmptyLive, color = Ux.Text2, fontFamily = Manrope, fontSize = 26.spx) }
                 else uniqueItems(lists.live, key = { it.key }, contentType = { "live" }) { m -> HubLiveCard(m, D, hub.lg.noSpoiler, hub.lg.revealed, Modifier.fillMaxWidth()) { open(m) } }
-                item(key = "up-h") { SectionHead(D.sportUpcomingShort, if (hub.all || hub.lg.selected == SportFocus.UFC) null else D.sportUpcomingSub) }
+                item(key = "up-h") { UpcomingHead(D, hub, lists.results.size, showResults) { resultsChosen = it } }
                 when {
+                    showResults -> uniqueItems(lists.results, key = { "r-${it.id}" }, contentType = { "result" }) { m -> HubResultRow(m, D, locale, clock.value, hub, stacked = true) }
                     !st.hasGuide -> item(key = "noguide") { StateCard(D.sportNoGuideTitle, D.sportNoGuideBody, SportIcons.Trophy, D.sportOpenSync, onGoSettings, Modifier.fillMaxWidth()) }
                     lists.upcoming.isEmpty() -> item(key = "up-empty") { Text(D.sportEmptyUpcoming, color = Ux.Text2, fontFamily = Manrope, fontSize = 26.spx) }
                     else -> { val upKeys = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(lists.upcoming) { it.key }; items(lists.upcoming.size, key = { upKeys[it] }, contentType = { if (lists.upcoming[it].entry != null) "upcoming" else "upcoming-match" }) { ui -> val u = lists.upcoming[ui]

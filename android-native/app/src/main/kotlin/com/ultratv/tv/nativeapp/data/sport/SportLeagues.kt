@@ -88,6 +88,8 @@ data class LeagueMatch(
     val id: String, val startMs: Long?, val name: String?,
     val home: String?, val away: String?, val homeBadge: String?, val awayBadge: String?,
     val homeScore: Int?, val awayScore: Int?, val state: MatchState, val progress: String?, val round: Int?,
+    /** Identifiants ESPN des équipes (fiche d'équipe), absents du Worker. */
+    val homeId: String? = null, val awayId: String? = null,
 ) {
     /** Libellé « A – B », ou le nom de l'épreuve (F1) quand il n'y a pas d'équipes. */
     val title: String get() = if (home != null && away != null) "$home – $away" else (name ?: home ?: away ?: "")
@@ -97,6 +99,8 @@ data class LeagueMatch(
 data class StandingRow(
     val rank: Int?, val team: String, val badge: String?, val group: String?, val played: Int?,
     val win: Int?, val draw: Int?, val loss: Int?, val goalDiff: Int?, val points: Int?, val form: String?,
+    /** Identifiant ESPN de l'équipe (fiche d'équipe), absent du Worker. */
+    val teamId: String? = null,
 )
 
 /** [period] : code de [HockeyClock] ; [clock] : temps écoulé dans la période (hockey). [minute] : football. */

@@ -188,6 +188,24 @@ class SportHubRenderTest {
         assertTrue(shown("Revirements"))
     }
 
+    /** Les boutons « Fiche » ne prennent pas le focus d'ouverture : OK lance la première chaîne ; BAS les atteint. */
+    @Test fun feuilleDeMatch_boutonsEquipes_okLanceLaChaine_basOuvreLaFiche() {
+        val played = mutableListOf<ChannelEntity>(); val teams = mutableListOf<Boolean>()
+        capture("sport-hub-match-equipes.png") {
+            MatchSheetScreen(LocalDs.current, game, sheet, false, noSpoiler = false, revealed = false, channels = all.take(1), onReveal = {}, onPlay = { played += it }, onClose = {}, league = "NHL", onTeam = { teams += it })
+        }
+        assertTrue(shown("Fiche : Montreal Canadiens"))
+        rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        assertEquals(listOf(all[0].channel), played)
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        assertEquals(1, teams.size)
+    }
+
     @Test fun feuilleDeMatch_sansSpoiler_boutonAfficherLeScore() {
         capture("sport-hub-match-nospoiler.png") {
             MatchSheetScreen(LocalDs.current, game, sheet, false, noSpoiler = true, revealed = false, channels = all.take(3), onReveal = {}, onPlay = {}, onClose = {}, league = "NHL")
@@ -262,5 +280,54 @@ class SportHubRenderTest {
         capture("sport-mon-equipe-selecteur-alerte.png") {
             MyTeamPicker(LocalDs.current, com.ultratv.tv.nativeapp.data.sport.LeagueCatalog.shown.filter { it.key != "ufc" }, team, "nhl" to teams, {}, {}, {}, alertOn = false, onAlert = {})
         }
+    }
+
+    // ───────────── résultats et fiche d'équipe ─────────────
+
+    private val finished = LeagueMatch("es-nhl-20", now - min(5 * 60), null, "Montreal Canadiens", "Toronto Maple Leafs", null, null, 4, 3, MatchState.POST, "hk|end|so", null)
+    private val beaten = LeagueMatch("es-nhl-21", now - min(26 * 60), null, "Ottawa Senators", "Boston Bruins", null, null, 1, 5, MatchState.POST, null, null)
+
+    private fun withResults(noSpoiler: Boolean) = HubState(lg = lgState(noSpoiler).copy(allMatches = listOf(game, card, lonely, later, finished, beaten)), all = true, resultsOpen = true)
+
+    @Test fun accueil_tv_resultats() {
+        capture("sport-hub-tv-results.png") { home(withResults(false), false) }
+        assertTrue(shown("Résultats (2)"))
+        assertTrue(shown("4 – 3"))
+    }
+
+    @Test fun accueil_tv_resultats_sansSpoiler() {
+        capture("sport-hub-tv-results-nospoiler.png") { home(withResults(true), false) }
+        assertTrue(!shown("4 – 3"))
+    }
+
+    private fun teamState() = TeamState(
+        "Montreal Canadiens", row = StandingRow(2, "Montreal Canadiens", null, "Eastern Conference", 40, 20, 8, 12, -2, 48, null, "10"),
+        sheet = com.ultratv.tv.nativeapp.data.sport.TeamSheet(
+            20, 12, 8, 48, 40, com.ultratv.tv.nativeapp.data.sport.SplitRecord(9, 8, 4), com.ultratv.tv.nativeapp.data.sport.SplitRecord(11, 4, 4), 2, 5,
+            2.925, 2.975, 27.0, 27.4, 16.4, 78.4, 53.2, 89.6,
+        ),
+        loadingSheet = false, games = com.ultratv.tv.nativeapp.data.sport.TeamGames(listOf(finished, beaten), listOf(later)), loadingGames = false,
+    )
+
+    @Composable private fun team(noSpoiler: Boolean) =
+        TeamSheetScreen(LocalDs.current, teamState(), noSpoiler, false, emptySet(), {}, {}, {}, nowMs = now)
+
+    @Test fun ficheDEquipe_tv() {
+        capture("sport-equipe-tv.png") { team(false) }
+        assertTrue(shown("Montreal Canadiens"))
+        assertTrue(shown("9-8-4"))
+        assertTrue(shown("4 – 3"))
+    }
+
+    @Test fun ficheDEquipe_telephone() {
+        capture("sport-equipe-phone.png", touch = true) { team(false) }
+        assertTrue(shown("9-8-4"))
+    }
+
+    @Test fun ficheDEquipe_sansSpoiler() {
+        capture("sport-equipe-tv-nospoiler.png") { team(true) }
+        assertTrue(!shown("9-8-4"))
+        assertTrue(!shown("4 – 3"))
+        assertTrue(!shown("Rang", substring = true))
     }
 }

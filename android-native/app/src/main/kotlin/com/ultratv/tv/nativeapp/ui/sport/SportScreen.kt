@@ -98,6 +98,7 @@ import com.ultratv.tv.nativeapp.i18n.sportRemind
 import com.ultratv.tv.nativeapp.i18n.sportToday
 import com.ultratv.tv.nativeapp.i18n.sportTomorrow
 import com.ultratv.tv.nativeapp.i18n.sportUpcoming
+import com.ultratv.tv.nativeapp.i18n.yesterday
 import com.ultratv.tv.nativeapp.ui.common.EpgClock
 import com.ultratv.tv.nativeapp.ui.common.EpgProgressBar
 import com.ultratv.tv.nativeapp.ui.common.RowBleed
@@ -183,7 +184,12 @@ fun SportScreen(
     val sheet by lvm.sheet.collectAsStateWithLifecycle()
     val teamVm: MyTeamViewModel = hiltViewModel()
     val myTeam by teamVm.team.collectAsStateWithLifecycle()
+    val linked by vm.linked.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(lg.allMatches) { vm.setMatches(lg.allMatches) }
+    val teamSheet by lvm.team.collectAsStateWithLifecycle()
     val hub = HubState(
+        linked = linked,
+        onOpenTeam = { r -> lvm.openTeam(r.team, r.teamId, r.badge) },
         myTeam = myTeam,
         onMyTeam = {
             // Une seule des deux ligues affichées a des équipes : la LNH. Une équipe déjà choisie ailleurs reste enregistrée.
@@ -200,11 +206,11 @@ fun SportScreen(
             else SportTvContent(st, D, clock, reminded, play, onRemind, onRecord, onGoSettings, hub = hub)
         }
         // Feuille de match (plein écran) : OK sur un match du direct ou de « À venir ».
-        sheet?.let { s ->
+        sheet?.let { s -> androidx.compose.runtime.key(s.match.id) {
             val live = lg.matches.firstOrNull { it.id == s.match.id } ?: lg.liveAll.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.id == s.match.id } } ?: s.match
-            val known = remember(live, st.entries, s.channels) {
+            val known = remember(live, st.entries, s.channels, linked) {
                 com.ultratv.tv.nativeapp.data.sport.SportMatching.orderChannels(
-                    (s.channels + LeagueChannels.channelsFor(live, st.entries)).distinctBy { it.channel.id },
+                    (s.channels + com.ultratv.tv.nativeapp.data.sport.SportHubLogic.channelsOf(live, st.entries, linked)).distinctBy { it.channel.id },
                 )
             }
             val isNhl = s.programme == null && SportFocus.leagueOf(live) != SportFocus.UFC && (s.league.equals("nhl", true) || live.id.startsWith("es-nhl-") || (!all && lg.selected == "nhl") || lg.liveAll["nhl"].orEmpty().any { it.id == live.id })
@@ -233,11 +239,28 @@ fun SportScreen(
                 D, live, s.sheet, s.loading, lg.noSpoiler, s.match.id in lg.revealed,
                 channels = confirmed, suggestions = suggestions, searching = isNhl && hockey == null,
                 league = s.league, programme = s.programme,
-                onReveal = { lvm.reveal(s.match.id) }, onPlay = { c -> lvm.closeMatch(); play(c) }, onClose = lvm::closeMatch,
+                onReveal = { lvm.reveal(s.match.id) }, onPlay = { c -> lvm.closeAll(); play(c) }, onClose = lvm::closeMatch,
+                onTeam = if (isNhl) { atHome ->
+                    val name = if (atHome) live.home else live.away
+                    if (name != null) lvm.openTeam(name, if (atHome) live.homeId else live.awayId, if (atHome) live.homeBadge else live.awayBadge)
+                } else null,
             )
-        }
-        MyTeamPickerHost(D, lg.visible.filter { it.key != SportFocus.UFC }, teamVm)
+        } }
+        MyTeamPickerHost(D, lg.visible.filter { it.key != SportFocus.UFC }, teamVm, onSheet = { name ->
+            teamVm.closePicker()
+            lvm.openTeam(name)
+        })
         if (fullTable) StandingsScreen(D, lg, LeagueActions.of(lvm), onClose = { fullTable = false })
+        // Fiche d'équipe : ouverte depuis le classement, la feuille de match ou « Mon équipe ».
+        teamSheet?.let { t -> androidx.compose.runtime.key(t.name) {
+            val revealKey = "team:${t.name}"
+            TeamSheetScreen(
+                D, t, lg.noSpoiler, revealKey in lg.revealedTables, lg.revealed,
+                onReveal = { lvm.revealTable(revealKey); lvm.revealAll(t.games?.recent.orEmpty()) },
+                onOpenMatch = { m -> lvm.openMatch(m, com.ultratv.tv.nativeapp.data.sport.LeagueCatalog.of(SportFocus.NHL)?.name) },
+                onClose = lvm::closeTeam,
+            )
+        } }
     }
 
     pinFor?.let { c -> PinPromptDialog(title = c.title, onUnlocked = { pinFor = null; com.ultratv.tv.nativeapp.data.parental.ParentalUnlocks.grant(c); vm.play(c) { onPlay(c.streamUrl, c.title) } }, onCancel = { pinFor = null }) }
@@ -288,6 +311,7 @@ internal data class UpcomingItem(val dayStartMs: Long, val entry: SportEntry?, v
 internal fun shortDay(D: DesignStrings, dayStartMs: Long, nowMs: Long, locale: Locale): String = when (SportLogic.dayOffset(dayStartMs, nowMs)) {
     0 -> D.sportToday
     1 -> D.sportTomorrow
+    -1 -> D.yesterday
     else -> SimpleDateFormat(if (dayStartMs - nowMs > 6 * 86_400_000L) "d MMM" else "EEE d", com.ultratv.tv.nativeapp.i18n.DisplayLocale.latin(locale)).format(Date(dayStartMs)).replaceFirstChar { it.titlecase(locale) }
 }
 

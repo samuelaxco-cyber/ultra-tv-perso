@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -54,6 +55,7 @@ import com.ultratv.tv.nativeapp.data.sport.SpoilerLogic
 import com.ultratv.tv.nativeapp.data.sport.StandingRow
 import com.ultratv.tv.nativeapp.data.sport.StandingZones
 import com.ultratv.tv.nativeapp.data.sport.Zone
+import com.ultratv.tv.nativeapp.i18n.sportTeamButton
 import com.ultratv.tv.nativeapp.i18n.sportProgramme
 import com.ultratv.tv.nativeapp.i18n.DesignStrings
 import com.ultratv.tv.nativeapp.i18n.sportBack
@@ -109,7 +111,7 @@ private val BLUE = Color(0xFF7FA8FF)
 private val INK = Color(0xFF0A0A0C)
 
 @Composable
-private fun Panel(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.clip(RoundedCornerShape(28.design)).background(Ux.Card).padding(30.design), verticalArrangement = Arrangement.spacedBy(16.design)) {
         Text(title, color = Ux.Text, fontFamily = Sora, fontWeight = FontWeight.Bold, fontSize = 28.spx, maxLines = 2, overflow = TextOverflow.Ellipsis)
         content()
@@ -128,6 +130,8 @@ internal fun MatchSheetScreen(
     D: DesignStrings, m: LeagueMatch, sheet: MatchSheet?, loading: Boolean, noSpoiler: Boolean, revealed: Boolean,
     channels: List<SportEntry>, suggestions: List<ChannelEntity> = emptyList(), searching: Boolean = false, onReveal: () -> Unit, onPlay: (ChannelEntity) -> Unit, onClose: () -> Unit,
     league: String? = null, programme: SportEntry? = null,
+    /** Fiche d'une des deux équipes (true = domicile) ; null = pas de bouton (hors LNH). */
+    onTeam: ((Boolean) -> Unit)? = null,
 ) {
     val touch = LocalTouch.current
     val show = !noSpoiler || revealed
@@ -150,6 +154,14 @@ internal fun MatchSheetScreen(
             }
             // ── Score ──
             ScoreBanner(D, m, show, touch, onReveal)
+            // Fiches des deux équipes : empilées sous le score au téléphone ; tout en bas sur la télé, pour que le focus
+            // d'ouverture reste sur la première chaîne (OK = regarder le match).
+            val homeName = m.home; val awayName = m.away
+            val teams = onTeam != null && homeName != null && awayName != null
+            if (teams && touch) Column(verticalArrangement = Arrangement.spacedBy(10.design)) {
+                SportPill(D.sportTeamButton(homeName!!), { onTeam!!(true) })
+                SportPill(D.sportTeamButton(awayName!!), { onTeam!!(false) })
+            }
             // ── Colonnes ──
             if (programme != null) {
                 // Aucun score relié (compétition non couverte) : le programme du guide et le choix de la chaîne.
@@ -177,6 +189,10 @@ internal fun MatchSheetScreen(
                 Moments(D, m, sheet, loading, show, Modifier.weight(1f).fillMaxHeight())
                 StatsPanel(D, sheet, loading, show, Modifier.weight(1f).fillMaxHeight())
                 WatchPanel(D, m, channels, suggestions, searching, onPlay, Modifier.width(560.design).fillMaxHeight())
+            }
+            if (teams && !touch) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.design, Alignment.End)) {
+                SportPill(D.sportTeamButton(homeName!!), { onTeam!!(true) })
+                SportPill(D.sportTeamButton(awayName!!), { onTeam!!(false) })
             }
         }
         if (touch) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad), verticalArrangement = Arrangement.spacedBy(16.design)) { body() }
@@ -345,16 +361,28 @@ private fun StatsPanel(D: DesignStrings, sheet: MatchSheet?, loading: Boolean, s
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun WatchPanel(D: DesignStrings, m: LeagueMatch, channels: List<SportEntry>, suggestions: List<ChannelEntity>, searching: Boolean, onPlay: (ChannelEntity) -> Unit, modifier: Modifier) {
+    // Télé : OK dès l'ouverture lance la première chaîne (ni un but de la liste, ni une fiche d'équipe). Les chaînes peuvent
+    // arriver après la feuille : le focus les rejoint, sauf si l'ouverture date déjà (la personne a pu se déplacer).
+    val first = remember { FocusRequester() }
+    val openedAt = remember { android.os.SystemClock.elapsedRealtime() }
+    val playable = m.state != MatchState.POST && (channels.isNotEmpty() || suggestions.isNotEmpty())
+    if (!LocalTouch.current) LaunchedEffect(playable) {
+        if (!playable || android.os.SystemClock.elapsedRealtime() - openedAt > FIRST_CHANNEL_FOCUS_MS) return@LaunchedEffect
+        repeat(5) {
+            if (runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            delay(60)
+        }
+    }
     Panel(D.sportMatchWatch, modifier) {
         // Recherche en cours : rien n'est affirmé tant que le guide n'est pas lu.
         if (searching && m.state != MatchState.POST && channels.isEmpty() && suggestions.isEmpty()) Unit
         else if (m.state == MatchState.POST || (channels.isEmpty() && suggestions.isEmpty())) Text(D.sportMatchNoChannel, color = Ux.Text2, fontFamily = Manrope, fontSize = 20.spx, lineHeight = 30.spx)
         else Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(16.design)) {
             if (channels.isEmpty()) Text(D.sportMatchNoChannel, color = Ux.Text2, fontFamily = Manrope, fontSize = 20.spx, lineHeight = 30.spx)
-            for (e in channels) ChannelButton(e.channel, onClick = { onPlay(e.channel) })
+            channels.forEachIndexed { i, e -> ChannelButton(e.channel, if (i == 0) Modifier.focusRequester(first) else Modifier, onClick = { onPlay(e.channel) }) }
             if (suggestions.isNotEmpty()) {
                 Text(D.sportPossibleChannels, color = Ux.Text2, fontFamily = Manrope, fontSize = 20.spx, lineHeight = 28.spx)
-                for (c in suggestions) ChannelButton(c, onClick = { onPlay(c) })
+                suggestions.forEachIndexed { i, c -> ChannelButton(c, if (i == 0 && channels.isEmpty()) Modifier.focusRequester(first) else Modifier, onClick = { onPlay(c) }) }
             }
         }
         Spacer(Modifier.weight(1f, fill = false))
@@ -377,10 +405,13 @@ private fun ProgrammePanel(D: DesignStrings, e: SportEntry, modifier: Modifier) 
     }
 }
 
+/** Au-delà de ce délai après l'ouverture de la feuille, l'arrivée des chaînes ne déplace plus le focus. */
+private const val FIRST_CHANNEL_FOCUS_MS = 3_000L
+
 @Composable
-private fun ChannelButton(c: ChannelEntity, onClick: () -> Unit) {
+private fun ChannelButton(c: ChannelEntity, focus: Modifier = Modifier, onClick: () -> Unit) {
     val q = SportHubLogic.qualityOf(c)
-    FocusSurface(onClick = onClick, shape = RoundedCornerShape(20.design), bg = Ux.SurfaceDeep, focusedBg = Ux.Cta, focusedScale = 1f, ringWidth = 5.design, modifier = Modifier.fillMaxWidth()) { f ->
+    FocusSurface(onClick = onClick, shape = RoundedCornerShape(20.design), bg = Ux.SurfaceDeep, focusedBg = Ux.Cta, focusedScale = 1f, ringWidth = 5.design, modifier = focus.fillMaxWidth()) { f ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.design, vertical = 16.design), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.design)) {
             LogoBox(c.logo, c.title, Modifier.width(64.design).height(44.design), radius = 10, pad = 4, decodeSize = androidx.compose.ui.unit.DpSize(64.design, 44.design))
             Column(Modifier.weight(1f)) {
@@ -399,9 +430,13 @@ private fun ChannelButton(c: ChannelEntity, onClick: () -> Unit) {
 // ───────────────────────── classement complet ─────────────────────────
 
 /** Actions du classement complet (le ViewModel en production, des espions en test). */
-internal class LeagueActions(val revealTable: (String) -> Unit) {
+internal class LeagueActions(
+    /** OK sur une équipe du classement de la LNH : sa fiche. */
+    val openTeam: (StandingRow) -> Unit = {},
+    val revealTable: (String) -> Unit,
+) {
     companion object {
-        fun of(vm: LeaguesViewModel) = LeagueActions(vm::revealTable)
+        fun of(vm: LeaguesViewModel) = LeagueActions({ r -> vm.openTeam(r.team, r.teamId, r.badge) }, vm::revealTable)
     }
 }
 
@@ -449,11 +484,11 @@ private fun TablePane(D: DesignStrings, lg: LeaguesState, vm: LeagueActions, key
                     TableHead(D, touch, hockey)
                     val conferences = if (hockey && grouped) rows.groupBy { it.group } else emptyMap()
                     if (conferences.isNotEmpty()) {
-                        if (touch) Column { for ((g, teams) in conferences) { ConferenceHead(D, g.orEmpty()); for (r in teams) FullRow(r, Zone.NONE, touch, hockey) } }
+                        if (touch) Column { for ((g, teams) in conferences) { ConferenceHead(D, g.orEmpty()); for (r in teams) FullRow(r, Zone.NONE, touch, hockey) { vm.openTeam(r) } } }
                         else LazyColumn(Modifier.fillMaxSize().focusRestorer().focusGroup()) {
                             for ((g, teams) in conferences) {
                                 item(key = "conf-$g") { ConferenceHead(D, g.orEmpty()) }
-                                uniqueItems(teams, key = { "${it.group}-${it.rank}-${it.team}" }) { r -> FullRow(r, Zone.NONE, touch, hockey) }
+                                uniqueItems(teams, key = { "${it.group}-${it.rank}-${it.team}" }) { r -> FullRow(r, Zone.NONE, touch, hockey) { vm.openTeam(r) } }
                             }
                         }
                     } else if (touch) Column { for (r in rows) FullRow(r, StandingZones.of(key, r.rank, rows.size, grouped), touch, hockey) }
@@ -502,8 +537,8 @@ private fun TableHead(D: DesignStrings, touch: Boolean, hockey: Boolean) {
 
 /** Ligne du classement complet : focalisable (pour défiler à la télécommande), liseré de zone à gauche. */
 @Composable
-private fun FullRow(r: StandingRow, zone: Zone, touch: Boolean, hockey: Boolean = false) {
-    FocusSurface(onClick = {}, shape = RoundedCornerShape(12.design), bg = Color.Transparent, focusedBg = Ux.Cta, focusedScale = 1f, ringWidth = 0.dp, modifier = Modifier.fillMaxWidth()) { f ->
+private fun FullRow(r: StandingRow, zone: Zone, touch: Boolean, hockey: Boolean = false, onClick: () -> Unit = {}) {
+    FocusSurface(onClick = onClick, shape = RoundedCornerShape(12.design), bg = Color.Transparent, focusedBg = Ux.Cta, focusedScale = 1f, ringWidth = 0.dp, modifier = Modifier.fillMaxWidth()) { f ->
         val c1 = if (f) Ux.TextOnLight else Ux.Text
         val c2 = if (f) Ux.OnFocus2 else Ux.Text2
         Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {

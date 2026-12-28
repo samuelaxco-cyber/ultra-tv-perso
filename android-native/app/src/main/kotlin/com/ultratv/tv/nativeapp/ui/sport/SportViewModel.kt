@@ -94,6 +94,9 @@ class SportViewModel @Inject constructor(
         if (id == null) flowOf(SportState(loading = false, hasSource = false))
         else {
             var wasSyncing: Boolean? = null
+            // La liste filtrée est gardée tant que le dépôt rend la même (le minuteur repasse chaque minute).
+            var lastSource: List<SportEntry>? = null
+            var lastFiltered: List<SportEntry> = emptyList()
             combine(syncing, minuteTick) { s, _ ->
                 if (wasSyncing == true && !s) repo.invalidate()
                 wasSyncing = s
@@ -102,9 +105,14 @@ class SportViewModel @Inject constructor(
                 val now = System.currentTimeMillis()
                 runCatching {
                     val loaded = repo.load(id, now)
-                    // L'onglet et l'accueil ne montrent que la LNH et l'UFC (les alertes de l'équipe favorite gardent tout).
-                    val d = loaded.copy(entries = com.ultratv.tv.nativeapp.data.sport.SportFocus.filter(loaded.entries))
                     withContext(Dispatchers.Default) {
+                        // L'onglet et l'accueil ne montrent que la LNH et l'UFC (les alertes de l'équipe favorite gardent tout).
+                        // Hors du fil principal : sur le Fire TV, ce tri figeait l'écran plusieurs secondes.
+                        if (lastSource !== loaded.entries) {
+                            lastFiltered = com.ultratv.tv.nativeapp.data.sport.SportFocus.filter(loaded.entries)
+                            lastSource = loaded.entries
+                        }
+                        val d = loaded.copy(entries = lastFiltered)
                         SportState(
                             loading = false, hasSource = true, hasGuide = d.hasGuide,
                             live = SportLogic.liveNow(d.entries, now),
@@ -119,6 +127,33 @@ class SportViewModel @Inject constructor(
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SportState())
+
+    private val wanted = kotlinx.coroutines.flow.MutableStateFlow<List<LeagueMatch>>(emptyList())
+
+    /** Matchs connus de l'écran : leurs chaînes sont cherchées en une fois ([linked]). */
+    fun setMatches(matches: List<LeagueMatch>) { wanted.value = matches }
+
+    /** Chaînes confirmées de chaque match de la LNH en direct ou d'aujourd'hui (par identifiant de match). */
+    val linked: StateFlow<Map<String, List<SportEntry>>> = combine(
+        pid,
+        // Un score qui change ne relance rien : seuls les matchs, leurs heures et leur état comptent.
+        wanted.distinctUntilChanged { a, b -> a.map(::linkKey) == b.map(::linkKey) },
+        // Chaque minute : relu après une synchro ; sinon la réponse vient de la mémoire du dépôt.
+        minuteTick,
+    ) { id, matches, _ -> id to matches }
+        .mapLatest { (id, matches) ->
+            try {
+                if (id == null || matches.isEmpty()) emptyMap() else repo.hockeyForMatches(id, matches, System.currentTimeMillis())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.ultratv.tv.nativeapp.UtvLog.w("sport", "chaînes des matchs illisibles: ${com.ultratv.tv.nativeapp.UtvLog.why(e)}")
+                emptyMap()
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private fun linkKey(m: LeagueMatch) = listOf(m.id, m.startMs, m.home, m.away, m.state)
 
     /**
      * Écussons des équipes des directs et de « À venir » (TheSportsDB via le Worker) : d'abord ceux déjà connus (mémoire,

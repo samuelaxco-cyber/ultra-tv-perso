@@ -53,7 +53,21 @@ object NhlTeams {
     )
 
     /** Texte replié, mots séparés par une espace, encadré d'espaces (pour chercher des phrases de mots entiers). */
-    internal fun norm(text: String): String =
+    internal fun norm(text: String): String {
+        if (text.length > NORM_MAX_TEXT) return fold(text)
+        normCache[text]?.let { return it }
+        val n = fold(text)
+        if (normCache.size >= NORM_MAX_ENTRIES) normCache.clear()
+        normCache[text] = n
+        return n
+    }
+
+    private const val NORM_MAX_TEXT = 400
+    private const val NORM_MAX_ENTRIES = 6_000
+    /** Les mêmes titres, descriptions et noms de chaîne reviennent chaque minute : repliés une seule fois. */
+    private val normCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun fold(text: String): String =
         SportDetector.tokens(SportDetector.fold(text)).joinToString(" ", " ", " ") { if (it == "st") "saint" else it }
 
     /** Phrases repliées d'une équipe, calculées une fois. */

@@ -106,6 +106,7 @@ object EspnParser {
             "${idPrefix(league)}$id", ms(date ?: c.optString("date")), if (h != null && a != null) "$h vs $a" else null, h, a,
             logo(ht), logo(at), if (scored) num(home.opt("score")) else null, if (scored) num(away.opt("score")) else null,
             state, progress, null,
+            if (league != null) ht.opt("id")?.toString() else null, if (league != null) at.opt("id")?.toString() else null,
         )
     }
 
@@ -182,6 +183,7 @@ object EspnParser {
                 stat(e, "pointDifferential", "differential")?.toInt(),
                 if (hockey) stat(e, "points")?.toInt() else null,
                 statText(e, "streak"),
+                t.opt("id")?.toString(),
             )
         }
     }

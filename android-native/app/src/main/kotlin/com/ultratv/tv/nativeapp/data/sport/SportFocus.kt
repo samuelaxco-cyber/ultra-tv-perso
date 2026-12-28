@@ -34,22 +34,29 @@ object SportFocus {
     }
 
     private fun isNhl(title: String, t: String, description: String, channelName: String): Boolean {
+        if (nhlWord.containsMatchIn(t)) return !minor.containsMatchIn(t) && !otherSport.containsMatchIn(t)
+        // Prétest bon marché (simples « contient ») : sans surnom d'équipe ni « hockey », aucune règle plus bas ne peut dire oui.
+        // Presque tous les programmes s'arrêtent ici, sans les longues expressions ni le repli de la description et du nom.
+        val named = NhlTeams.keys.filter { it.nickIn(t) }
+        if (named.isEmpty() && !hockeyWord.containsMatchIn(t) && !mayHaveHockey(description)) return false
         if (minor.containsMatchIn(t) || otherSport.containsMatchIn(t)) return false
-        if (nhlWord.containsMatchIn(t)) return true
         val d = NhlTeams.norm(description)
+        val hockey = hockeyWord.containsMatchIn(t) || hockeyWord.containsMatchIn(d)
+        if (named.isEmpty() && !hockey) return false
         val c = NhlTeams.norm(channelName)
         if (minor.containsMatchIn(d) || minor.containsMatchIn(c) || otherSport.containsMatchIn(d)) return false
-        val named = NhlTeams.keys.filter { it.nickIn(t) || it.fullIn(t) }
-        val hockey = hockeyWord.containsMatchIn(t) || hockeyWord.containsMatchIn(d)
         // La chaîne seule ne suffit pas (« NHL Network » passe aussi autre chose) : il faut une équipe ou « hockey ».
-        if ((nhlWord.containsMatchIn(c) || nhlWord.containsMatchIn(d)) && (hockey || named.isNotEmpty())) return true
+        if (nhlWord.containsMatchIn(c) || nhlWord.containsMatchIn(d)) return true
         if (otherSport.containsMatchIn(c)) return false
         if (!versus.containsMatchIn(title)) return false
         // Avec « hockey », les villes comptent aussi ; sinon il faut les deux surnoms.
-        if (hockey) return NhlTeams.keys.count { it.nickIn(t) || it.fullIn(t) || it.cityIn(t) } >= 2
+        if (hockey) return NhlTeams.keys.count { it.nickIn(t) || it.cityIn(t) } >= 2
         if (named.size < 2) return false
         return named.any { it.team.abbr !in shared } || SportDetector.isHockeyNetwork(channelName)
     }
+
+    /** « hockey » peut-il se trouver dans ce texte ? Les lettres spéciales (petites capitales, etc.) sont laissées au repli. */
+    private fun mayHaveHockey(text: String): Boolean = text.contains("hockey", ignoreCase = true) || text.any { it.code >= 0x250 && it.isLetter() }
 
     fun leagueOf(e: SportEntry): String? = leagueOf(e.prog.title, e.prog.description, e.channel.name)
 
