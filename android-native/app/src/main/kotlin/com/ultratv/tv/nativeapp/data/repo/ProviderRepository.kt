@@ -11,6 +11,7 @@ import com.ultratv.tv.nativeapp.data.db.ProviderEntity
 import com.ultratv.tv.nativeapp.data.db.SeriesDao
 import com.ultratv.tv.nativeapp.data.db.SyncPart
 import com.ultratv.tv.nativeapp.data.db.refreshGroupReps
+import com.ultratv.tv.nativeapp.data.db.refreshSortDates
 import com.ultratv.tv.nativeapp.data.prefs.UserPreferencesStore
 import com.ultratv.tv.nativeapp.data.sync.SyncPolicy
 import com.ultratv.tv.nativeapp.data.m3u.M3uParser
@@ -1047,6 +1048,7 @@ class ProviderRepository @Inject constructor(
                         partItems = ok.getOrNull() ?: 0
                     }
                 }
+                if (part == SyncPart.VOD) refreshSortDates(p.id, "MOVIE") else if (part == SyncPart.SERIES) refreshSortDates(p.id, "SERIES")
                 providerDao.markSynced(p.id, part, System.currentTimeMillis())
                 doneBefore += weights.getValue(part)
                 if (partItems >= 0) logSyncDone(p.kind, part, partItems, System.currentTimeMillis() - partT0)
@@ -1063,6 +1065,17 @@ class ProviderRepository @Inject constructor(
             xtream.discardPrefetch(p); xmltv.discardPrefetch(p)
             // Pages VOD Stalker gardées pour la partie « Séries » : libérées en fin de synchro.
             if (p.kind == "STALKER") { stalkerVodCache.keys.removeIf { it.startsWith("${p.id}:") }; stalkerSkips.remove(p.id) }
+        }
+    }
+
+    /** Tri « Date de sortie » après une écriture du catalogue (fiches TMDB déjà connues). Un échec ne fait pas échouer la synchro. */
+    private suspend fun refreshSortDates(pid: Long, kind: String) {
+        try {
+            if (kind == "MOVIE") movieDao.refreshSortDates(pid) else seriesDao.refreshSortDates(pid)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            com.ultratv.tv.nativeapp.RemoteLog.warn("synctime", "$kind: sort dates not refreshed (${e.javaClass.simpleName})")
         }
     }
 
@@ -1847,7 +1860,7 @@ class ProviderRepository @Inject constructor(
      * nouvelle version réécrivait tout une fois), catégories actives et leurs langues, chaînes masquées (direct). Changés → la liste est réécrite même identique.
      */
     /** Format des lignes écrites : à augmenter quand la conversion d'une liste change (la liste suivante est alors réécrite). */
-    private val LIST_FORMAT = 1
+    private val LIST_FORMAT = 2
 
     private fun listSettingsKey(pid: Long, kind: String, all: Boolean, enabled: Set<String>, langByCat: Map<String, String>, access: String): String =
         listOf(
@@ -1966,7 +1979,7 @@ class ProviderRepository @Inject constructor(
                     if (ownStatus) syncStatus.set(SyncStatusBus.Status(p.name, "Categories", ((i + 1) * 100) / ids.size, part, n))
                 }
                 // Chaînes ajoutées à la main de ces catégories : supprimées par insertCategory, remises en place.
-                if (kind == "LIVE") ManualChannels.reinject(db, p.id)
+                if (kind == "LIVE") ManualChannels.reinject(db, p.id) else refreshSortDates(p.id, kind)
             } finally {
                 if (ownStatus) syncStatus.clear()
             }

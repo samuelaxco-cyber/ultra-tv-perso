@@ -141,6 +141,7 @@ data class CategoryEntity(
         Index(value = ["providerId", "addedKey", "remoteId"]),
         Index(value = ["providerId", "categoryId", "addedKey", "remoteId"]),
         Index(value = ["providerId", "sortRank", "sortRating", "addedKey", "remoteId"]),
+        Index(value = ["providerId", "sortDate", "addedKey", "remoteId"]),
         Index(value = ["providerId", "lang"]),
         // Une seule carte par groupe de copies : voir TitleGroup ; (providerId, repAll) sert « Tous » dans l'ordre du rowid.
         Index(value = ["providerId", "groupKey"]),
@@ -181,6 +182,10 @@ data class MovieEntity(
     val sortRating: Double? = rating?.takeIf { it > 0.0 && it <= 10.0 },
     /** Rang de classement : comme [sortRating], plafonné à [UNVERIFIED_RANK] tant que la note combinée n'est pas connue. */
     val sortRank: Double? = sortRating?.coerceAtMost(UNVERIFIED_RANK),
+    /** Date de sortie complète donnée par le fournisseur (AAAAMMJJ, 0 = absente). */
+    @androidx.room.ColumnInfo(defaultValue = "0") val providerDate: Int = 0,
+    /** Tri « Date de sortie » (AAAAMMJJ, voir [SortDate]) : recalculée après la synchro et les fiches TMDB, jamais écrasée par une synchro. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val sortDate: Int = SortDate.initial(providerDate, year),
 )
 
 @Entity(
@@ -198,6 +203,7 @@ data class MovieEntity(
         Index(value = ["providerId", "addedKey", "remoteId"]),
         Index(value = ["providerId", "categoryId", "addedKey", "remoteId"]),
         Index(value = ["providerId", "sortRank", "sortRating", "addedKey", "remoteId"]),
+        Index(value = ["providerId", "sortDate", "addedKey", "remoteId"]),
         Index(value = ["providerId", "lang"]),
         Index(value = ["providerId", "groupKey"]),
         Index(value = ["providerId", "repAll"]),
@@ -233,6 +239,10 @@ data class SeriesEntity(
     val sortRating: Double? = rating?.takeIf { it > 0.0 && it <= 10.0 },
     /** Rang de classement : comme [sortRating], plafonné à [UNVERIFIED_RANK] tant que la note combinée n'est pas connue. */
     val sortRank: Double? = sortRating?.coerceAtMost(UNVERIFIED_RANK),
+    /** Date de sortie complète donnée par le fournisseur (AAAAMMJJ, 0 = absente). */
+    @androidx.room.ColumnInfo(defaultValue = "0") val providerDate: Int = 0,
+    /** Tri « Date de sortie » (AAAAMMJJ, voir [SortDate]) : recalculée après la synchro et les fiches TMDB, jamais écrasée par une synchro. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val sortDate: Int = SortDate.initial(providerDate, year),
 )
 
 @Entity(

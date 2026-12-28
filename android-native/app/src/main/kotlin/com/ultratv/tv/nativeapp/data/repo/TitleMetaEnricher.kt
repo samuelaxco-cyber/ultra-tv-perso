@@ -67,6 +67,10 @@ class TitleMetaEnricher @Inject constructor(
         var written = 0
         val lang = tmdb.lang()
         var failures = 0
+        // Titres dont la date de sortie est à reporter dans le tri : par paquets de RECLASSIFY_EVERY et en fin de passage, pour
+        // que la grille ne se réordonne pas à chaque lot de fiches.
+        val dated = ArrayList<String>()
+        try {
         while (true) {
             val left = DAILY_CAP - usedToday(today)
             if (left <= 0) break
@@ -117,18 +121,28 @@ class TitleMetaEnricher @Inject constructor(
                 }
             } catch (e: java.io.IOException) {
                 // Réseau, Worker ou 429 : ce qui est lu est gardé, le reste attendra le prochain passage.
-                if (out.isNotEmpty()) save(providerId, kind, out, facets, names)
+                if (out.isNotEmpty()) { save(providerId, kind, out, facets, names); out.mapTo(dated) { it.remoteId } }
                 return written + out.size
             }
             // Il ne reste que des fiches en panne : au prochain passage.
             if (out.isEmpty()) break
             save(providerId, kind, out, facets, names)
+            out.mapTo(dated) { it.remoteId }
+            if (dated.size >= RECLASSIFY_EVERY) flushSortDates(providerId, movies, dated)
             written += out.size
             done = (done + out.size).coerceAtMost(total)
             _progress.value = _progress.value + (kind to GenreDetector.Progress(done, total))
             if (reclassify && written % RECLASSIFY_EVERY < BATCH) detector.ensure(providerId, kind)
         }
         return written
+        } finally { flushSortDates(providerId, movies, dated) }
+    }
+
+    private suspend fun flushSortDates(pid: Long, movies: Boolean, ids: MutableList<String>) {
+        if (ids.isEmpty()) return
+        val cap = com.ultratv.tv.nativeapp.data.db.SortDate.cap()
+        for (chunk in ids.chunked(500)) if (movies) dao.refreshSortDatesMovies(pid, chunk, cap) else dao.refreshSortDatesSeries(pid, chunk, cap)
+        ids.clear()
     }
 
     private suspend fun save(pid: Long, kind: String, out: List<TitleMetaEntity>, facets: List<com.ultratv.tv.nativeapp.data.db.TitleFacetEntity>, names: Map<String, String>) =

@@ -137,4 +137,27 @@ class XtreamAddedKeyTest {
         val r = client("""[{"series_id":5,"name":"S","last_modified":"1750000000"}]""").withSeries(provider) { it.toList() }
         assertEquals(1_750_000_000L, r.single().addedKey)
     }
+
+    @Test fun ajoutEnMillisecondesOuEnTexte_memeEchelleQueLesSecondes() = runBlocking {
+        val r = client("""[{"stream_id":1,"name":"s","added":"1760000000"},{"stream_id":2,"name":"ms","added":"1700000000000"},
+            {"stream_id":3,"name":"texte","added":"2026-12-20 10:00:00"}]""").withVodStreams(provider) { it.toList() }.associateBy { it.name }
+        assertEquals(1_700_000_000L, r.getValue("ms").addedKey)
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 20, 10, 0).atZone(java.time.ZoneId.systemDefault()).toEpochSecond().toDouble(), r.getValue("texte").addedKey.toDouble(), 86_400.0)
+        assertEquals(listOf("texte", "s", "ms"), r.values.sortedByDescending { it.addedKey }.map { it.name })
+    }
+
+    @Test fun series_lastModifiedVide_replieSurAdded() = runBlocking {
+        val r = client("""[{"series_id":5,"name":"S","last_modified":"","added":"1750000000"},{"series_id":6,"name":"T","last_modified":"0","added":"1751000000"}]""")
+            .withSeries(provider) { it.toList() }
+        assertEquals(listOf(1_750_000_000L, 1_751_000_000L), r.map { it.addedKey })
+    }
+
+    @Test fun dateDeSortieComplete_lueEtInvalideIgnoree() = runBlocking {
+        val r = client("""[{"stream_id":1,"name":"a","releaseDate":"2024-05-17"},{"stream_id":2,"name":"b","release_date":"2024-13-01"},
+            {"stream_id":3,"name":"c","releaseDate":"2024"},{"stream_id":4,"name":"d","releaseDate":""}]""").withVodStreams(provider) { it.toList() }
+        assertEquals(listOf(20240517, 0, 0, 0), r.map { it.providerDate })
+        assertEquals(20240517, r.first().sortDate)
+        val s = client("""[{"series_id":5,"name":"S","releaseDate":"2023-02-03"}]""").withSeries(provider) { it.toList() }
+        assertEquals(20230203, s.single().sortDate)
+    }
 }

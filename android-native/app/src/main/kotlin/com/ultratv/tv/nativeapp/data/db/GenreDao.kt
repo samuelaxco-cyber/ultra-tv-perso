@@ -204,6 +204,13 @@ interface GenreDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertFacets(rows: List<TitleFacetEntity>)
 
+    /** Tri « Date de sortie » des titres dont la fiche vient d'arriver ; seules les lignes qui changent sont écrites. */
+    @Query("UPDATE movie SET sortDate = $MOVIE_SORT_DATE WHERE providerId = :pid AND remoteId IN (:ids) AND sortDate IS NOT $MOVIE_SORT_DATE")
+    suspend fun refreshSortDatesMovies(pid: Long, ids: List<String>, cap: Int): Int
+
+    @Query("UPDATE series SET sortDate = $SERIES_SORT_DATE WHERE providerId = :pid AND remoteId IN (:ids) AND sortDate IS NOT $SERIES_SORT_DATE")
+    suspend fun refreshSortDatesSeries(pid: Long, ids: List<String>, cap: Int): Int
+
     /** Fiches et facettes d'un lot, en une transaction (les facettes d'un titre relu remplacent les anciennes). */
     @androidx.room.Transaction
     suspend fun saveMeta(pid: Long, kind: String, meta: List<TitleMetaEntity>, facets: List<TitleFacetEntity>, names: List<CatNameEntity>) {

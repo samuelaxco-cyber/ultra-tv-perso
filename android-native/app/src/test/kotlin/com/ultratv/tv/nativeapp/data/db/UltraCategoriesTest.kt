@@ -143,6 +143,18 @@ class UltraCategoriesTest {
         assertEquals(1, counts[CatalogLists.NEW]); assertEquals(2, counts[CatalogLists.TOP])
     }
 
+    @Test fun enrichissement_reclasseParDateDeSortie() = runBlocking {
+        db.movieDao().upsertAll(listOf(movie("1", "Janvier", 2025, added = 30), movie("2", "Novembre", 2025, added = 20)))
+        val api = FakeApi(mapOf("Janvier|2025" to TmdbSearchMeta(1, listOf(18), "2025-01-10", 7.0, 10, 1.0),
+            "Novembre|2025" to TmdbSearchMeta(2, listOf(18), "2025-11-20", 7.0, 10, 1.0)))
+        suspend fun order() = (db.movieDao().pagedFilteredByYear(1, 0, listOf(""), 0, 0, 0)
+            .load(androidx.paging.PagingSource.LoadParams.Refresh(null, 50, false)) as androidx.paging.PagingSource.LoadResult.Page).data.map { it.remoteId }
+        assertEquals(listOf("1", "2"), order())   // année seule : date d'ajout
+        TitleMetaEnricher(ctx, api, db.genreDao(), repo(api), detector).run(1, "MOVIE", pauseMs = 0, reclassify = false)
+        assertEquals(listOf("2", "1"), order())
+        assertEquals(20251120, db.movieDao().byRemoteId(1, "2")!!.sortDate)
+    }
+
     @Test fun plafondDuJour_arreteLaLecture() = runBlocking {
         db.movieDao().upsertAll((1..3).map { movie("$it", "Film $it", 2020, added = it.toLong()) })
         ctx.getSharedPreferences("title_meta", Context.MODE_PRIVATE).edit().putString("day", "2026-12-13").putInt("n", TitleMetaEnricher.DAILY_CAP - 1).commit()

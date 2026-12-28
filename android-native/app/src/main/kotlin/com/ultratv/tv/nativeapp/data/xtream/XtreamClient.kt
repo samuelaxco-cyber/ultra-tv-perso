@@ -154,16 +154,20 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
             // Langue calculée par la synchro (withLang, avec la langue de la catégorie) : pas deux fois.
             lang = "",
             addedKey = addedKeyOf(o["added"]?.str(), sid),
+            providerDate = com.ultratv.tv.nativeapp.data.db.SortDate.parse((o["releaseDate"] ?: o["release_date"] ?: o["releasedate"])?.str()),
         )
     }
 
     /**
-     * Clé de tri « derniers ajoutés » : date d'ajout du fournisseur (`added`, secondes Unix) comme le Mac, et non le
-     * stream_id (qui n'est pas croissant avec l'ajout : ids réutilisés, remplissage de trous, re-téléversements).
+     * Clé de tri « derniers ajoutés » : date d'ajout du fournisseur (`added`) comme le Mac, et non le stream_id (qui n'est
+     * pas croissant avec l'ajout : ids réutilisés, remplissage de trous, re-téléversements).
      * Sans date exploitable : repli sur l'identifiant numérique (rang bas, donc après les éléments datés).
      */
-    internal fun addedKeyOf(added: String?, remoteId: String): Long =
-        added?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: remoteId.toLongOrNull() ?: 0L
+    internal fun addedKeyOf(added: String?, remoteId: String): Long = addedSeconds(added) ?: remoteId.toLongOrNull() ?: 0L
+
+    /** Secondes Unix, millisecondes ou « 2026-12-27 10:00:00 » (selon le serveur) → secondes ; null si absente ou illisible. */
+    private fun addedSeconds(added: String?): Long? =
+        com.ultratv.tv.nativeapp.data.stalker.StalkerDates.parse(added)?.div(1000)?.takeIf { it > 0 }
 
     /** Détails d'un film (get_vod_info) : synopsis, distribution, réalisateur, genre, durée, date, note, image paysage, bande-annonce… */
     data class VodInfo(
@@ -237,8 +241,9 @@ class XtreamClient @Inject constructor(okBase: OkHttpClient) {
             cast = o["cast"]?.str()?.takeIf { it.isNotBlank() },
             // Langue calculée par la synchro (withLang, avec la langue de la catégorie) : pas deux fois.
             lang = "",
-            // Série : `last_modified` (comme le Mac), repli sur `added` puis series_id.
-            addedKey = addedKeyOf(o["last_modified"]?.str() ?: o["added"]?.str(), rid),
+            // Série : `last_modified` (comme le Mac), repli sur `added` (aussi si `last_modified` est vide) puis series_id.
+            addedKey = addedKeyOf(o["last_modified"]?.str()?.takeIf { addedSeconds(it) != null } ?: o["added"]?.str(), rid),
+            providerDate = com.ultratv.tv.nativeapp.data.db.SortDate.parse((o["releaseDate"] ?: o["release_date"])?.str()),
         )
     }
 

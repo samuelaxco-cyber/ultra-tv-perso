@@ -30,8 +30,8 @@ class VersionGroupFiltersDaoTest {
     private fun mv(id: Long, name: String, cat: String, lang: String, rating: Double? = 7.0, year: Int? = 2021) =
         MovieEntity(id = id, providerId = 1, remoteId = "r$id", name = name, poster = "p", categoryId = cat, streamUrl = "u", container = null, year = year, rating = rating, plot = null).copy(lang = lang)
 
-    private fun sr(id: Long, name: String, cat: String, lang: String) =
-        SeriesEntity(id = id, providerId = 1, remoteId = "s$id", name = name, poster = "p", categoryId = cat, year = 2021, rating = 7.0, plot = null).copy(lang = lang)
+    private fun sr(id: Long, name: String, cat: String, lang: String, year: Int? = 2021) =
+        SeriesEntity(id = id, providerId = 1, remoteId = "s$id", name = name, poster = "p", categoryId = cat, year = year, rating = 7.0, plot = null).copy(lang = lang)
 
     private suspend fun <T : Any> drain(src: PagingSource<Int, T>, size: Int): List<T> {
         val out = ArrayList<T>()
@@ -135,7 +135,7 @@ class VersionGroupFiltersDaoTest {
 
     @Test fun triAnnee_filmsEtSeries_toutesCategoriesEtGenre() = runBlocking {
         movies.upsertAll(listOf(mv(11, "Ancien", "c", "fr", year = 1999), mv(12, "Recent", "c", "fr", year = 2023), mv(13, "Inconnu", "c", "fr", year = null)))
-        series.upsertAll(listOf(sr(21, "Ancienne", "c", "fr").copy(year = 2001), sr(22, "Recente", "c", "fr").copy(year = 2024), sr(23, "Inconnue", "c", "fr").copy(year = null)))
+        series.upsertAll(listOf(sr(21, "Ancienne", "c", "fr", 2001), sr(22, "Recente", "c", "fr", 2024), sr(23, "Inconnue", "c", "fr", null)))
         db.genreDao().insertAll(listOf(TitleGenreEntity(1, "MOVIE", "r11", "ACTION"), TitleGenreEntity(1, "MOVIE", "r12", "ACTION"), TitleGenreEntity(1, "SERIES", "s21", "ACTION"), TitleGenreEntity(1, "SERIES", "s22", "ACTION")))
         assertEquals(listOf(12L, 11L, 13L), ids(drain(movies.pagedFilteredByYear(1, 0, listOf(""), 0, 0, 0), 50)))
         assertEquals(listOf(12L, 11L, 13L), ids(drain(movies.pagedFilteredInCategory(1, "c", 0, listOf(""), 4, 0, 0, 0), 50)))
