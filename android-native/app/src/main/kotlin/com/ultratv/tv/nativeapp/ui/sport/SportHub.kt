@@ -255,7 +255,7 @@ private fun SectionHead(title: String, sub: String?, dot: Boolean = false) {
 
 // ───────────────────────── carte « En direct » ─────────────────────────
 
-/** Carte d'un match en direct (maquette) : ligue + minute, équipes et score, avancement, « Aussi sur N chaînes » et puces. */
+/** Carte d'un match en direct : ligue + minute, équipes et score, puis les chaînes qui le diffusent (« Aussi sur N chaînes » au-delà de trois). */
 @Composable
 internal fun HubLiveCard(m: LiveCardModel, D: DesignStrings, noSpoiler: Boolean, revealed: Set<String>, modifier: Modifier, onClick: () -> Unit) {
     val show = m.match == null || SpoilerLogic.showScore(noSpoiler, m.match.id, revealed)
@@ -277,17 +277,13 @@ internal fun HubLiveCard(m: LiveCardModel, D: DesignStrings, noSpoiler: Boolean,
                     LiveTeamRow(m.away, m.match?.awayBadge, if (show) m.awayScore else null, m.awayScore != null, c1)
                 }
             } else Text(m.title, color = c1, fontFamily = Sora, fontWeight = FontWeight.ExtraBold, fontSize = 26.spx, lineHeight = 32.spx, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (m.progress != null) {
-                Box(Modifier.fillMaxWidth().height(6.design).clip(RoundedCornerShape(50)).background(if (f) Ux.TextOnLight.copy(alpha = 0.14f) else Ux.Line)) {
-                    Box(Modifier.fillMaxWidth(m.progress.coerceIn(0.02f, 1f)).fillMaxHeight().clip(RoundedCornerShape(50)).background(Ux.Accent))
-                }
-            }
-            // Chaînes en bas : toutes les cartes ont la même hauteur, quel que soit leur contenu.
+            // Chaînes en bas, une par ligne et en entier : c'est l'information utile de la carte.
             Spacer(Modifier.weight(1f))
-            if (m.channels.size >= 2) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.design)) {
-                Text(D.sportAlsoOnChan(m.channels.size), color = c2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.spx, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            val (shown, more) = remember(m.channels) { SportHubLogic.shownChannels(m.channels) }
+            if (shown.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.design)) {
+                for (e in shown) ChanChip(e.channel, 18, f)
+                if (more > 0) Text(D.sportAlsoOnChan(more), color = c2, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 17.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (m.channels.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.design)) { ChanChips(m.channels, max = 2, fontSp = 16, focused = f) }
             // Match en direct sans chaîne trouvée : la carte ouvre tout de même sa feuille.
             else Text(D.sportMatchNoChannel, color = c2, fontFamily = Manrope, fontSize = 17.spx, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -357,14 +353,17 @@ private fun HubUpcomingRow(
 }
 
 /**
- * Ligne « À venir » d'un match du calendrier de la ligue qu'aucun programme du guide n'annonce : heure, équipes, ligue,
- * « Aucune chaîne confirmée », et un bouton qui ouvre la feuille du match (chaînes suggérées pour la NHL).
+ * Ligne « À venir » d'un match du calendrier : heure, équipes et ses chaînes, avec « Me rappeler » et « Enregistrer ».
+ * Sans chaîne trouvée : « Aucune chaîne confirmée », et un bouton qui ouvre la feuille du match (chaînes suggérées).
  */
 @Composable
-private fun HubMatchRow(u: UpcomingItem, m: LeagueMatch, D: DesignStrings, locale: Locale, nowMs: Long, hub: HubState, stacked: Boolean) {
+private fun HubMatchRow(
+    u: UpcomingItem, m: LeagueMatch, D: DesignStrings, locale: Locale, nowMs: Long, hub: HubState, stacked: Boolean, reminded: Boolean,
+    onRemind: (SportEntry) -> Unit, onRecord: (SportEntry) -> Unit,
+) {
     val league = remember(m.id) { SportFocus.leagueOf(m)?.let { LeagueCatalog.of(it)?.name } }
     val title = if (m.home != null && m.away != null) "${m.home} – ${m.away}" else m.title
-    val channels = hub.linked[m.id].orEmpty()
+    val channels = u.channels
     val sub = listOfNotNull(league, D.sportMatchNoChannel.takeIf { channels.isEmpty() && (m.startMs ?: 0L) - nowMs < 3 * 86_400_000L }).joinToString(" · ")
     val timeBlock: @Composable () -> Unit = {
         Column {
@@ -378,15 +377,21 @@ private fun HubMatchRow(u: UpcomingItem, m: LeagueMatch, D: DesignStrings, local
             Text(sub, color = Ux.Text2, fontFamily = Manrope, fontSize = 18.spx, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-    val open: () -> Unit = { hub.onOpenMatch(m) }
+    val best = channels.firstOrNull()
+    val actions: @Composable () -> Unit = {
+        if (best != null && best.prog.startMs > nowMs) {
+            SportPill(if (reminded) D.reminderOn else D.sportRemind, { onRemind(best) }, active = reminded, icon = BELL)
+            SportPill(D.sportRecord, { onRecord(best) }, icon = com.ultratv.tv.nativeapp.ui.design.Icons.Record)
+        } else SportPill(D.sportMatchWatch, { hub.onOpenMatch(m) })
+    }
     if (stacked) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.design)).background(Ux.Card).padding(horizontal = 22.design, vertical = 16.design), verticalArrangement = Arrangement.spacedBy(12.design)) {
             Row(horizontalArrangement = Arrangement.spacedBy(18.design), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(128.design)) { timeBlock() }
                 titleBlock(Modifier.weight(1f))
             }
-            if (channels.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.design)) { ChanChips(channels, max = 2, fontSp = 16) }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.design)) { SportPill(D.sportMatchWatch, open) }
+            if (channels.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.design)) { ChanChips(channels, max = 2, fontSp = 17) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.design)) { actions() }
         }
     } else {
         Row(
@@ -394,9 +399,11 @@ private fun HubMatchRow(u: UpcomingItem, m: LeagueMatch, D: DesignStrings, local
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.design),
         ) {
             Box(Modifier.width(144.design)) { timeBlock() }
-            titleBlock(Modifier.weight(1f))
-            if (channels.isNotEmpty()) Row(Modifier.widthIn(max = 300.design), horizontalArrangement = Arrangement.spacedBy(8.design)) { ChanChips(channels, max = 2, fontSp = 17) }
-            SportPill(D.sportMatchWatch, open)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.design)) {
+                titleBlock(Modifier)
+                if (channels.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.design)) { ChanChips(channels, max = 3, fontSp = 17) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.design)) { actions() }
         }
     }
 }
@@ -536,7 +543,7 @@ private fun MiniRowContent(r: StandingRow, zone: Zone, focused: Boolean) {
 }
 
 /** Hauteur commune des cartes « En direct » : match (deux équipes) + progression + « Aussi sur » + chaînes. */
-private val LIVE_CARD_H get() = 368.design
+internal val LIVE_CARD_H get() = 384.design
 
 internal fun gdText(v: Int?): String = when { v == null -> ""; v > 0 -> "+$v"; v < 0 -> "−${-v}"; else -> "0" }
 
@@ -556,19 +563,21 @@ private fun rememberHubLists(st: SportState, D: DesignStrings, hub: HubState, cl
     val programme = D.sportProgramme
     val liveAll = hub.lg.liveAll
     val linked = hub.linked
-    return remember(st, hub.lg.selected, hub.all, matches, liveAll, minute, programme, linked, hub.lg.allMatches) {
+    return remember(st, hub.lg.selected, hub.all, matches, liveAll, minute, programme, linked, hub.lg.allMatches, hub.lg.noScores) {
         val now = System.currentTimeMillis()
         val cards = SportHubLogic.liveCards(leagueKey, league?.name, league?.kind, matches, st.live, st.entries.ifEmpty { st.live + st.upcoming.flatMap { it.entries } }, st.alsoOn, now, liveAll, linked) { e ->
             kindOf(e)?.let { kindLabel(D, it) } ?: programme
         }
-        val days = SportHubLogic.filterUpcoming(leagueKey, matches, st.entries, st.upcoming, linked)
+        // Le calendrier fait foi : une ligne par match, avec ses chaînes. Le guide seul ne sert que si le calendrier manque.
+        val guide = SportHubLogic.guideGames(SportHubLogic.filterUpcoming(leagueKey, matches, st.entries, st.upcoming, linked), hub.lg.noScores)
         // Fin de « aujourd'hui et demain » (minuit après-demain, heure locale).
         val until = SportLogic.dayStart(SportLogic.dayStart(now) + 50 * 3_600_000L)
-        val extra = SportHubLogic.unlistedMatches(leagueKey, matches, st.entries, days, now, until, linked)
-            .map { m -> UpcomingItem(SportLogic.dayStart(m.startMs ?: now), null, m) }
-        val rows = days.flatMap { d -> d.entries.map { UpcomingItem(d.dayStartMs, it) } }
+        val games = SportHubLogic.unlistedMatches(leagueKey, matches, st.entries, emptyList(), now, until, linked).map { m ->
+            UpcomingItem(SportLogic.dayStart(m.startMs ?: now), null, m, SportMatching.orderChannels(SportHubLogic.channelsOf(m, st.entries, linked)))
+        }
+        val rows = guide.flatMap { d -> d.entries.map { UpcomingItem(d.dayStartMs, it) } }
         val results = SportHubLogic.results(leagueKey, hub.lg.allMatches, now)
-        HubLists(cards, if (extra.isEmpty()) rows else (rows + extra).sortedBy { it.startMs }, results)
+        HubLists(SportHubLogic.onlyMatches(cards, hub.lg.noScores), if (rows.isEmpty()) games else (rows + games).sortedBy { it.startMs }, results)
     }
 }
 
@@ -632,14 +641,14 @@ internal fun SportTvContent(
                             showResults -> LazyColumn(Modifier.weight(1f, fill = false).focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(12.design), contentPadding = PaddingValues(bottom = 24.design)) {
                                 uniqueItems(lists.results, key = { it.id }, contentType = { "result" }) { m -> HubResultRow(m, D, locale, clock.value, hub, stacked = false) }
                             }
-                            !st.hasGuide -> StateCard(D.sportNoGuideTitle, D.sportNoGuideBody, SportIcons.Trophy, D.sportOpenSync, onGoSettings, Modifier.fillMaxWidth())
+                            !st.hasGuide && lists.upcoming.isEmpty() -> StateCard(D.sportNoGuideTitle, D.sportNoGuideBody, SportIcons.Trophy, D.sportOpenSync, onGoSettings, Modifier.fillMaxWidth())
                             lists.upcoming.isEmpty() -> Text(D.sportEmptyUpcoming, color = Ux.Text2, fontFamily = Manrope, fontSize = 24.spx)
                             else -> LazyColumn(Modifier.weight(1f, fill = false).focusRestorer().focusGroup(), verticalArrangement = Arrangement.spacedBy(12.design), contentPadding = PaddingValues(bottom = 24.design)) {
                                 val upKeys = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(lists.upcoming) { it.key }
                                 items(lists.upcoming.size, key = { upKeys[it] }, contentType = { if (lists.upcoming[it].entry != null) "upcoming" else "upcoming-match" }) { ui -> val u = lists.upcoming[ui]
                                     val e = u.entry
                                     if (e != null) HubUpcomingRow(u, D, locale, clock.value, entryKey(e) in reminded, st, stacked = false, onRemind = { onRemind(e) }, onRecord = { onRecord(e) })
-                                    else u.match?.let { m -> HubMatchRow(u, m, D, locale, clock.value, hub, stacked = false) }
+                                    else u.match?.let { m -> HubMatchRow(u, m, D, locale, clock.value, hub, stacked = false, reminded = u.channels.firstOrNull()?.let { entryKey(it) in reminded } == true, onRemind = onRemind, onRecord = onRecord) }
                                 }
                             }
                         }
@@ -704,12 +713,12 @@ internal fun SportTouchContent(
                 item(key = "up-h") { UpcomingHead(D, hub, lists.results.size, showResults) { resultsChosen = it } }
                 when {
                     showResults -> uniqueItems(lists.results, key = { "r-${it.id}" }, contentType = { "result" }) { m -> HubResultRow(m, D, locale, clock.value, hub, stacked = true) }
-                    !st.hasGuide -> item(key = "noguide") { StateCard(D.sportNoGuideTitle, D.sportNoGuideBody, SportIcons.Trophy, D.sportOpenSync, onGoSettings, Modifier.fillMaxWidth()) }
+                    !st.hasGuide && lists.upcoming.isEmpty() -> item(key = "noguide") { StateCard(D.sportNoGuideTitle, D.sportNoGuideBody, SportIcons.Trophy, D.sportOpenSync, onGoSettings, Modifier.fillMaxWidth()) }
                     lists.upcoming.isEmpty() -> item(key = "up-empty") { Text(D.sportEmptyUpcoming, color = Ux.Text2, fontFamily = Manrope, fontSize = 26.spx) }
                     else -> { val upKeys = com.ultratv.tv.nativeapp.ui.common.uniqueKeys(lists.upcoming) { it.key }; items(lists.upcoming.size, key = { upKeys[it] }, contentType = { if (lists.upcoming[it].entry != null) "upcoming" else "upcoming-match" }) { ui -> val u = lists.upcoming[ui]
                         val e = u.entry
                         if (e != null) HubUpcomingRow(u, D, locale, clock.value, entryKey(e) in reminded, st, stacked = true, onRemind = { onRemind(e) }, onRecord = { onRecord(e) })
-                        else u.match?.let { m -> HubMatchRow(u, m, D, locale, clock.value, hub, stacked = true) }
+                        else u.match?.let { m -> HubMatchRow(u, m, D, locale, clock.value, hub, stacked = true, reminded = u.channels.firstOrNull()?.let { entryKey(it) in reminded } == true, onRemind = onRemind, onRecord = onRecord) }
                     } }
                 }
                 if (hub.lg.selected != SportFocus.UFC) item(key = "table") { MiniTable(D, hub, Modifier.fillMaxWidth()) }

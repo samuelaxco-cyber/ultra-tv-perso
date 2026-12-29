@@ -254,12 +254,9 @@ fun HomeScreen(
     val onHeroFocused = remember { { heroFocusDone = true } }
     val clock = rememberEpgClock()
     val sportOn = com.ultratv.tv.nativeapp.ui.sport.LocalSportEnabled.current
-    // Nombre de directs de sport (tuile « Sport » des raccourcis) : même ViewModel que la rangée « Sport en direct ».
-    val sportLive: Int? = if (sportOn) {
-        val sportVm: com.ultratv.tv.nativeapp.ui.sport.SportViewModel = hiltViewModel()
-        val sportState by sportVm.state.collectAsStateWithLifecycle()
-        sportState.live.size
-    } else null
+    // Matchs en cours : la rangée « Sport en direct » et le compteur de la tuile « Sport » montrent les mêmes.
+    val sportMatches = if (sportOn) com.ultratv.tv.nativeapp.ui.sport.homeMatches().value else null
+    val sportLive: Int? = sportMatches?.cards?.size
     // Équipe préférée (espace Sport › « Mon équipe ») : carte juste sous « À la une ».
     val myTeamSet = if (sportOn) {
         val teamVm: com.ultratv.tv.nativeapp.ui.sport.MyTeamViewModel = hiltViewModel()
@@ -297,7 +294,7 @@ fun HomeScreen(
                 else -> Unit
             }
         },
-        sportRow = { rowModifier, padding -> com.ultratv.tv.nativeapp.ui.sport.SportHomeSection(rowModifier, padding, playChannel, onGoSport) },
+        sportRow = { rowModifier, padding -> com.ultratv.tv.nativeapp.ui.sport.SportHomeSection(sportMatches ?: com.ultratv.tv.nativeapp.ui.sport.HomeMatches(), rowModifier, padding, playChannel, onGoSport) },
         teamRow = if (myTeamSet) ({ com.ultratv.tv.nativeapp.ui.sport.MyTeamHomeSection(playChannel, onGoSport) }) else null,
     )
 }

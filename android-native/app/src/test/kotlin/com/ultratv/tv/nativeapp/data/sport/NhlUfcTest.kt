@@ -254,4 +254,36 @@ class NhlUfcTest {
         val l = SportHubLogic.unlistedMatches(null, listOf(pre("es-nhl-1"), pre("es-ufc-2")), emptyList(), emptyList(), now, now + 86_400_000L)
         assertEquals(listOf("es-ufc-2"), l.map { it.id })
     }
+
+    // ───────────── seulement des matchs ─────────────
+
+    private fun prog(id: Long, title: String) = SportEntry(
+        com.ultratv.tv.nativeapp.data.db.ChannelEntity(id = id, providerId = 1, remoteId = "$id", name = "Chaîne $id", logo = null, categoryId = "s", streamUrl = "u"),
+        com.ultratv.tv.nativeapp.data.db.EpgEntity(channelId = id, title = title, description = null, startMs = 0L, endMs = 7_200_000L), true, true,
+    )
+    private fun guideCard(title: String, home: String? = null, away: String? = null) = LiveCardModel("g$title", "NHL", null, home, away, title, null, null, null, listOf(prog(1, title)), null)
+
+    @Test fun `en direct - les emissions sans match disparaissent, les matchs avec chaine passent devant`() {
+        val m = LeagueMatch("es-nhl-1", 0L, null, "Montreal Canadiens", "Boston Bruins", null, null, 1, 0, MatchState.LIVE, null, null)
+        val alone = LiveCardModel("m1", "NHL", null, m.home, m.away, m.title, 1, 0, m, emptyList(), null)
+        val onTv = alone.copy(key = "m2", match = m.copy(id = "es-nhl-2"), channels = listOf(prog(2, "LNH : Canadiens - Bruins")))
+        val show = guideCard("NHL Tonight"); val replay = guideCard("NHL : Oilers - Flames", "Oilers", "Flames"); val ufc = guideCard("UFC 300")
+        val cards = listOf(alone, show, replay, ufc, onTv)
+        assertEquals(listOf("m2", "m1"), SportHubLogic.onlyMatches(cards, emptySet()).map { it.key })
+        // Calendrier de la LNH en panne : le guide prend le relais, pour ses affiches seulement.
+        assertEquals(setOf("m2", "m1", replay.key), SportHubLogic.onlyMatches(cards, setOf("nhl")).map { it.key }.toSet())
+        assertEquals(setOf("m2", "m1", ufc.key), SportHubLogic.onlyMatches(cards, setOf("ufc")).map { it.key }.toSet())
+    }
+
+    @Test fun `a venir - le guide ne sert que sans calendrier`() {
+        val days = listOf(SportDay(0L, listOf(prog(1, "NHL : Oilers - Flames"), prog(2, "NHL Tonight"))))
+        assertEquals(0, SportHubLogic.guideGames(days, emptySet()).size)
+        assertEquals(listOf(1L), SportHubLogic.guideGames(days, setOf("nhl")).flatMap { it.entries }.map { it.channel.id })
+    }
+
+    @Test fun `chaines affichees - trois au plus, le reste est compte`() {
+        fun list(n: Int) = (1L..n).map { prog(it, "x") }
+        assertEquals(3 to 0, SportHubLogic.shownChannels(list(3)).let { it.first.size to it.second })
+        assertEquals(2 to 3, SportHubLogic.shownChannels(list(5)).let { it.first.size to it.second })
+    }
 }

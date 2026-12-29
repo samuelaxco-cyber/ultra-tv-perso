@@ -69,6 +69,10 @@ data class SportState(
     val entries: List<SportEntry> = emptyList(),
 )
 
+/** Matchs en cours montrés sur l'accueil. */
+@androidx.compose.runtime.Immutable
+data class HomeMatches(val cards: List<com.ultratv.tv.nativeapp.data.sport.LiveCardModel> = emptyList(), val noSpoiler: Boolean = false)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SportViewModel @Inject constructor(
@@ -154,6 +158,26 @@ class SportViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private fun linkKey(m: LeagueMatch) = listOf(m.id, m.startMs, m.home, m.away, m.state)
+
+    private var home: StateFlow<HomeMatches>? = null
+
+    /**
+     * Rangée « Sport en direct » de l'accueil : une carte par match en cours avec ses chaînes, jamais une carte par chaîne.
+     * Même durée de vie que cet écran (la rangée garde sa place au retour) ; calcul hors du fil principal.
+     */
+    fun homeMatches(leagues: kotlinx.coroutines.flow.Flow<LiveLeagues>): StateFlow<HomeMatches> = home ?: combine(
+        state, leagues, linked,
+    ) { st, lg, links ->
+        setMatches(lg.live.values.flatten())
+        if (!st.hasSource || st.loading) return@combine HomeMatches()
+        val cards = com.ultratv.tv.nativeapp.data.sport.SportHubLogic.liveCards(
+            null, null, null, emptyList(), st.live, st.entries, st.alsoOn, System.currentTimeMillis(), lg.live, links,
+        ) { it.prog.title }
+        // Sans avancement : la liste ne change (et l'accueil ne se recompose) que si un match, un score ou une chaîne change.
+        HomeMatches(com.ultratv.tv.nativeapp.data.sport.SportHubLogic.onlyMatches(cards, lg.noScores).map { it.copy(progress = null) }, lg.noSpoiler)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeMatches())
+        .also { home = it }
 
     /**
      * Écussons des équipes des directs et de « À venir » (TheSportsDB via le Worker) : d'abord ceux déjà connus (mémoire,

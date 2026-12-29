@@ -125,6 +125,7 @@ class SportRenderTest {
                         SportTvContent(
                             st = st, D = D, clock = clock, reminded = reminded,
                             onPlay = {}, onRemind = {}, onRecord = {}, onGoSettings = {},
+                            hub = HubState(lg = LeaguesState(noScores = setOf("nhl", "ufc"))),
                         )
                     }
                 }

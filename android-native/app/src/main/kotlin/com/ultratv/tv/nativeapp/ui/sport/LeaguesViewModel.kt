@@ -82,10 +82,16 @@ data class LeaguesState(
     val liveAll: Map<String, List<LeagueMatch>> = emptyMap(),
     /** Matchs de la LNH et de l'UFC réunis (« À venir » du filtre « Tout »). */
     val allMatches: List<LeagueMatch> = emptyList(),
+    /** Ligues dont le calendrier est indisponible (source en panne, app non associée) : le guide prend le relais. */
+    val noScores: Set<String> = emptySet(),
 ) {
     /** L'onglet Sport ne montre que la LNH et l'UFC. */
     val visible: List<League> get() = LeagueCatalog.shown
 }
+
+/** Ce que la rangée de l'accueil sait des ligues : matchs en direct, mode sans spoiler, ligues sans calendrier. */
+@Immutable
+data class LiveLeagues(val noSpoiler: Boolean = false, val live: Map<String, List<LeagueMatch>> = emptyMap(), val noScores: Set<String> = emptySet())
 
 /**
  * Espace « Compétitions » : la LNH et l'UFC (quelques appels seulement, tous mémorisés par le dépôt). Le direct n'est
@@ -149,6 +155,12 @@ class LeaguesViewModel @Inject constructor(
     }.flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    private fun liveOf(all: Map<String, Data>) = all.mapValues { LeagueLogic.live(it.value.matches) }.filterValues { it.isNotEmpty() }
+    private fun noScoresOf(all: Map<String, Data>) = all.filterValues { it.status == LeagueStatus.UNAVAILABLE || it.status == LeagueStatus.NOT_PAIRED }.keys.toSet()
+
+    /** Directs pour l'accueil, sans lire le classement. */
+    val live: kotlinx.coroutines.flow.Flow<LiveLeagues> = combine(noSpoiler, data) { ns, all -> LiveLeagues(ns, liveOf(all), noScoresOf(all)) }.distinctUntilChanged()
+
     /** Classement de la ligue affichée : lu (mémorisé 6 h) sauf, en mode sans spoiler, tant qu'on ne l'a pas affiché. */
     private val table = combine(effective, noSpoiler, revealedTables) { key, ns, rt -> Triple(key, ns, rt) }
         .distinctUntilChanged()
@@ -164,7 +176,7 @@ class LeaguesViewModel @Inject constructor(
         val d = all[key] ?: Data()
         LeaguesState(
             ns, key, d.status, d.stale, d.matches, tb.second.takeIf { tb.first == key },
-            liveAll = all.mapValues { LeagueLogic.live(it.value.matches) }.filterValues { it.isNotEmpty() },
+            liveAll = liveOf(all), noScores = noScoresOf(all),
             allMatches = all.values.flatMap { it.matches }.sortedBy { it.startMs ?: Long.MAX_VALUE },
         )
     }.combine(revealed) { s, r -> s.copy(revealed = r) }

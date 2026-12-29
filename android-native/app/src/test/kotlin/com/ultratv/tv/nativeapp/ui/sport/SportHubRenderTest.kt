@@ -92,6 +92,7 @@ class SportHubRenderTest {
     private val lonely = LeagueMatch("es-nhl-2", now - min(30), null, "Seattle Kraken", "Vancouver Canucks", null, null, 0, 0, MatchState.LIVE, "hk|end|p|1", null)
     private val later = LeagueMatch("es-nhl-3", now + min(130), null, "Edmonton Oilers", "Calgary Flames", null, null, null, null, MatchState.PRE, null, null)
     private val card = LeagueMatch("es-ufc-9", now - min(40), "UFC 323: Rodriguez vs. Garcia", null, null, null, null, null, null, MatchState.LIVE, null, null)
+    private val evening = LeagueMatch("es-nhl-4", now + min(37), null, "Toronto Maple Leafs", "Ottawa Senators", null, null, null, null, MatchState.PRE, null, null)
     private val gala = card.copy(id = "es-ufc-10", startMs = now + min(20 * 1440), name = "UFC Fight Night: Rodriguez vs. Garcia", state = MatchState.PRE)
 
     private fun rows(): List<StandingRow> {
@@ -103,8 +104,8 @@ class SportHubRenderTest {
     }
     private fun lgState(noSpoiler: Boolean = false, selected: String = "nhl") = LeaguesState(
         noSpoiler = noSpoiler, selected = selected, status = LeagueStatus.OK,
-        matches = if (selected == "ufc") listOf(card, gala) else listOf(game, lonely, later), table = if (selected == "ufc") null else rows(),
-        liveAll = mapOf("nhl" to listOf(game, lonely), "ufc" to listOf(card)), allMatches = listOf(game, card, lonely, later),
+        matches = if (selected == "ufc") listOf(card, gala) else listOf(game, lonely, evening, later), table = if (selected == "ufc") null else rows(),
+        liveAll = mapOf("nhl" to listOf(game, lonely), "ufc" to listOf(card)), allMatches = listOf(game, card, lonely, evening, later),
     )
 
     private fun capture(file: String, light: Boolean = false, touch: Boolean = false, content: @Composable () -> Unit) {
@@ -161,6 +162,25 @@ class SportHubRenderTest {
     @Test fun accueil_telephone_uneColonne() {
         capture("sport-hub-phone.png", touch = true) { home(HubState(lg = lgState(), all = true), true) }
         assertTrue(shown("Montreal Canadiens"))
+    }
+
+    /** Une émission de hockey en cours n'est pas un match : elle n'apparaît pas ; chaque match montre ses chaînes. */
+    @Test fun accueil_tv_tout_seulementDesMatchs() {
+        capture("sport-hub-tv-all.png") { home(HubState(lg = lgState(), all = true), false) }
+        assertTrue(shown("Stade 1 · 4K"))
+        assertTrue(shown("Toronto Maple Leafs – Ottawa Senators"))
+        assertTrue(!shown("carte principale", substring = true))
+    }
+
+    @Test fun rangeeAccueil_unMatchParCarte() {
+        val cards = com.ultratv.tv.nativeapp.data.sport.SportHubLogic.onlyMatches(
+            com.ultratv.tv.nativeapp.data.sport.SportHubLogic.liveCards(null, null, null, emptyList(), st().live, all, st().alsoOn, now, lgState().liveAll) { "" }, emptySet(),
+        )
+        assertEquals(3, cards.size)
+        capture("sport-accueil-rangee.png") {
+            Box(Modifier.padding(start = 40.dp, top = 40.dp)) { SportHomeRow(HomeMatches(cards), Modifier, androidx.compose.foundation.layout.PaddingValues(), {}, {}) }
+        }
+        assertTrue(shown("Sport en direct"))
     }
 
     private fun stat(key: String, h: Int, a: Int) = StatItem(key, h, a)

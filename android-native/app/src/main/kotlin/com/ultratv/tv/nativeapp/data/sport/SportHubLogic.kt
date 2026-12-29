@@ -168,6 +168,31 @@ object SportHubLogic {
         return cards + alone
     }
 
+    /**
+     * L'écran ne montre que de VRAIS matchs (ou galas), une carte chacun : une émission du guide sans match relié
+     * (reprise, magazine, avant-match) disparaît. Seule exception, une ligue sans calendrier disponible ([noScores]) :
+     * le guide la remplace, pour ses affiches à deux équipes et ses galas UFC. Les matchs qu'on peut regarder d'abord.
+     */
+    fun onlyMatches(cards: List<LiveCardModel>, noScores: Set<String>): List<LiveCardModel> = cards.filter { c ->
+        if (c.match != null) return@filter true
+        val league = c.channels.firstOrNull()?.let(SportFocus::leagueOf)
+        fromGuide(league, c.home != null && c.away != null, noScores)
+    }.sortedBy { it.channels.isEmpty() }
+
+    private fun fromGuide(league: String?, twoTeams: Boolean, noScores: Set<String>): Boolean =
+        (league == null || league in noScores) && (twoTeams || league == SportFocus.UFC)
+
+    /** « À venir » d'une ligue sans calendrier disponible : ses affiches annoncées par le guide (même règle que [onlyMatches]). */
+    fun guideGames(days: List<SportDay>, noScores: Set<String>): List<SportDay> = days.map { d ->
+        SportDay(d.dayStartMs, d.entries.filter { e -> fromGuide(SportFocus.leagueOf(e), matchLineOf(e.prog.title).let { it.home != null && it.away != null }, noScores) })
+    }.filter { it.entries.isNotEmpty() }
+
+    /** Chaînes à afficher (sans doublon de nom et de qualité) et nombre de celles qui restent : au plus [max] lignes. */
+    fun shownChannels(channels: List<SportEntry>, max: Int = 3): Pair<List<SportEntry>, Int> {
+        val all = channels.distinctBy { it.channel.title to qualityOf(it.channel) }
+        return if (all.size <= max) all to 0 else all.take(max - 1) to all.size - (max - 1)
+    }
+
     /** Chaînes d'un match : celles dont le guide annonce l'affiche, puis les chaînes confirmées par [HockeyLinks]. */
     fun channelsOf(m: LeagueMatch, entries: List<SportEntry>, linked: Map<String, List<SportEntry>>): List<SportEntry> {
         val direct = LeagueChannels.channelsFor(m, entries)
