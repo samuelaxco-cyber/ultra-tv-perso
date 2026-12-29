@@ -4,6 +4,21 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.89] — 2026-12-29 (Android) — Sport : seulement les matchs, avec leurs chaînes
+
+- Accueil de la télé, rangée « Sport en direct » : une carte par match en cours (avant : une carte par chaîne). OK lance la meilleure chaîne ; sans chaîne trouvée, OK ouvre l'onglet Sport. Aucun match : la rangée disparaît. La tuile « Sport » compte les matchs.
+- Onglet Sport : les émissions, reprises et avant-matchs n'apparaissent plus, seulement les matchs de la NHL et les galas de l'UFC.
+- Les chaînes d'un match sont écrites en entier, une par ligne, au bas de sa carte. Les matchs sans chaîne trouvée passent après les autres.
+- « À venir » : une ligne par match avec ses chaînes, « Me rappeler » et « Enregistrer ».
+- Si le calendrier d'une ligue ne répond pas, le guide télé prend le relais.
+
+### In English
+- TV home, "Live sports" row: one card per game in progress (previously one per channel). OK plays the best channel, or opens Sports when none was found. No game: the row disappears. The "Sports" tile counts games.
+- Sports tab: shows, replays and pre-games no longer appear, only NHL games and UFC events.
+- A game's channels are written in full, one per line, at the bottom of its card. Games without a channel come last.
+- "Upcoming": one line per game with its channels, "Remind me" and "Record".
+- If a league's schedule is unavailable, the TV guide takes over.
+
 ## [1.5.88] — 2026-12-27 (Android) — Tri par date de sortie, chaînes des matchs en direct, résultats et fiches d'équipe
 
 - Films et séries, tri « Date de sortie » : classement au jour près, le plus récent d'abord (avant : l'année seulement). Un titre dont seule l'année est connue passe après les titres datés de la même année.
