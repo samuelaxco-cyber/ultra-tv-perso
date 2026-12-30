@@ -113,13 +113,44 @@ internal class SignalTrace(private val now: () -> Long = { System.nanoTime() / 1
     }
 }
 
+/**
+ * Heure zéro d'une connexion rouverte par le lecteur lui-même. Réseau coupé en plein direct : ExoPlayer rouvre l'adresse et
+ * repart à la position zéro, mais son extracteur garde l'horloge de l'ANCIENNE connexion. Le serveur, lui, a souvent une
+ * autre horloge (RDS, 29 déc. : 16 minutes dans le passé) : toutes les images étaient jetées comme trop vieilles, image
+ * figée. Chaque connexion repart donc de sa première image ou de son premier son. Première connexion : l'extracteur s'en
+ * charge déjà, rien n'est touché, sauf un départ daté franchement dans le passé. Logique pure, fil de chargement seulement.
+ */
+internal class ConnectionClock {
+    private var seen = false
+    private var restarted = false
+    private var baseUs = 0L
+
+    /** Nouvelle lecture depuis [timeUs] ; un vrai déplacement (heure non nulle) garde les heures de l'extracteur. */
+    fun seek(timeUs: Long) { restarted = (restarted || seen) && timeUs == 0L; seen = false; baseUs = 0L }
+
+    /** Image ou son : le premier fixe l'heure zéro. [onBase] reçoit l'écart retiré, en µs, s'il est notable. */
+    fun avTime(timeUs: Long, onBase: (Long) -> Unit = {}): Long {
+        if (!seen) {
+            seen = true
+            baseUs = if (restarted || timeUs <= -AudioRealign.MIN_US) timeUs else 0L
+            if (restarted || baseUs != 0L) onBase(baseUs)
+        }
+        return timeUs - baseUs
+    }
+
+    fun textTime(timeUs: Long): Long = timeUs - baseUs
+}
+
 /** Extracteur MPEG-TS d'un direct, avec [AudioRealign] ; [onShift] reçoit l'écart corrigé, en ms. */
 @UnstableApi
 internal class RealigningExtractor(delegate: Extractor, private val onShift: (Long) -> Unit) : ForwardingExtractor(delegate) {
     private val realign = AudioRealign()
     private val trace = SignalTrace()
+    private val clock = ConnectionClock()
 
-    override fun seek(position: Long, timeUs: Long) { realign.reset(); trace.reset(); super.seek(position, timeUs) }
+    private fun avTime(timeUs: Long): Long = clock.avTime(timeUs) { com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live clock rebased by=${it / 1_000L}ms") }
+
+    override fun seek(position: Long, timeUs: Long) { realign.reset(); trace.reset(); clock.seek(timeUs); super.seek(position, timeUs) }
 
     override fun init(output: ExtractorOutput) = super.init(object : ForwardingExtractorOutput(output) {
         override fun track(id: Int, type: Int): TrackOutput {
@@ -127,20 +158,22 @@ internal class RealigningExtractor(delegate: Extractor, private val onShift: (Lo
             return when (type) {
                 C.TRACK_TYPE_AUDIO -> object : ForwardingTrackOutput(t) {
                     override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
-                        trace.audio(timeUs)
-                        super.sampleMetadata(realign.audio(timeUs), flags, size, offset, cryptoData)
+                        val t = avTime(timeUs)
+                        trace.audio(t)
+                        super.sampleMetadata(realign.audio(t), flags, size, offset, cryptoData)
                     }
                 }
                 C.TRACK_TYPE_VIDEO -> object : ForwardingTrackOutput(t) {
                     override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
-                        trace.video(timeUs)?.let { com.ultratv.tv.nativeapp.RemoteLog.warn("play", it) }
-                        if (realign.video(timeUs)) onShift(realign.gapUs / 1_000L)
-                        super.sampleMetadata(realign.picture(timeUs), flags, size, offset, cryptoData)
+                        val t = avTime(timeUs)
+                        trace.video(t)?.let { com.ultratv.tv.nativeapp.RemoteLog.warn("play", it) }
+                        if (realign.video(t)) onShift(realign.gapUs / 1_000L)
+                        super.sampleMetadata(realign.picture(t), flags, size, offset, cryptoData)
                     }
                 }
                 C.TRACK_TYPE_TEXT -> object : ForwardingTrackOutput(t) {
                     override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) =
-                        super.sampleMetadata(realign.picture(timeUs), flags, size, offset, cryptoData)
+                        super.sampleMetadata(realign.picture(clock.textTime(timeUs)), flags, size, offset, cryptoData)
                 }
                 else -> t
             }

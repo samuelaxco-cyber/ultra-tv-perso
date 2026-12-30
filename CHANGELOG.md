@@ -4,6 +4,19 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.90] — 2026-12-29 (Android) — Direct : image figée après une coupure, retour en 1080p
+
+- Direct coupé quelques secondes puis rouvert : l'image restait figée quand le fournisseur revenait avec une autre horloge (RDS, 16 minutes dans le passé). L'heure est maintenant remise à zéro à chaque connexion.
+- Chaîne qui reçoit des données sans afficher aucune image : elle est relancée après environ 12 secondes, au lieu d'attendre.
+- Retour sur une chaîne par une autre ligne du fournisseur : la copie la plus nette déjà vue est reprise (1080p plutôt que 720p). Le réglage de qualité, une copie en panne et un choix fait dans « Autres sources » ou « Autres qualités » restent respectés.
+- Diagnostic : la cause d'une coupure et chaque reconnexion du direct sont notées, sans adresse.
+
+### In English
+- Live channel dropped for a few seconds then reopened: the picture stayed frozen when the provider came back with a different clock. Time is now reset on every connection.
+- A channel that receives data without showing any picture is restarted after about 12 seconds.
+- Coming back to a channel through another provider entry: the sharpest copy already watched is used (1080p rather than 720p). The quality setting, a failed copy and a manual choice are still respected.
+- Diagnostics: the cause of a drop and every live reconnection are logged, without any address.
+
 ## [1.5.89] — 2026-12-29 (Android) — Sport : seulement les matchs, avec leurs chaînes
 
 - Accueil de la télé, rangée « Sport en direct » : une carte par match en cours (avant : une carte par chaîne). OK lance la meilleure chaîne ; sans chaîne trouvée, OK ouvre l'onglet Sport. Aucun match : la rangée disparaît. La tuile « Sport » compte les matchs.

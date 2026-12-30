@@ -354,13 +354,25 @@ class PlayerViewModel @Inject constructor(
         ))
     }
 
+    /** Lance [target], ou la copie plus nette de la même chaîne déjà vue (voir [LiveBestCopy]) ; la liste garde la ligne choisie. */
+    private fun setLiveBest(target: com.ultratv.tv.nativeapp.data.db.ChannelEntity): String {
+        val best = com.ultratv.tv.nativeapp.ui.player.engine.LiveBestCopy.session.best(target) { com.ultratv.tv.nativeapp.data.quality.MeasuredQualityStore.state[it] }
+        setLive(best, best.streamUrl)
+        if (best.remoteId != target.remoteId) {
+            com.ultratv.tv.nativeapp.RemoteLog.info("play", "live best copy used")
+            copyChannel.value = best
+            copyRow = "${best.providerId}:${best.remoteId}" to "${target.providerId}:${target.remoteId}"
+        }
+        return best.streamUrl
+    }
+
     /** Chaîne suivante / précédente de la file de zapping (live) ; renvoie la nouvelle URL ou null. */
     // Chaîne verrouillée : la file ne bouge pas, la fenêtre de code s'affiche (guard.pending) ; null jusqu'à l'accord.
     suspend fun zap(forward: Boolean): String? {
         val target = zapQueue.peek(forward) ?: return null
         return guard.request(target) {
             com.ultratv.tv.nativeapp.ui.player.zap.ZapTune.onZap(android.os.SystemClock.uptimeMillis())
-            zapQueue.moveTo(target); setLive(target, target.streamUrl); target.streamUrl
+            zapQueue.moveTo(target); setLiveBest(target)
         }
     }
 
@@ -533,9 +545,7 @@ class PlayerViewModel @Inject constructor(
         return guard.request(channel) {
             if (browsed != null) zapQueue.set(browsed.map { it.channel }, channel)   // autre catégorie : la file devient cette catégorie
             else zapQueue.state.value?.let { zapQueue.set(it.channels, channel) }
-            val resolved = channel.streamUrl
-            setLive(channel, resolved)
-            resolved
+            setLiveBest(channel)
         }
     }
 
@@ -549,7 +559,7 @@ class PlayerViewModel @Inject constructor(
         if (inQueue && browsedEntries.value == null) return zapTo(channel)
         val inCategory = channel.categoryId?.let { channelOrder.categoryWindow(channel.providerId, it, null, 300) }.orEmpty()
         val list = if (inCategory.any { it.id == channel.id }) inCategory else listOf(channel) + inCategory
-        return guard.request(channel) { zapQueue.set(list, channel); setLive(channel, channel.streamUrl); channel.streamUrl }
+        return guard.request(channel) { zapQueue.set(list, channel); setLiveBest(channel) }
     }
 
     /** Épisode suivant (saison suivante comprise) devenu l'élément courant ; null en fin de série ou hors épisode. */
@@ -1432,6 +1442,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit, onHome: (() -> 
             val m = com.ultratv.tv.nativeapp.data.quality.MeasuredQuality.measure(st?.resolution, st?.frameRate)
             if (m != null) {
                 liveMeasured = m
+                com.ultratv.tv.nativeapp.ui.player.engine.LiveBestCopy.session.played(ch, m)
                 // Cadence parfois connue un peu plus tard (VLC) : on continue tant qu'elle manque.
                 if (com.ultratv.tv.nativeapp.data.quality.MeasuredQuality.fpsOfPacked(m) != null || it == 3) {
                     store.put(measureCtx, store.key(ch.providerId, ch.remoteId), m)

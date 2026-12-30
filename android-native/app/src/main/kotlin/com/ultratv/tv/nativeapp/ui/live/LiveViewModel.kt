@@ -387,10 +387,14 @@ class LiveViewModel @Inject constructor(
         val raw = prefs.flow.first().preferredQuality
         val lowRam = adaptive.state.value.auto.lowRam
         // Box basse : « auto » ne change que les chaînes 4K (jamais de montée en qualité).
-        if (lowRam && raw == "auto" && c.quality < 4) return c
         val pref = effectiveQualityPref(raw, lowRam)
-        if (pref == "auto") return c
-        return pickVariant(c, variantsOf(c), pref)
+        val variants = variantsOf(c)
+        val picked = if (pref == "auto" || (lowRam && raw == "auto" && c.quality < 4)) c else pickVariant(c, variants, pref)
+        // Copie plus nette de la même chaîne, déjà vue et mesurée : reprise au retour (réglage de qualité respecté).
+        com.ultratv.tv.nativeapp.data.quality.MeasuredQualityStore.load(appCtx)
+        return com.ultratv.tv.nativeapp.ui.player.engine.LiveBestCopy.session.best(picked, variants, com.ultratv.tv.nativeapp.data.repo.LiveUltra.capOf(pref), lockedChannels.value) {
+            com.ultratv.tv.nativeapp.data.quality.MeasuredQualityStore.state[it]
+        }
     }
 
     /**
@@ -404,7 +408,7 @@ class LiveViewModel @Inject constructor(
         viewModelScope.launch {
             _resolving.value = true
             try {
-                val channel = if (exact) channel0 else preferredVariant(channel0)
+                val channel = if (exact) channel0.also { com.ultratv.tv.nativeapp.ui.player.engine.LiveBestCopy.session.choose(it) } else preferredVariant(channel0)
                 val cat = selectedCategory.value
                 val window = when (cat) {
                     CATEGORY_FAVORITES -> channelOrder.favorites(channel.providerId)

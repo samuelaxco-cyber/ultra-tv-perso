@@ -89,6 +89,7 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     /** Film sur une télé : fréquence de l'écran adaptée AVANT le départ. */
     private val rateHold = FrameRateHold { android.os.SystemClock.elapsedRealtime() }
     private var firstFrameWaiting = false
+    private var lastLoadErrorMs = 0L
 
     /** Cadence mesurée pendant le téléchargement (fil de chargement). */
     private val onDownloadedFps: (Int, Float) -> Unit = { gen, fps ->
@@ -254,6 +255,16 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
                     eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String,
                     initializedTimestampMs: Long, initializationDurationMs: Long,
                 ) { audioDecoderName = decoderName }
+                // Direct coupé que le lecteur rouvre de lui-même : seule trace de la cause (type d'erreur, jamais le message ni l'adresse).
+                override fun onLoadError(
+                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, loadEventInfo: androidx.media3.exoplayer.source.LoadEventInfo,
+                    mediaLoadData: androidx.media3.exoplayer.source.MediaLoadData, error: java.io.IOException, wasCanceled: Boolean,
+                ) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (!config.isLive || wasCanceled || (lastLoadErrorMs != 0L && now - lastLoadErrorMs < LOAD_ERROR_LOG_MS)) return
+                    lastLoadErrorMs = now
+                    com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live load error ${error.javaClass.simpleName}/${error.cause?.javaClass?.simpleName ?: "-"} http=${(error as? HttpDataSource.InvalidResponseCodeException)?.responseCode ?: "-"} after=${loadEventInfo.loadDurationMs}ms bytes=${loadEventInfo.bytesLoaded}")
+                }
                 // Compteurs gardés ici : ExoPlayer les remet à null dès qu'une erreur coupe les décodeurs (voir [audioNeverStarted]).
                 override fun onAudioEnabled(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderCounters: androidx.media3.exoplayer.DecoderCounters) { audioCounters = decoderCounters }
                 override fun onVideoEnabled(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderCounters: androidx.media3.exoplayer.DecoderCounters) { videoCounters = decoderCounters }
@@ -772,6 +783,8 @@ class ExoEngine(private val ctx: Context, override val config: EngineConfig) : P
     private companion object {
         /** Attente maximale de la destruction des décodeurs sur le fil principal (le reste se termine en arrière-plan). */
         const val RELEASE_WAIT_MS = 50L
+        /** Une ligne de coupure réseau au plus par période. */
+        private const val LOAD_ERROR_LOG_MS = 10_000L
         val HDMI_TYPES = setOf(android.media.AudioDeviceInfo.TYPE_HDMI, android.media.AudioDeviceInfo.TYPE_HDMI_ARC, android.media.AudioDeviceInfo.TYPE_HDMI_EARC)
     }
 }

@@ -34,6 +34,7 @@ class PlaybackSessionBufferingTest {
         val bus = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
         var frames = 0L
         var pos = 0L
+        var thrown = 0L
         override val view: View = View(ApplicationProvider.getApplicationContext())
         override val events = bus
         override val reusable: Boolean get() = true
@@ -44,7 +45,8 @@ class PlaybackSessionBufferingTest {
         override val isPlaying = true
         override val positionMs get() = pos
         override val durationMs = -1L
-        override fun renderedFrames(): Long = frames
+        override fun renderedFrames(): Long = frames + thrown
+        override fun displayedFrames(): Long = frames
         override fun audioTracks() = emptyList<TrackInfo>()
         override fun subtitleTracks() = emptyList<TrackInfo>()
         override fun selectAudio(id: String) {}
@@ -108,6 +110,17 @@ class PlaybackSessionBufferingTest {
         scope.advanceTimeBy(2_100); scope.runCurrent()   // plus aucune image ni position
         assertTrue(s.state.value.buffering)
         scope.advanceTimeBy(13_000); scope.runCurrent()
+        assertEquals(2, created.single().loads.size)
+    }
+
+    /** RDS, 29 déc. : flux rouvert avec une horloge en retard, toutes les images jetées, écran figé 70 s sans reconnexion. */
+    @Test
+    fun imagesToutesJetees_neComptentPas_reconnexionApres12s() {
+        val s = session(); s.start("http://a/1", "1:a"); scope.runCurrent()
+        emit(EngineEvent.FirstFrame)
+        emit(EngineEvent.Buffering)
+        repeat(70) { created.last().thrown += 5; scope.advanceTimeBy(200); scope.runCurrent() }
+        assertTrue(s.state.value.buffering || created.single().loads.size == 2)
         assertEquals(2, created.single().loads.size)
     }
 

@@ -24,6 +24,10 @@ class LiveCopyMemory(
         return ordered.firstOrNull { it !in failed }
     }
 
+    /** [key] est-elle tombée en panne récemment ? */
+    @Synchronized
+    fun isFailed(key: String): Boolean = failed[key]?.let { nowMs() - it < forgetMs } == true
+
     /** « Réessayer » demandé par la personne : toutes les copies redeviennent possibles. */
     @Synchronized
     fun clear() { failed.clear() }

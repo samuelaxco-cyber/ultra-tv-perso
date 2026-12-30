@@ -116,6 +116,42 @@ class AudioRealignTest {
         assertTrue("écart restant ${(video - audio) / 1000} ms", kotlin.math.abs(video - audio) < 150_000L)
     }
 
+    /** RDS, 29 déc. : connexion rouverte par le lecteur (même extracteur, retour à zéro), autre horloge chez le fournisseur. */
+    @Test fun vraiExtracteur_connexionRouverte_repartDeZero_quelleQueSoitLHorloge() {
+        for (second in listOf(1_040L, 2_033L, 2_600L)) for (lag in listOf(0L, 25_000L)) {
+            val tracks = HashMap<Int, Track>()
+            val ex = LiveCaptions.extractorsFactory(onAudioShift = {}).createExtractors()
+            var used: Extractor? = null
+            for (start in listOf(2_000L, second)) {
+                val ds = ByteArrayDataSource(SyntheticLiveTs.bytes(frames = 60, audioLagMs = lag, startSec = start)); ds.open(DataSpec(Uri.EMPTY))
+                val input = DefaultExtractorInput(ds, 0, C.LENGTH_UNSET.toLong())
+                val e = used ?: ex.first { it.sniff(input).also { input.resetPeekPosition() } }.also { x ->
+                    used = x
+                    x.init(object : ExtractorOutput {
+                        override fun track(id: Int, type: Int): TrackOutput = tracks.getOrPut(type) { Track() }
+                        override fun endTracks() {}
+                        override fun seekMap(seekMap: SeekMap) {}
+                    })
+                }
+                tracks.values.forEach { it.times.clear() }
+                e.seek(0, 0)
+                val pos = PositionHolder()
+                while (e.read(input, pos) != Extractor.RESULT_END_OF_INPUT) Unit
+                val video = tracks.getValue(C.TRACK_TYPE_VIDEO).times; val audio = tracks.getValue(C.TRACK_TYPE_AUDIO).times
+                assertTrue("départ $start lag $lag : ${video.first()}", kotlin.math.abs(video.first()) < 200_000L)
+                assertTrue("son $start lag $lag : ${video.last() - audio.last()}", kotlin.math.abs(video.last() - audio.last()) < 150_000L)
+            }
+        }
+    }
+
+    @Test fun horloge_premiereConnexionIntacte_departDansLePasseRecale_deplacementRespecte() {
+        val c = ConnectionClock(); c.seek(0)
+        assertEquals(300_000L, c.avTime(300_000L)); assertEquals(2 * s, c.avTime(2 * s))
+        c.seek(0); assertEquals(0L, c.avTime(-960 * s)); assertEquals(s, c.textTime(-959 * s))
+        c.seek(40 * s); assertEquals(40 * s, c.avTime(40 * s))
+        assertEquals(0L, ConnectionClock().avTime(-960 * s))
+    }
+
     @Test fun vraiExtracteur_directNormal_ouFilm_heuresInchangees() {
         val shifts = mutableListOf<Long>()
         val (v, a) = lastTimes(0) { shifts += it }

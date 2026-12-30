@@ -15,8 +15,9 @@ object SyntheticLiveTs {
     const val PID_DVBSUB = 0x102
     const val PID_TELETEXT = 0x103
 
+    /** [startSec] : horloge du fournisseur à la première image. */
     /** [audioLagMs] : son AAC joint à chaque image, daté d'autant AVANT elle (null = aucun son, comme avant). */
-    fun bytes(frames: Int = 6, withCea608: Boolean = true, audioLagMs: Long? = null): ByteArray {
+    fun bytes(frames: Int = 6, withCea608: Boolean = true, audioLagMs: Long? = null, startSec: Long? = null): ByteArray {
         val out = ByteArrayOutputStream()
         val cc = IntArray(0x2000)
         fun emit(pid: Int, pusi: Boolean, payload: ByteArray) {
@@ -57,7 +58,7 @@ object SyntheticLiveTs {
         }.toByteArray()
         psi(PID_PMT, section(0x02, 1, pmt))
 
-        val startPts = 90_000L * (if (audioLagMs == null) 1 else 200)
+        val startPts = 90_000L * (startSec ?: if (audioLagMs == null) 1 else 200)
         for (i in 0 until frames) {
             val nal = ByteArrayOutputStream()
             nal.write(startCode()); nal.write(byteArrayOf(0x09, 0xF0.toByte()))                    // délimiteur d'unité d'accès

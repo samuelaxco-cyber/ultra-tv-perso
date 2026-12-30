@@ -1006,8 +1006,11 @@ class PlaybackSession(
         if (reconnectAllowed && stallJob?.isActive != true) stallJob = scope.launch { delay(STALL_MS + kotlin.math.abs(audioTuning(tuningKey).delayMs)); reconnectLive(LiveRecoveryPolicy.Cause.STALL) }
     }
 
-    /** Relevé de progression réelle du moteur en place (null sans moteur). */
-    fun progressMark(): ProgressMark? = engine?.let { e -> runCatching { ProgressMark(e.renderedFrames(), e.positionMs) }.getOrNull() }
+    /**
+     * Relevé de progression réelle du moteur en place (null sans moteur). Images AFFICHÉES seulement : un direct rouvert avec
+     * une horloge en retard sort des images aussitôt jetées ; les compter faisait croire à une lecture qui avance (RDS, 29 déc.).
+     */
+    fun progressMark(): ProgressMark? = engine?.let { e -> runCatching { ProgressMark(e.displayedFrames(), e.positionMs) }.getOrNull() }
 
     /**
      * Chargement signalé par le moteur après la première image : l'état « buffering » ne reste vrai que si la lecture
@@ -1075,11 +1078,13 @@ class PlaybackSession(
         startupJob = scope.launch {
             var last = e.loadProgress()
             var waited = 0L
+            // Direct qui jouait déjà : des données sans aucune image ne valent pas une longue attente, on rouvre plus tôt.
+            val max = if (reconnectAllowed && playedThisItem) minOf(2 * step, STARTUP_MAX_MS) else STARTUP_MAX_MS
             while (true) {
                 delay(step); waited += step
                 if (firstFrame || engine !== e) return@launch
                 val p = e.loadProgress()
-                if (p > last && waited < STARTUP_MAX_MS) { last = p; continue }
+                if (p > last && waited < max) { last = p; continue }
                 break
             }
             // Direct qui jouait puis rechargé après une coupure : on retente la reconnexion (bornée), pas de changement de moteur.
@@ -1373,6 +1378,7 @@ class PlaybackSession(
             lastHttp = null; playedSinceMs = 0L
         }
         android.util.Log.i("UltraPlay", "live reconnect #$reconnects in ${wait.delayMs}ms engine=${combo.engine} cause=${cause.name.lowercase()}")
+        com.ultratv.tv.nativeapp.RemoteLog.warn("play", "live reconnect #$reconnects cause=${cause.name.lowercase()} engine=${combo.engine.name} http=${lastHttp ?: "-"} played=${if (playedSinceMs == 0L) 0 else (System.currentTimeMillis() - playedSinceMs) / 1000}s")
         _notices.tryEmit(Notice.RETRYING)
         reconnectJob = scope.launch {
             delay(wait.delayMs)
