@@ -120,7 +120,7 @@ fun DesignStrings.genreName(code: String): String = when (code) {
         code.startsWith("SG_") -> com.ultratv.tv.nativeapp.data.repo.CatalogNames.of(code) ?: code
         code.startsWith("RE_") -> com.ultratv.tv.nativeapp.data.repo.CatalogNames.of(code)?.let { tx(R.string.cat_by_director, it) } ?: code
         code.startsWith("AC_") -> com.ultratv.tv.nativeapp.data.repo.CatalogNames.of(code)?.let { tx(R.string.cat_with_actor, it) } ?: code
-        code.startsWith("PF_") -> com.ultratv.tv.nativeapp.data.repo.CatalogNames.of(code)?.let { tx(R.string.cat_also_on, it) } ?: code
+        code.startsWith("PF_") -> com.ultratv.tv.nativeapp.data.repo.CatalogNames.of(code)?.let { tx(R.string.cat_also_on, com.ultratv.tv.nativeapp.data.repo.PlatformNames.clean(it)) } ?: code
         code.startsWith("D_") && code.length == 6 -> tx(R.string.cat_list_decade, code.drop(2).toInt())
         com.ultratv.tv.nativeapp.data.repo.CatalogLists.isYear(code) -> code.drop(2)
         // Pays d'origine : nom du pays dans la langue de l'application (Locale Java).

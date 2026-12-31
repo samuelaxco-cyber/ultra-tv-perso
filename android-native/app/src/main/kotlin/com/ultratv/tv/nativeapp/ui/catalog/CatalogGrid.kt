@@ -319,7 +319,7 @@ class CatalogGridViewModel @Inject constructor(
                 }.map { cnt ->
                     val live = cnt.filter { it.n > 0 && it.categoryId != null }
                     src to com.ultratv.tv.nativeapp.data.repo.CatalogLists.sorted(live, { it.categoryId!! }, { it.n }).map { val id = it.categoryId!!; CategoryChip(id, id, it.n, isGenre = true) }
-                }.runningFold(src to emptyList<CategoryChip>()) { shown, fresh -> src to keepOrder(shown.second, fresh.second) { it.remoteId } }.drop(1)
+                }.runningFold(src to emptyList<CategoryChip>()) { shown, fresh -> src to com.ultratv.tv.nativeapp.data.repo.CatalogLists.headFirst(keepOrder(shown.second, fresh.second) { it.remoteId }) { it.remoteId } }.drop(1)
             } else {
                 val counts: Flow<List<CategoryCount>> = if (k == CatalogKind.MOVIES) movieDao.observeCategoryCounts(p).atMostEvery(1_000).snapshotWhile(syncing) else seriesDao.observeCategoryCounts(p).atMostEvery(1_000).snapshotWhile(syncing)
                 combine(catalog.categories(p, kindName), counts, favCats.keys) { cats: List<CategoryEntity>, cnt, fk ->
@@ -342,7 +342,8 @@ class CatalogGridViewModel @Inject constructor(
      * apparaissait en gris puis disparaissait). null = pas encore calculées.
      */
     val rowChips: StateFlow<List<CategoryChip>?> by lazy {
-        combine(chipsFull, _filter, pid, kind) { cf, f, p, k -> RowChipsQuery(cf, f, p, k) }.mapLatest { (cf, f, p, k) ->
+        val rows = chipsFull.map { cf -> if (cf?.first == CategorySource.GENRES) cf.first to com.ultratv.tv.nativeapp.data.repo.CatalogLists.forRows(cf.second) { it.remoteId } else cf }
+        combine(rows, _filter, pid, kind) { cf, f, p, k -> RowChipsQuery(cf, f, p, k) }.mapLatest { (cf, f, p, k) ->
             when {
                 cf == null -> null
                 p == null || (f.minRating <= 0 && f.yearFrom == 0 && f.yearTo == 0) -> cf.second
@@ -403,8 +404,8 @@ class CatalogGridViewModel @Inject constructor(
                     if (p != null && f.usesRating) try { ranking.apply(p, kindName(k)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
                     emitAll(
                         if (p == null) flowOf(emptyList())
-                        else if (k == CatalogKind.MOVIES) (if (genre) movieDao.observeGenreRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE) else movieDao.observeRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> val lib = trakt.library.value; l.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating, watched = lib.isMovieWatched(it.title, it.year)) } }
-                        else (if (genre) seriesDao.observeGenreRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE) else seriesDao.observeRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> l.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } },
+                        else if (k == CatalogKind.MOVIES) (if (genre) movieDao.observeGenreRowFiltered(p, cat, f.sortFor(cat).code, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE) else movieDao.observeRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> val lib = trakt.library.value; l.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating, watched = lib.isMovieWatched(it.title, it.year)) } }
+                        else (if (genre) seriesDao.observeGenreRowFiltered(p, cat, f.sortFor(cat).code, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE) else seriesDao.observeRowFiltered(p, cat, f.sortCode, f.minRating, f.yearFrom, f.yearTo, ROW_SIZE)).atMostEvery(1_000).snapshotWhile(syncing).map { l -> l.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating) } },
                     )
                 }.firstFilled()
             }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(30_000), null)
@@ -432,7 +433,7 @@ class CatalogGridViewModel @Inject constructor(
             val genre = if (t?.source == CategorySource.GENRES) (t.codes ?: listOfNotNull(cat)).takeIf { it.isNotEmpty() }?.let { com.ultratv.tv.nativeapp.data.repo.CatalogLists.combo(it) } else null
             if (p == null || t == null || f == null) flowOf(PagingData.empty())
             else if (k == CatalogKind.MOVIES) Pager(com.ultratv.tv.nativeapp.data.repo.PagingMemory.config(42, 28, 84)) {
-                if (genre != null) when (f.sort) {
+                if (genre != null) when (f.sortFor(genre.codes.singleOrNull())) {
                     CatalogFilter.Sort.RATING -> movieDao.pagedGenreByRating(p, genre.codes, genre.nf, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     CatalogFilter.Sort.TITLE -> movieDao.pagedGenreByTitle(p, genre.codes, genre.nf, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     CatalogFilter.Sort.RECENT -> movieDao.pagedGenreByRecent(p, genre.codes, genre.nf, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
@@ -450,7 +451,7 @@ class CatalogGridViewModel @Inject constructor(
                 else if (cat == null) movieDao.pagedAll(p, lv.useLang, lv.langs) else movieDao.pagedForCategory(p, cat, lv.useLang, lv.langs)
             }.flow.map { pd -> val lib = trakt.library.value; pd.map { PosterItem(it.id, it.title, it.poster, it.year, it.shownRating, it.lang, lib.isMovieWatched(it.title, it.year)) } }
             else Pager(com.ultratv.tv.nativeapp.data.repo.PagingMemory.config(42, 28, 84)) {
-                if (genre != null) when (f.sort) {
+                if (genre != null) when (f.sortFor(genre.codes.singleOrNull())) {
                     CatalogFilter.Sort.RATING -> seriesDao.pagedGenreByRating(p, genre.codes, genre.nf, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     CatalogFilter.Sort.TITLE -> seriesDao.pagedGenreByTitle(p, genre.codes, genre.nf, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
                     CatalogFilter.Sort.RECENT -> seriesDao.pagedGenreByRecent(p, genre.codes, genre.nf, lv.useLang, lv.langs, f.minRating, f.yearFrom, f.yearTo)
@@ -866,8 +867,8 @@ internal fun categorySections(chips: List<CategoryChip>): List<Pair<String?, Lis
     for (c in chips) {
         val key: String? = when {
             c.remoteId == ALL_TITLES_KEY || c.remoteId == COMBO_KEY || !c.isGenre -> null
-            com.ultratv.tv.nativeapp.data.repo.CatalogLists.isYear(c.remoteId) -> "Y_"
-            com.ultratv.tv.nativeapp.data.repo.CatalogLists.isList(c.remoteId) -> "L_"
+            // Listes et années ensemble, dans l'ordre de l'écran : Dernières sorties, 2026, 2025, 2024, Populaires…
+            com.ultratv.tv.nativeapp.data.repo.CatalogLists.isHead(c.remoteId) -> "L_"
             else -> "F" + com.ultratv.tv.nativeapp.data.repo.CatalogLists.familyIndex(c.remoteId)
         }
         out.getOrPut(key) { ArrayList() } += c

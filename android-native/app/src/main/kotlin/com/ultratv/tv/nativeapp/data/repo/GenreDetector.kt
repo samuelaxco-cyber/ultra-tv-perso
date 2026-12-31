@@ -104,7 +104,7 @@ class GenreDetector @Inject constructor(private val dao: GenreDao) {
         dao.insertTop(providerId, kind, top.first, top.second)
         dao.insertPopular(providerId, kind, CatalogLists.POPULAR_SIZE)
         // Sagas, réalisateurs, acteurs, plateformes et âge (fiche TMDB complète), puis prix et adaptations (listes Wikidata).
-        dao.insertFacetLists(providerId, kind)
+        dao.insertFacetListsMerged(providerId, kind, PlatformNames.aliases(dao.platformNames().associate { it.code to it.name }))
         dao.insertWdLists(providerId, kind)
     }
 

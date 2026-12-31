@@ -279,7 +279,58 @@ class UltraCategoriesTest {
             com.ultratv.tv.nativeapp.ui.catalog.CategoryChip("PR_OSCAR", "", 2, true), com.ultratv.tv.nativeapp.ui.catalog.CategoryChip("ACTION", "", 5, true),
             com.ultratv.tv.nativeapp.ui.catalog.CategoryChip("DRAMA", "", 4, true))
         val s = com.ultratv.tv.nativeapp.ui.catalog.categorySections(chips)
-        assertEquals(listOf(null, "L_NEW", "Y_2026", "PR_OSCAR", "ACTION"), s.map { it.first })
+        assertEquals(listOf(null, "L_NEW", "PR_OSCAR", "ACTION"), s.map { it.first })
+        assertEquals(listOf("L_NEW", "Y_2026"), s[1].second.map { it.remoteId })   // listes et années ensemble, dans l'ordre de l'écran
         assertEquals(listOf("ACTION", "DRAMA"), s.last().second.map { it.remoteId })
+    }
+
+    // ── Demande du 30 déc. : Dernières sorties, 2026, 2025, 2024, Populaires, puis moins de catégories inutiles ──────────
+    @Test fun tete_dernieresSorties_annees_populaires() {
+        val codes = listOf("DRAMA", "L_TOP", "L_POP", "Y_2024", "PR_OSCAR", "Y_2026", "L_NEW", "Y_2025")
+        val expected = listOf("L_NEW", "Y_2026", "Y_2025", "Y_2024", "L_POP", "L_TOP")
+        assertEquals(expected + listOf("PR_OSCAR", "DRAMA"), CatalogLists.sorted(codes, { it }, { 9 }))
+        // Listes refaites en base : revenues à la fin, elles reprennent leur place sans bouger les autres.
+        assertEquals(expected + listOf("DRAMA", "PR_OSCAR"), CatalogLists.headFirst(listOf("DRAMA", "PR_OSCAR", "L_POP", "L_TOP", "Y_2024", "Y_2025", "Y_2026", "L_NEW")) { it })
+    }
+
+    @Test fun rangees_sansDoublonsNiLonguesSuites() {
+        val all = listOf("L_NEW", "Y_2026", "L_POP", "ACTION", "AG_13", "D_2020", "D_1990", "OTHER") + (1..20).map { "SG_$it" } + (1..20).map { "AC_$it" } + (1..20).map { "PF_$it" }
+        val rows = CatalogLists.forRows(all) { it }
+        assertEquals(listOf("L_NEW", "Y_2026", "L_POP", "ACTION", "D_1990"), rows.take(5))
+        assertTrue(rows.none { it.startsWith("AG_") || it == "OTHER" || it == "D_2020" })
+        assertEquals(listOf(6, 2, 5), listOf("SG_", "AC_", "PF_").map { p -> rows.count { it.startsWith(p) } })
+        assertEquals(listOf("OTHER"), CatalogLists.forRows(listOf("OTHER")) { it })   // jamais un écran vide
+    }
+
+    @Test fun plateformes_memeServiceMemeCategorie() {
+        val p = com.ultratv.tv.nativeapp.data.repo.PlatformNames
+        assertEquals("Amazon Prime Video", p.clean("Amazon Prime Video with Ads"))
+        assertEquals("Netflix", p.clean("Netflix Standard with Ads"))
+        assertEquals("Paramount Plus", p.clean("Paramount Plus Basic with Ads"))
+        assertEquals("BritBox", p.clean("BritBox Apple TV Channel "))
+        assertEquals("YouTube Premium", p.clean("YouTube Premium"))
+        assertEquals(
+            mapOf("PF_2100" to "PF_119", "PF_582" to "PF_531", "PF_2303" to "PF_531"),
+            p.aliases(mapOf("PF_119" to "Amazon Prime Video", "PF_2100" to "Amazon Prime Video with Ads", "PF_8" to "Netflix", "PF_230" to "Crave", "SG_1" to "Netflix",
+                "PF_531" to "Paramount+", "PF_582" to "Paramount+ Amazon Channel", "PF_2303" to "Paramount Plus Premium")),
+        )
+    }
+
+    @Test fun plateformes_fonduesEnBase_sansPerdreDeTitre() = runBlocking {
+        db.movieDao().upsertAll(listOf(movie("1", "Un", 2010, 30), movie("2", "Deux", 2011, 20), movie("3", "Trois", 2012, 10)))
+        fun f(id: String, c: String) = TitleFacetEntity(1, "MOVIE", id, c)
+        db.genreDao().insertFacets(listOf(f("1", "PF_119"), f("1", "PF_2100"), f("2", "PF_2100"), f("3", "PF_8")))
+        db.genreDao().upsertNames(listOf(CatNameEntity("PF_119", "Amazon Prime Video"), CatNameEntity("PF_2100", "Amazon Prime Video with Ads"), CatNameEntity("PF_8", "Netflix")))
+        repeat(2) { detector.rebuildLists(1, "MOVIE") }
+        assertEquals(listOf("PF_119"), codesOf("1").filter { it.startsWith("PF_") })
+        assertEquals(listOf("PF_119"), codesOf("2").filter { it.startsWith("PF_") })
+        assertEquals(listOf("PF_8"), codesOf("3").filter { it.startsWith("PF_") })
+    }
+
+    @Test fun dernieresSorties_parDateDeSortie_saufTriChoisi() {
+        val d = com.ultratv.tv.nativeapp.ui.catalog.CatalogFilter.DEFAULT
+        val S = com.ultratv.tv.nativeapp.ui.catalog.CatalogFilter.Sort.entries.associateBy { it.name }
+        assertEquals(S["YEAR"], d.sortFor("L_NEW")); assertEquals(S["PROVIDER"], d.sortFor("ACTION")); assertEquals(S["PROVIDER"], d.sortFor(null))
+        assertEquals(S["RATING"], d.copy(sort = S.getValue("RATING")).sortFor("L_NEW"))
     }
 }

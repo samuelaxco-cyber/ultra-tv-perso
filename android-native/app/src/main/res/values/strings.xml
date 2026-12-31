@@ -2224,7 +2224,7 @@
     <string name="sport_team_last">Latest results</string>
     <string name="sport_team_next">Upcoming games</string>
     <string name="sport_team_unavailable">Team stats unavailable for now</string>
-    <string name="cat_list_new">New releases</string>
+    <string name="cat_list_new">Latest releases</string>
     <string name="cat_list_popular">Popular</string>
     <string name="cat_list_top">Top rated</string>
     <string name="cat_list_decade">%1$ds</string>

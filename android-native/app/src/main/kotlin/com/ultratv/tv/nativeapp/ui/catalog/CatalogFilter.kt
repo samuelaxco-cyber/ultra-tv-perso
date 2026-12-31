@@ -19,6 +19,9 @@ data class CatalogFilter(val sort: Sort = Sort.PROVIDER, val minRating: Int = 0,
     /** [flat] : « Tous » en une seule grille de tous les titres, sans catégories, triée par [sort]. */
     val narrows get() = flat || minRating > 0 || period != Period.ALL || sort != Sort.PROVIDER
 
+    /** Tri réel d'une catégorie : « Dernières sorties » va de la sortie la plus récente à la plus ancienne, sauf tri choisi dans la barre. */
+    fun sortFor(cat: String?): Sort = if (sort == Sort.PROVIDER && cat == com.ultratv.tv.nativeapp.data.repo.CatalogLists.NEW) Sort.YEAR else sort
+
     /** Le résultat dépend des notes (tri ou filtre). */
     val usesRating get() = sort == Sort.RATING || minRating > 0
 

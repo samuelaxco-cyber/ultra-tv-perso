@@ -272,6 +272,22 @@ interface GenreDao {
     @Query("INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl) SELECT providerId, kind, remoteId, code, -1 FROM title_facet WHERE providerId = :pid AND kind = :kind")
     suspend fun insertFacetLists(pid: Long, kind: String)
 
+    @Query("SELECT * FROM cat_name WHERE code GLOB 'PF_*'")
+    suspend fun platformNames(): List<CatNameEntity>
+
+    @Query("INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl) SELECT providerId, kind, remoteId, :to, -1 FROM title_genre WHERE providerId = :pid AND kind = :kind AND genre = :from")
+    suspend fun copyCategory(pid: Long, kind: String, from: String, to: String)
+
+    @Query("DELETE FROM title_genre WHERE providerId = :pid AND kind = :kind AND genre = :code")
+    suspend fun deleteCategory(pid: Long, kind: String, code: String)
+
+    /** [insertFacetLists], les doublons d'une plateforme ([aliases] : code → code gardé) fondus en une seule catégorie. */
+    @Transaction
+    suspend fun insertFacetListsMerged(pid: Long, kind: String, aliases: Map<String, String>) {
+        insertFacetLists(pid, kind)
+        aliases.forEach { (from, to) -> copyCategory(pid, kind, from, to); deleteCategory(pid, kind, from) }
+    }
+
     /** Prix et adaptations : titres dont l'identifiant IMDb figure dans une liste Wikidata. */
     @Query("INSERT OR IGNORE INTO title_genre (providerId, kind, remoteId, genre, lvl) SELECT x.providerId, x.kind, x.remoteId, w.list, -1 FROM title_meta x JOIN wd_title w ON w.imdbId = x.imdbId WHERE x.providerId = :pid AND x.kind = :kind AND x.imdbId IS NOT NULL")
     suspend fun insertWdLists(pid: Long, kind: String)

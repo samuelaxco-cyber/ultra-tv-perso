@@ -4,6 +4,19 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.91] — 2026-12-30 (Android) — Films et séries : nouveautés et années en premier, moins de catégories
+
+- Films et séries : les catégories commencent par « Dernières sorties », puis les années (2026, 2025, 2024), puis les plus populaires.
+- « Dernières sorties » est classée par date de sortie, la plus récente en premier.
+- Plateformes en double regroupées : « Prime Video » et « Prime Video avec annonces » ne font plus qu'une catégorie, avec tous leurs titres.
+- Moins de rangées à l'écran : seules les plus utiles sont affichées. Les autres restent dans le menu des catégories.
+
+### In English
+- Movies and series: categories now start with "Latest releases", then the years (2026, 2025, 2024), then the most popular.
+- "Latest releases" is sorted by release date, newest first.
+- Duplicate platforms are merged: "Prime Video" and "Prime Video with Ads" are now one category holding all their titles.
+- Fewer rows on screen: only the most useful ones are shown. The others remain in the category menu.
+
 ## [1.5.90] — 2026-12-29 (Android) — Direct : image figée après une coupure, retour en 1080p
 
 - Direct coupé quelques secondes puis rouvert : l'image restait figée quand le fournisseur revenait avec une autre horloge (RDS, 16 minutes dans le passé). L'heure est maintenant remise à zéro à chaque connexion.
