@@ -869,6 +869,15 @@ class ProviderRepository @Inject constructor(
                             if (names.isEmpty()) com.ultratv.tv.nativeapp.RemoteLog.warn("chanlist", "sport QC: aucune chaîne RDS / TVA Sports dans les catégories actives")
                             else names.chunked(12).forEach { com.ultratv.tv.nativeapp.RemoteLog.warn("chanlist", "sport QC: " + it.joinToString(" ; ")) }
                         }
+                        // Radio-Canada absente du Direct (31 déc.) : noms des chaînes qui y ressemblent et catégories canadiennes éteintes.
+                        runCatching {
+                            val names = ArrayList<String>()
+                            db.openHelper.readableDatabase.query("SELECT `name` FROM `channel` WHERE `providerId` = ? AND (`name` LIKE '%RADIO%CANADA%' OR `name` LIKE '%ICI %' OR `name` LIKE '%SRC%' OR `name` LIKE '%CBFT%') ORDER BY `name` LIMIT 48", arrayOf<Any>(providerId)).use { c -> while (c.moveToNext()) names += c.getString(0) }
+                            val off = categoryDao.forProviderKind(providerId, "LIVE").filter { !it.enabled }.map { it.name }
+                                .filter { n -> LiveUltra.fold(n).split(' ').any { it in setOf("CA", "CAN", "CANADA", "CANADIAN", "QC", "QUEBEC") } }
+                            com.ultratv.tv.nativeapp.RemoteLog.warn("chanlist", "radio-canada : ${names.size} chaînes ; catégories canadiennes éteintes : ${off.take(12).joinToString(" ; ").ifEmpty { "aucune" }}")
+                            names.chunked(12).forEach { com.ultratv.tv.nativeapp.RemoteLog.warn("chanlist", "radio-canada : " + it.joinToString(" ; ")) }
+                        }
                         com.ultratv.tv.nativeapp.RemoteLog.flushNow()
                     }
                 } catch (c: kotlinx.coroutines.CancellationException) {

@@ -4,6 +4,17 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.92] — 2026-12-31 (Android) — Direct : Radio-Canada mieux reconnue
+
+- Catégorie « Québec » du Direct : Radio-Canada est reconnue sous bien plus d'écritures (« ICI Montréal », « ICI Télé CBFT », « SRC Montréal », « Radio-Canada Québec »…), avec ses autres copies en remplacement.
+- RDI, ARTV, Explora et les chaînes audio restent à part.
+- Diagnostic : les noms des chaînes qui ressemblent à Radio-Canada et les catégories canadiennes éteintes sont notés, sans adresse.
+
+### In English
+- Live TV, "Quebec" category: Radio-Canada is recognised under many more spellings, with its other copies as fallbacks.
+- RDI, ARTV, Explora and audio channels stay separate.
+- Diagnostics: names of channels resembling Radio-Canada and disabled Canadian categories are logged, without any address.
+
 ## [1.5.91] — 2026-12-30 (Android) — Films et séries : nouveautés et années en premier, moins de catégories
 
 - Films et séries : les catégories commencent par « Dernières sorties », puis les années (2026, 2025, 2024), puis les plus populaires.

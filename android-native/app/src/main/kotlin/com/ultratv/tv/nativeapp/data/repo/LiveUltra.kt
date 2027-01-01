@@ -65,7 +65,31 @@ object LiveUltra {
     }
 
     /** Chaîne de référence de [c], ou null (nom inconnu, pays ou langue qui ne conviennent pas). */
-    fun match(c: Cand): Match? {
+    fun match(c: Cand): Match? = matchExact(c) ?: matchRadioCanada(c)
+
+    private val RC_CALLS = setOf("CBFT", "CBVT", "CBOFT", "CBLFT", "CBUFT", "CBXFT", "CBWFT", "CBKFT", "CBAFT", "CKTM", "CKSH", "CKTV", "CJBR")
+    /** Autres chaînes et services de Radio-Canada : jamais la chaîne généraliste. */
+    private val RC_OTHERS = setOf("RDI", "ARTV", "EXPLORA", "MUSIQUE", "PREMIERE", "TOU", "FM", "AUDIO", "PPV", "EVENT")
+    private val RC_START = Regex("^(ICI|SRC|CBC) (RADIO CANADA|TELE|TV)\\b|^RADIO CANADA\\b|^(CBC )?SRC\\b|\\bICI RADIO CANADA\\b")
+
+    /**
+     * Radio-Canada, écrite de bien des façons par les fournisseurs (« ICI MONTREAL », « ICI TELE CBFT MONTREAL »,
+     * « RADIO-CANADA QUEBEC CITY », « SRC MONTREAL »). 31 déc. : introuvable dans le Direct de la maison.
+     */
+    private fun matchRadioCanada(c: Cand): Match? {
+        val country = c.country?.uppercase()
+        val key = fold(c.title); val words = key.split(' ')
+        if (words.any { it in RC_OTHERS }) return null
+        val region = LiveReference.regions.filter { " $key ".contains(" $it ") }.maxByOrNull { it.length }
+        val iciCity = words.first() == "ICI" && region != null && key.removePrefix("ICI ").startsWith(region)
+        val named = RC_START.containsMatchIn(key) || words.any { it in RC_CALLS } || iciCity
+        // « SRC … » seul et indicatifs : pays canadien exigé ; « Radio-Canada » en toutes lettres : sans préfixe ou préfixe français aussi.
+        val okCountry = country == "CA" || ((country == null || country == "FR") && "RADIO CANADA" in key)
+        if (!named || !okCountry) return null
+        return LiveReference.all.firstOrNull { it.key == "ici-tele" }?.let { Match(it, region) }
+    }
+
+    private fun matchExact(c: Cand): Match? {
         val fr = frTag(c.name)
         var key = fold(c.title)
         if (key.isEmpty()) return null

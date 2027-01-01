@@ -59,6 +59,18 @@ class LiveUltraTest {
         assertTrue(LiveUltra.frTag("CA FR: RDS"))
     }
 
+    @Test fun radioCanada_toutesLesEcritures() {
+        for (n in listOf(
+            "CA FR: ICI RADIO-CANADA HD", "CA FR: ICI MONTREAL", "CA: ICI QUEBEC HD", "CA FR: ICI TELE CBFT MONTREAL", "CA: CBFT MONTREAL",
+            "CA FR: SRC MONTREAL HD", "CA FR: CBC RADIO-CANADA", "CA FR: RADIO-CANADA (MONTREAL) FHD", "CA: RADIO CANADA QUEBEC CITY",
+            "ICI RADIO-CANADA TÉLÉ MONTRÉAL", "FR: RADIO CANADA", "CA FR: ICI TELE OTTAWA-GATINEAU", "CA FR: ICI TV",
+        )) assertEquals(n, "ici-tele", key(n))
+        assertEquals("rdi", key("CA FR: ICI RDI"))
+        assertEquals("artv", key("CA FR: ICI ARTV HD"))
+        for (n in listOf("CA FR: ICI RADIO-CANADA PREMIERE", "CA FR: ICI MUSIQUE", "CA: CBC TORONTO", "FR: ICI PARIS", "FR: SRC", "CA: ICI TOU.TV"))
+            assertFalse(n, key(n) == "ici-tele")
+    }
+
     @Test fun meilleureCopie_etAutresSources() {
         val sd = cand("CA: RDS SD")
         val bare = cand("CA: RDS")
