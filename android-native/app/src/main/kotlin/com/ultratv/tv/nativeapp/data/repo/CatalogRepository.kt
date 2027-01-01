@@ -343,7 +343,7 @@ class CatalogRepository @Inject constructor(
             val fts = channelDao.searchFts(pid, match, cCap)
             // Saisie en arabe (#247) : mêmes chaînes retrouvées par le balayage normalisé, fusionnées puis filtrées.
             val arabic = ArabicFold.search(query, cCap, { p, n -> channelDao.nameLike(pid, p, n) }) { it.name }
-            (fts + arabic).distinctBy { it.id }.visibleIn(excludedLive) { it.categoryId }.withoutAdultTitles(kids) { it.name }.take(limit)
+            (radioCanada(pid, query, cCap) + fts + arabic).distinctBy { it.id }.visibleIn(excludedLive) { it.categoryId }.withoutAdultTitles(kids) { it.name }.take(limit)
         } else emptyList()
         return SearchResults(
             channels = channels,
@@ -380,8 +380,12 @@ class CatalogRepository @Inject constructor(
 
     suspend fun searchChannels(pid: Long, query: String, limit: Int = 60): List<ChannelEntity> {
         val match = FtsQuery.of(query) ?: return emptyList()
-        return channelDao.searchFts(pid, match, limit)
+        return (radioCanada(pid, query, limit) + channelDao.searchFts(pid, match, limit)).distinctBy { it.id }.take(limit)
     }
+
+    /** « radio canada » trouve aussi « ICI TELE », son nom chez le fournisseur (voir [RadioCanada]) ; la principale d'abord. */
+    private suspend fun radioCanada(pid: Long, query: String, limit: Int): List<ChannelEntity> =
+        RadioCanada.extraQuery(query)?.let { FtsQuery.of(it) }?.let { m -> channelDao.searchFts(pid, m, limit).sortedBy { it.name.length } }.orEmpty()
 
     fun favoritesByKind(pid: Long, kind: String): Flow<List<FavoriteEntity>> =
         profiles.currentId.flatMapLatest { favoriteDao.observeForKind(it, pid, kind) }

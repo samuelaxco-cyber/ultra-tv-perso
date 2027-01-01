@@ -132,7 +132,10 @@ class LiveViewModel @Inject constructor(
     private suspend fun loadUltra(id: Long, hidden: Set<String>, pref: String): UltraLive {
         val cap = com.ultratv.tv.nativeapp.data.repo.LiveUltra.capOf(effectiveQualityPref(pref, adaptive.state.value.auto.lowRam))
         val res = com.ultratv.tv.nativeapp.data.repo.LiveUltra.build(channelDao.ultraCandidates(id), cap) { cat -> "LIVE:$id:$cat" in hidden }
-        val byId = res.groups.flatMap { it.second }.distinct().chunked(400).flatMap { channelDao.byIds(it) }.associateBy { it.id }
+        val byId = res.groups.flatMap { it.second }.distinct().chunked(400).flatMap { channelDao.byIds(it) }
+            // « ICI TELE » → « RADIO-CANADA » tout de suite, sans attendre la prochaine synchro (voir RadioCanada).
+            .map { c -> com.ultratv.tv.nativeapp.data.repo.RadioCanada.display(c.title, c.country).let { t -> if (t == c.title) c else c.copy(title = t) } }
+            .associateBy { it.id }
         val lists = res.groups.associate { (g, l) -> com.ultratv.tv.nativeapp.data.repo.LiveUltra.categoryId(g) to l.mapNotNull { byId[it] } }
         return UltraLive(res, lists.filterValues { it.isNotEmpty() })
     }

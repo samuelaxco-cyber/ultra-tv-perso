@@ -1869,7 +1869,7 @@ class ProviderRepository @Inject constructor(
      * nouvelle version réécrivait tout une fois), catégories actives et leurs langues, chaînes masquées (direct). Changés → la liste est réécrite même identique.
      */
     /** Format des lignes écrites : à augmenter quand la conversion d'une liste change (la liste suivante est alors réécrite). */
-    private val LIST_FORMAT = 2
+    private val LIST_FORMAT = 3
 
     private fun listSettingsKey(pid: Long, kind: String, all: Boolean, enabled: Set<String>, langByCat: Map<String, String>, access: String): String =
         listOf(

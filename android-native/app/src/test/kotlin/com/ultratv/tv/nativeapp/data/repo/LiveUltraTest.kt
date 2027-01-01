@@ -61,14 +61,33 @@ class LiveUltraTest {
 
     @Test fun radioCanada_toutesLesEcritures() {
         for (n in listOf(
-            "CA FR: ICI RADIO-CANADA HD", "CA FR: ICI MONTREAL", "CA: ICI QUEBEC HD", "CA FR: ICI TELE CBFT MONTREAL", "CA: CBFT MONTREAL",
+            "CA FR: ICI RADIO-CANADA HD", "CA FR: ICI TELE HD", "CA FR: ICI TELE ESTRIE HD", "CA FR: ICI RADIO-CANADA TÉLÉ TORONTO  HD", "CA FR: ICI TELE CBFT MONTREAL", "CA: CBFT MONTREAL",
             "CA FR: SRC MONTREAL HD", "CA FR: CBC RADIO-CANADA", "CA FR: RADIO-CANADA (MONTREAL) FHD", "CA: RADIO CANADA QUEBEC CITY",
-            "ICI RADIO-CANADA TÉLÉ MONTRÉAL", "FR: RADIO CANADA", "CA FR: ICI TELE OTTAWA-GATINEAU", "CA FR: ICI TV",
+            "ICI RADIO-CANADA TÉLÉ MONTRÉAL", "FR: RADIO CANADA", "CA FR: ICI TELE OTTAWA-GATINEAU",
         )) assertEquals(n, "ici-tele", key(n))
         assertEquals("rdi", key("CA FR: ICI RDI"))
         assertEquals("artv", key("CA FR: ICI ARTV HD"))
-        for (n in listOf("CA FR: ICI RADIO-CANADA PREMIERE", "CA FR: ICI MUSIQUE", "CA: CBC TORONTO", "FR: ICI PARIS", "FR: SRC", "CA: ICI TOU.TV"))
+        for (n in listOf("CA FR: ICI RADIO-CANADA PREMIERE", "CA FR: ICI MUSIQUE", "CA: CBC TORONTO", "FR: ICI PARIS", "FR: SRC", "CA: ICI TOU.TV", "CA FR: ICI MONTREAL", "CA FR: ICI TELEVISION HD"))
             assertFalse(n, key(n) == "ici-tele")
+    }
+
+    /** Noms relevés sur la source le 31 déc. : la chaîne principale passe avant les postes régionaux, affichée « RADIO-CANADA ». */
+    @Test fun radioCanada_principaleEtNom() {
+        val raws = listOf("CA FR: ICI TELE 2 HD", "CA FR: ICI TELE ACADIE HD", "CA FR: ICI TELE EST-QUEBEC HD", "CA FR: ICI RADIO-CANADA TELE TORONTO FHD", "CA FR: ICI TELE HD", "CA FR: ICI MONTREAL", "CA FR: ICI RDI HD")
+        val cands = raws.map { cand(it) }
+        val qc = LiveUltra.build(cands).groups.first { it.first == Group.QC }.second
+        assertEquals("CA FR: ICI TELE HD", cands.first { it.id == qc.first() }.name)
+        fun title(r: String) = ChannelNameParser.parse(r).displayName
+        assertEquals("RADIO-CANADA", title("CA FR: ICI TELE HD"))
+        assertEquals("RADIO-CANADA ESTRIE", title("CA FR: ICI TELE ESTRIE HD"))
+        assertEquals("RADIO-CANADA TORONTO", title("CA FR: ICI RADIO TELE TORONTO HD"))
+        assertEquals("RADIO-CANADA MONCTON", title("CA FR: ICI RADIO CANADA TELE MONCTON HD"))
+        for (n in listOf("ICI TELEVISION", "ICI MONTREAL", "ICI RDI", "ICI EXPLORA")) assertEquals(n, title("CA FR: $n HD"))
+        assertEquals("ici tele", RadioCanada.extraQuery("Radio-Canada"))
+        assertEquals("ici tele", RadioCanada.extraQuery("radio can"))
+        assertEquals("ici tele estrie", RadioCanada.extraQuery("radio canada estrie"))
+        assertNull(RadioCanada.extraQuery("radio"))
+        assertNull(RadioCanada.extraQuery("canada"))
     }
 
     @Test fun meilleureCopie_etAutresSources() {

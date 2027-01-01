@@ -70,19 +70,22 @@ object LiveUltra {
     private val RC_CALLS = setOf("CBFT", "CBVT", "CBOFT", "CBLFT", "CBUFT", "CBXFT", "CBWFT", "CBKFT", "CBAFT", "CKTM", "CKSH", "CKTV", "CJBR")
     /** Autres chaînes et services de Radio-Canada : jamais la chaîne généraliste. */
     private val RC_OTHERS = setOf("RDI", "ARTV", "EXPLORA", "MUSIQUE", "PREMIERE", "TOU", "FM", "AUDIO", "PPV", "EVENT")
-    private val RC_START = Regex("^(ICI|SRC|CBC) (RADIO CANADA|TELE|TV)\\b|^RADIO CANADA\\b|^(CBC )?SRC\\b|\\bICI RADIO CANADA\\b")
+    private val RC_WORDS = setOf("ICI", "SRC", "CBC", "RADIO", "CANADA", "TELE", "TV") + TRAILING_NOISE
+    private const val RC_OTHER_REGION = "REGION"
+    private val RC_START = Regex("^(ICI|SRC|CBC) (RADIO CANADA|TELE)\\b|^RADIO CANADA\\b|^(CBC )?SRC\\b|\\bICI RADIO CANADA\\b")
 
     /**
-     * Radio-Canada, écrite de bien des façons par les fournisseurs (« ICI MONTREAL », « ICI TELE CBFT MONTREAL »,
+     * Radio-Canada, écrite de bien des façons par les fournisseurs (« ICI TELE ESTRIE », « ICI TELE CBFT MONTREAL »,
      * « RADIO-CANADA QUEBEC CITY », « SRC MONTREAL »). 31 déc. : introuvable dans le Direct de la maison.
      */
     private fun matchRadioCanada(c: Cand): Match? {
         val country = c.country?.uppercase()
         val key = fold(c.title); val words = key.split(' ')
         if (words.any { it in RC_OTHERS }) return null
-        val region = LiveReference.regions.filter { " $key ".contains(" $it ") }.maxByOrNull { it.length }
-        val iciCity = words.first() == "ICI" && region != null && key.removePrefix("ICI ").startsWith(region)
-        val named = RC_START.containsMatchIn(key) || words.any { it in RC_CALLS } || iciCity
+        var region = LiveReference.regions.filter { " $key ".contains(" $it ") }.maxByOrNull { it.length }
+        val named = RC_START.containsMatchIn(key) || words.any { it in RC_CALLS }
+        // Reste du nom inconnu (« ESTRIE », « ACADIE », « 2 ») : poste régional, jamais confondu avec la chaîne principale.
+        if (region == null && words.any { it !in RC_WORDS && it !in RC_CALLS }) region = RC_OTHER_REGION
         // « SRC … » seul et indicatifs : pays canadien exigé ; « Radio-Canada » en toutes lettres : sans préfixe ou préfixe français aussi.
         val okCountry = country == "CA" || ((country == null || country == "FR") && "RADIO CANADA" in key)
         if (!named || !okCountry) return null
@@ -128,6 +131,7 @@ object LiveUltra {
         if (c.flags and ChannelNameParser.F_BACKUP != 0) s -= 40   // copie de secours : toujours après les copies principales
         if (c.flags and ChannelNameParser.F_LQ != 0) s -= 20
         if (m.region == null || m.region == LiveReference.PREFERRED_REGION) s += 1
+        else if (m.ref.key == "ici-tele") s -= 30   // Radio-Canada : un poste d'une autre province ne passe jamais devant la chaîne principale
         return s
     }
 

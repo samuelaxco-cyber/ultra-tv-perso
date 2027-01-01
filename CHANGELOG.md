@@ -4,6 +4,18 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 Chaque version Android peut finir par une sous-section `### In English` : quelques puces courtes en anglais, reprises en tête des notes de la release GitHub (« English summary ») par `.github/release-notes.sh` ; le reste de la section y figure en français. Uniquement des puces sous ce titre, sans autre sous-titre.
 
+## [1.5.93] — 2026-12-31 (Android) — Radio-Canada sous son vrai nom
+
+- Direct : « ICI TELE » s'affiche maintenant « RADIO-CANADA » ; les postes régionaux gardent leur région (« RADIO-CANADA ESTRIE »).
+- Direct : dans la catégorie Québec, la chaîne principale passe avant les postes régionaux.
+- Recherche : « radio canada » trouve aussi les chaînes nommées « ICI TELE » par le fournisseur.
+
+### In English
+
+- Live: "ICI TELE" is now shown as "RADIO-CANADA"; regional stations keep their region.
+- Live: in the Québec category, the main channel comes before regional stations.
+- Search: "radio canada" also finds channels the provider calls "ICI TELE".
+
 ## [1.5.92] — 2026-12-31 (Android) — Direct : Radio-Canada mieux reconnue
 
 - Catégorie « Québec » du Direct : Radio-Canada est reconnue sous bien plus d'écritures (« ICI Montréal », « ICI Télé CBFT », « SRC Montréal », « Radio-Canada Québec »…), avec ses autres copies en remplacement.

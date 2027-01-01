@@ -91,7 +91,7 @@ object ChannelNameParser {
         val (name, q, flags) = cleanMarkers(s)
         var display = name.trim { it in decor }.replace(MULTI_SPACE, " ")
         if (display.isEmpty()) display = n
-        return Parsed(false, display, country, q, flags)
+        return Parsed(false, RadioCanada.display(display, country), country, q, flags)
     }
 
     data class CategoryLabel(val label: String, val badge: String?, val quality: Int)
